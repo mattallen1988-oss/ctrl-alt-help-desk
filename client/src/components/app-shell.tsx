@@ -1,0 +1,231 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
+import { Button } from "@/components/ui/button";
+import {
+  Inbox,
+  User as UserIcon,
+  UserX,
+  AlarmClock,
+  CheckCheck,
+  Layers,
+  HardDrive,
+  BarChart3,
+  MessageSquareText,
+  Settings,
+  Users,
+  LogOut,
+  Moon,
+  Sun,
+  Plus,
+  ExternalLink,
+  KeyRound,
+  UsersRound,
+  ListChecks,
+  GitBranch,
+  Repeat,
+  ScrollText,
+  ShieldCheck,
+} from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { Initials } from "./common";
+
+type Stats = { open: number; myTeams: number; teamTasks: number; unassigned: number; mine: number; urgent: number; resolvedWeek: number; breaching: number };
+
+function useTheme() {
+  const [dark, setDark] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
+  return { dark, toggle: () => setDark((d) => !d) };
+}
+
+export function Logo({ name }: { name: string }) {
+  return (
+    <div className="flex items-center gap-2 min-w-0">
+      <svg viewBox="0 0 32 32" className="size-7 shrink-0" aria-hidden>
+        <rect width="32" height="32" rx="7" className="fill-primary" />
+        <path d="M9 11h14M9 16h10M9 21h6" className="stroke-primary-foreground" strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+      <span className="truncate text-sm font-semibold" data-testid="text-app-name">
+        {name}
+      </span>
+    </div>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { user, logout } = useAuth();
+  const [location] = useLocation();
+  const { dark, toggle } = useTheme();
+  const { data: stats } = useQuery<Stats>({ queryKey: ["/api/stats"], refetchInterval: 30000 });
+  const { data: cfg } = useQuery<{ appName: string }>({ queryKey: ["/api/public/config"] });
+
+  const queues = [
+    { href: "/", label: "Open", icon: Inbox, count: stats?.open, test: "open" },
+    { href: "/queue/mine", label: "Assigned to me", icon: UserIcon, count: stats?.mine, test: "mine" },
+    { href: "/queue/myteams", label: "My teams", icon: UsersRound, count: stats?.myTeams, test: "myteams" },
+    { href: "/queue/unassigned", label: "Unassigned", icon: UserX, count: stats?.unassigned, test: "unassigned" },
+    { href: "/queue/breaching", label: "SLA at risk", icon: AlarmClock, count: stats?.breaching, test: "breaching", alert: true },
+    { href: "/queue/resolved", label: "Resolved", icon: CheckCheck, test: "resolved" },
+    { href: "/queue/all", label: "All tickets", icon: Layers, test: "all" },
+  ];
+  const tools = [
+    { href: "/tasks", label: "Team tasks", icon: ListChecks, count: stats?.teamTasks },
+    { href: "/workflows", label: "Workflows", icon: GitBranch },
+    { href:"/knowledge",label:"Knowledge base",icon:Layers },
+    { href: "/approvals", label: "Approvals", icon: CheckCheck },
+    { href: "/access", label: "Access register", icon: ShieldCheck },
+    { href: "/assets", label: "Assets", icon: HardDrive },
+    { href: "/reports", label: "Reports", icon: BarChart3 },
+    { href: "/canned", label: "Canned responses", icon: MessageSquareText },
+  ];
+  const admin = [
+    { href: "/settings", label: "Settings", icon: Settings },
+    { href: "/agents", label: "Agents", icon: Users },
+    { href: "/recurring", label: "Recurring tickets", icon: Repeat },
+    { href: "/audit", label: "Audit log", icon: ScrollText },
+  ];
+  const isActive = (href: string) => (href === "/" ? location === "/" : location.startsWith(href));
+
+  const style = { "--sidebar-width": "15rem", "--sidebar-width-icon": "3.25rem" } as React.CSSProperties;
+
+  return (
+    <SidebarProvider style={style}>
+      <div className="flex h-screen w-full">
+        <Sidebar collapsible="icon">
+          <SidebarHeader className="px-3 py-3">
+            <Logo name={cfg?.appName || "IT Help Desk"} />
+          </SidebarHeader>
+          <SidebarContent>
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <Link href="/new">
+                  <Button className="w-full justify-start group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:justify-center" size="sm" data-testid="button-new-ticket">
+                    <Plus />
+                    <span className="group-data-[collapsible=icon]:hidden">New ticket</span>
+                  </Button>
+                </Link>
+              </SidebarGroupContent>
+            </SidebarGroup>
+            <SidebarGroup>
+              <SidebarGroupLabel>Queues</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {queues.map((q) => (
+                    <SidebarMenuItem key={q.href}>
+                      <SidebarMenuButton asChild isActive={isActive(q.href)} tooltip={q.label}>
+                        <Link href={q.href} data-testid={`link-queue-${q.test}`}>
+                          <q.icon />
+                          <span>{q.label}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                      {q.count !== undefined && q.count > 0 ? (
+                        <SidebarMenuBadge
+                          data-testid={`count-queue-${q.test}`}
+                          className={q.alert ? "text-red-700 dark:text-red-400 font-semibold" : undefined}
+                        >
+                          {q.count}
+                        </SidebarMenuBadge>
+                      ) : null}
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+            <SidebarGroup>
+              <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {tools.map((t) => (
+                    <SidebarMenuItem key={t.href}>
+                      <SidebarMenuButton asChild isActive={isActive(t.href)} tooltip={t.label}>
+                        <Link href={t.href} data-testid={`link-${t.label.toLowerCase().replace(/\s+/g, "-")}`}>
+                          <t.icon />
+                          <span>{t.label}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                      {"count" in t && t.count ? <SidebarMenuBadge data-testid="count-team-tasks">{t.count}</SidebarMenuBadge> : null}
+                    </SidebarMenuItem>
+                  ))}
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild tooltip="Request portal">
+                      <a href="#/submit" target="_blank" rel="noreferrer" data-testid="link-portal">
+                        <ExternalLink />
+                        <span>Request portal</span>
+                      </a>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+            {user?.role === "admin" ? (
+              <SidebarGroup>
+                <SidebarGroupLabel>Admin</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {admin.map((t) => (
+                      <SidebarMenuItem key={t.href}>
+                        <SidebarMenuButton asChild isActive={isActive(t.href)} tooltip={t.label}>
+                          <Link href={t.href} data-testid={`link-${t.label.toLowerCase()}`}>
+                            <t.icon />
+                            <span>{t.label}</span>
+                          </Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ) : null}
+          </SidebarContent>
+          <SidebarFooter>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isActive("/account")} tooltip="Account">
+                  <Link href="/account" data-testid="link-account">
+                    <KeyRound />
+                    <span className="truncate">{user?.name}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton onClick={() => logout()} tooltip="Sign out" data-testid="button-logout">
+                  <LogOut />
+                  <span>Sign out</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarFooter>
+        </Sidebar>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2">
+            <SidebarTrigger data-testid="button-sidebar-toggle" />
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="icon" onClick={toggle} aria-label="Toggle dark mode" data-testid="button-theme">
+                {dark ? <Sun /> : <Moon />}
+              </Button>
+              {user ? <Initials name={user.name} /> : null}
+            </div>
+          </header>
+          <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
+        </div>
+      </div>
+    </SidebarProvider>
+  );
+}

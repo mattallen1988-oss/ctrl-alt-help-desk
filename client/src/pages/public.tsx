@@ -1,0 +1,622 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "wouter";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast";
+import { api, queryClient, rawFetch } from "@/lib/queryClient";
+import { fileSize, saveBlob } from "@/components/ticket-extras";
+import { useAuth } from "@/lib/auth";
+import { Logo } from "@/components/app-shell";
+import { StatusPill, fmtDate } from "@/components/common";
+import { CheckCircle2, HardDrive, LifeBuoy, Paperclip, Siren, ThumbsDown, ThumbsUp, Wrench } from "lucide-react";
+import { cn } from "@/lib/utils";
+import {Contacts,Suggestions,blankContact} from "@/components/workspace-tools";
+
+type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean };
+
+function PublicFrame({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
+  const { data: cfg } = useQuery<PublicConfig>({ queryKey: ["/api/public/config"] });
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
+  }, []);
+  return (
+    <div className="min-h-screen bg-muted/40">
+      <header className="border-b bg-background">
+        <div className={cn("mx-auto flex h-14 items-center justify-between px-4", wide ? "max-w-3xl" : "max-w-xl")}>
+          <Logo name={cfg?.appName || "IT Help Desk"} />
+          <Link href="/submit" className="text-sm text-primary" data-testid="link-portal-new">
+            New request
+          </Link>
+        </div>
+      </header>
+      <main className={cn("mx-auto px-4 py-8", wide ? "max-w-3xl" : "max-w-xl")}>{children}</main>
+    </div>
+  );
+}
+
+export function LoginPage() {
+  const { login } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState("");
+  const [needCode, setNeedCode] = useState(false);
+  const { data: cfg } = useQuery<PublicConfig>({ queryKey: ["/api/public/config"] });
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
+      <form
+        className="w-full max-w-sm space-y-4 rounded-lg border bg-background p-6"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setErr("");
+          setBusy(true);
+          try {
+            const r = await login(email, password, needCode ? code : undefined);
+            if (r === "mfa") {
+              setNeedCode(true);
+              setCode("");
+            }
+          } catch (x) {
+            setErr((x as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Logo name={cfg?.appName || "IT Help Desk"} />
+        <div>
+          <h1 className="text-base font-semibold">Agent sign in</h1>
+          {cfg?.entra&&<a className="my-3 block rounded border p-2 text-center text-sm text-primary" href="/api/auth/entra/start?mode=agent">Sign in with Microsoft</a>}
+          <p className="text-sm text-muted-foreground">Staff who need help can use the request portal instead.</p>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="email">Email</Label>
+          <Input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required data-testid="input-email" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="password">Password</Label>
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            data-testid="input-password"
+          />
+        </div>
+        {needCode ? (
+          <div className="space-y-2">
+            <Label htmlFor="code">6-digit code from your authenticator app</Label>
+            <Input id="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} required autoFocus data-testid="input-mfa-code" />
+          </div>
+        ) : null}
+        {err ? (
+          <p className="text-sm text-destructive" data-testid="text-login-error">
+            {err}
+          </p>
+        ) : null}
+        <Button type="submit" className="w-full" disabled={busy} data-testid="button-login">
+          {busy ? "Signing in..." : needCode ? "Verify and sign in" : "Sign in"}
+        </Button>
+        {cfg?.portalEnabled ? (
+          <Link href="/submit" className="block text-center text-sm text-primary" data-testid="link-to-portal">
+            Submit a request without signing in
+          </Link>
+        ) : null}
+      </form>
+    </div>
+  );
+}
+
+export function PortalPage() {
+  const { toast } = useToast();
+  const { data: cfg } = useQuery<PublicConfig>({ queryKey: ["/api/public/config"] });
+  const [type, setType] = useState<"incident" | "request">("incident");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [subject, setSubject] = useState("");
+  const [contact,setContact]=useState({...blankContact});
+  const profile=useQuery<{name:string;email:string;phone:string;department:string}|null>({queryKey:["/api/auth/entra/profile"],enabled:!!cfg?.entra});
+  useEffect(()=>{if(profile.data){const p=profile.data;setName(p.name);setEmail(p.email);setContact(c=>({...c,phone:p.phone,department:p.department}));}},[profile.data]);
+  const [description, setDescription] = useState("");
+  const [workflow, setWorkflow] = useState("");
+  const { data: portalFlows } = useQuery<{ id: number; name: string; description: string }[]>({ queryKey: ["/api/portal/workflows"] });
+  const flow = type === "request" ? portalFlows?.find((w) => String(w.id) === workflow) : undefined;
+  const [assetId, setAssetId] = useState<number | null>(null);
+  const [done, setDone] = useState<{ id: number; accessKey: string } | null>(null);
+  const [majorId, setMajorId] = useState<number | null>(null);
+  const known = useQuery<{ id: number; message: string; since: string }[]>({ queryKey: ["/api/public/known-issues"], refetchInterval: 60000 });
+
+  const [lookupEmail, setLookupEmail] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setLookupEmail(/.+@.+\..+/.test(email.trim()) ? email.trim() : ""), 500);
+    return () => clearTimeout(t);
+  }, [email]);
+  const { data: myAssets } = useQuery<{ id: number; assetTag: string; name: string; model: string }[]>({
+    queryKey: ["/api/portal/assets", { email: lookupEmail }],
+    enabled: Boolean(lookupEmail) && Boolean(cfg?.snipeit),
+  });
+
+  const submit = useMutation({
+    mutationFn: () => {
+      const a = myAssets?.find((x) => x.id === assetId);
+      return api<{ id: number; accessKey: string }>("POST", "/api/portal/tickets", {
+        ...contact,
+        name,
+        email,
+        type,
+        subject,
+        description,
+        ...(majorId ? { majorId } : {}),
+        ...(flow ? { workflowId: flow.id } : {}),
+        ...(a ? { assetId: a.id, assetTag: a.assetTag, assetName: a.name || a.model } : {}),
+      });
+    },
+    onSuccess: setDone,
+    onError: (e: Error) => toast({ title: "Could not submit", description: e.message, variant: "destructive" }),
+  });
+
+  if (cfg && !cfg.portalEnabled)
+    return (
+      <PublicFrame>
+        <p className="text-sm">The request portal is turned off. Please contact IT directly.</p>
+      </PublicFrame>
+    );
+
+  if (done) {
+    const link = `#/status/${done.id}/${done.accessKey}`;
+    return (
+      <PublicFrame>
+        <div className="space-y-4 rounded-lg border bg-background p-6 text-center" data-testid="panel-submitted">
+          <CheckCircle2 className="mx-auto size-10 text-emerald-600" />
+          <h1 className="text-lg font-semibold">Request #{done.id} received</h1>
+          <p className="text-sm text-muted-foreground">IT has your request. Bookmark the status page to follow progress and reply.</p>
+          <PortalUpload path={`/api/portal/tickets/${done.id}/${done.accessKey}`} label="Add a screenshot or file (optional)" />
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+            <a href={link}>
+              <Button className="w-full" data-testid="button-view-status">
+                View status
+              </Button>
+            </a>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDone(null);
+                setMajorId(null);
+                setSubject("");
+                setDescription("");
+                setAssetId(null);
+              }}
+              data-testid="button-another"
+            >
+              Submit another
+            </Button>
+          </div>
+        </div>
+      </PublicFrame>
+    );
+  }
+
+  const choices = [
+    { v: "incident" as const, icon: Wrench, title: "Something is broken", sub: "Errors, outages, hardware problems" },
+    { v: "request" as const, icon: LifeBuoy, title: "I need something", sub: "Access, software, new equipment" },
+  ];
+
+  return (
+    <PublicFrame>
+      {known.data?.length ? (
+        <div className="mb-4 space-y-2" data-testid="known-issues">
+          {known.data.map((k) => (
+            <div key={k.id} className={cn("rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-950 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-100", majorId === k.id && "ring-2 ring-red-500")}>
+              <div className="flex items-center gap-1.5 font-semibold"><Siren className="size-4" /> Known issue</div>
+              <p className="mt-1 wrap-anywhere">{k.message}</p>
+              <p className="mt-1 text-xs opacity-80">Reported {fmtDate(k.since)}. IT is working on it.</p>
+              {majorId === k.id ? (
+                <p className="mt-2 text-xs font-medium">Your request below will be added to this issue. You will get the update when it is fixed.</p>
+              ) : (
+                <Button size="sm" variant="outline" className="mt-2 bg-background" onClick={() => { setMajorId(k.id); setType("incident"); if (!subject) setSubject(`Affected by: ${k.message.slice(0, 120)}`); }} data-testid={`button-affects-me-${k.id}`}>
+                  This affects me too
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <form
+        className="space-y-5 rounded-lg border bg-background p-5 sm:p-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit.mutate();
+        }}
+      >
+        <div>
+          <h1 className="text-lg font-semibold">How can IT help?</h1>
+          <p className="text-sm text-muted-foreground">A few quick fields. We will reply by email and on your status page.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup">
+          {choices.map((c) => (
+            <button
+              key={c.v}
+              type="button"
+              role="radio"
+              aria-checked={type === c.v}
+              onClick={() => setType(c.v)}
+              className={cn(
+                "flex flex-col items-start gap-1 rounded-md border p-3 text-left hover-elevate",
+                type === c.v && "border-primary ring-1 ring-primary",
+              )}
+              data-testid={`button-type-${c.v}`}
+            >
+              <c.icon className={cn("size-5", type === c.v ? "text-primary" : "text-muted-foreground")} />
+              <span className="text-sm font-medium">{c.title}</span>
+              <span className="text-xs text-muted-foreground">{c.sub}</span>
+            </button>
+          ))}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="p-name">Your name</Label>
+            <Input id="p-name" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" data-testid="input-portal-name" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="p-email">Work email</Label>
+            <Input id="p-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" data-testid="input-portal-email" />
+          </div>
+        </div>
+        {myAssets && myAssets.length > 0 ? (
+          <div className="space-y-1.5" data-testid="portal-assets">
+            <Label>Which device? (optional)</Label>
+            <div className="flex flex-wrap gap-2">
+              {myAssets.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => setAssetId(assetId === a.id ? null : a.id)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs hover-elevate",
+                    assetId === a.id && "border-primary ring-1 ring-primary",
+                  )}
+                  data-testid={`button-portal-asset-${a.id}`}
+                >
+                  <HardDrive className="size-3.5" />
+                  <span className="font-mono">{a.assetTag}</span>
+                  <span className="text-muted-foreground">{a.model || a.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <div className="space-y-1.5">
+          {cfg?.entra&&(profile.data?<Button type="button" variant="ghost" size="sm" onClick={async()=>{await api("POST","/api/auth/entra/forget");await profile.refetch();setEmail("");setName("");setContact({...blankContact});}}>Clear Microsoft profile</Button>:<a className="block text-sm text-primary underline" href="/api/auth/entra/start?mode=portal">Fill my details with Microsoft</a>)}
+          <Contacts value={contact} change={setContact}/>
+          {type === "request" && portalFlows?.length ? (
+            <div className="space-y-1.5 pb-2">
+              <Label htmlFor="p-flow">Request type</Label>
+              <select id="p-flow" className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={workflow} onChange={(e) => setWorkflow(e.target.value)} data-testid="select-portal-workflow">
+                <option value="">Something else</option>
+                {portalFlows.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </select>
+              {flow?.description ? <p className="text-xs text-muted-foreground" data-testid="text-portal-workflow-hint">{flow.description}</p> : null}
+            </div>
+          ) : null}
+          <Label htmlFor="p-subject">{type === "incident" ? "What is wrong?" : "What do you need?"}</Label>
+          <Input
+            id="p-subject"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            required
+            placeholder={type === "incident" ? "MDT in Engine 51 will not log in" : flow ? `${flow.name}: employee name and date` : "Access to the shared Fire drive"}
+            data-testid="input-portal-subject"
+          />
+          <Suggestions portal subject={subject}/>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="p-desc">Details (optional)</Label>
+          <Textarea id="p-desc" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} data-testid="input-portal-description" />
+        </div>
+        <Button type="submit" className="w-full" disabled={submit.isPending} data-testid="button-portal-submit">
+          {submit.isPending ? "Sending..." : "Send to IT"}
+        </Button>
+      </form>
+      <p className="mt-4 text-center text-xs text-muted-foreground">
+        IT staff? <Link href="/login" className="text-primary">Sign in</Link>
+      </p>
+    </PublicFrame>
+  );
+}
+
+type StatusData = {
+  appName: string;
+  ticket: {
+    id: number;
+    subject: string;
+    description: string;
+    status: string;
+    type: string;
+    createdAt: string;
+    resolvedAt: string | null;
+    assetTag: string | null;
+    assetName: string | null;
+    assigneeName: string | null;
+    requesterName: string;
+    csat: number | null;
+    mergedInto: number | null;
+  };
+  comments: { id: number; authorName: string; body: string; createdAt: string; fromRequester: boolean }[];
+  attachments?: { id: number; name: string; size: number; createdAt: string; fromRequester: boolean }[];
+};
+
+/** Upload control for the requester's status page. */
+function PortalUpload({ path, label }: { path: string; label: string }) {
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<string[]>([]);
+  return (
+    <div className="space-y-1 text-left text-sm">
+      <Label className="flex cursor-pointer items-center gap-1.5 text-primary">
+        <Paperclip className="size-4" /> {busy ? "Uploading..." : label}
+        <input
+          type="file"
+          multiple
+          className="sr-only"
+          disabled={busy}
+          data-testid="input-portal-file"
+          onChange={async (e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            setBusy(true);
+            for (const f of files) {
+              try {
+                await rawFetch(`${path}/attachments`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(f.name) }, body: f });
+                setSent((s) => [...s, f.name]);
+              } catch (x) {
+                toast({ title: `Could not upload ${f.name}`, description: (x as Error).message, variant: "destructive" });
+              }
+            }
+            setBusy(false);
+            queryClient.invalidateQueries({ queryKey: [path] });
+          }}
+        />
+      </Label>
+      <p className="text-xs text-muted-foreground">Images, PDFs, Office files and text, up to 15 MB each.</p>
+      {sent.length ? <p className="text-xs text-emerald-700 dark:text-emerald-400" data-testid="text-portal-uploaded">Sent: {sent.join(", ")}</p> : null}
+    </div>
+  );
+}
+
+export function StatusPage() {
+  const { id, key } = useParams<{ id: string; key: string }>();
+  const path = `/api/portal/tickets/${id}/${key}`;
+  const { toast } = useToast();
+  const { data, isLoading, error } = useQuery<StatusData>({ queryKey: [path], refetchInterval: 30000 });
+  const [reply, setReply] = useState("");
+  const [rating, setRating] = useState<1 | -1 | null>(null);
+  const [csatComment, setCsatComment] = useState("");
+
+  const send = useMutation({
+    mutationFn: () => api("POST", `${path}/reply`, { body: reply }),
+    onSuccess: () => {
+      setReply("");
+      queryClient.invalidateQueries({ queryKey: [path] });
+      toast({ title: "Reply sent to IT" });
+    },
+    onError: (e: Error) => toast({ title: "Could not send", description: e.message, variant: "destructive" }),
+  });
+  const rate = useMutation({
+    mutationFn: () => api("POST", `${path}/csat`, { rating, comment: csatComment }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [path] });
+      toast({ title: "Thanks for the feedback" });
+    },
+  });
+
+  if (isLoading)
+    return (
+      <PublicFrame wide>
+        <Skeleton className="h-40 w-full" />
+      </PublicFrame>
+    );
+  if (error || !data)
+    return (
+      <PublicFrame wide>
+        <p className="text-sm" data-testid="text-status-error">
+          {(error as Error)?.message || "We could not find that request."}
+        </p>
+      </PublicFrame>
+    );
+
+  const t = data.ticket;
+  const isDone = t.status === "resolved" || t.status === "closed";
+  const steps = ["Received", "In progress", "Resolved"];
+  const stepIdx = isDone ? 2 : t.status === "new" ? 0 : 1;
+
+  return (
+    <PublicFrame wide>
+      <div className="space-y-5">
+        <div className="rounded-lg border bg-background p-5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs text-muted-foreground">Request #{t.id}</div>
+              <h1 className="text-lg font-semibold wrap-anywhere" data-testid="text-status-subject">
+                {t.subject}
+              </h1>
+            </div>
+            <StatusPill status={t.status} />
+          </div>
+          <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="Progress">
+            {steps.map((s, i) => (
+              <li key={s} className="space-y-1">
+                <div className={cn("h-1.5 rounded-full", i <= stepIdx ? "bg-primary" : "bg-muted")} />
+                <div className={cn("text-xs", i <= stepIdx ? "font-medium" : "text-muted-foreground")}>{s}</div>
+              </li>
+            ))}
+          </ol>
+          <dl className="mt-4 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+            <div>
+              <dt className="text-muted-foreground">Opened</dt>
+              <dd>{fmtDate(t.createdAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Handled by</dt>
+              <dd>{t.assigneeName || "Waiting for a technician"}</dd>
+            </div>
+            {t.assetTag ? (
+              <div>
+                <dt className="text-muted-foreground">Device</dt>
+                <dd className="font-mono">{t.assetTag}</dd>
+              </div>
+            ) : null}
+          </dl>
+          {t.mergedInto ? (
+            <p className="mt-4 rounded-md border bg-muted/40 p-3 text-sm" data-testid="text-status-merged">
+              Your request was combined with request #{t.mergedInto} because it is about the same issue. You can keep using this page; the status and replies below
+              come from the combined request.
+            </p>
+          ) : null}
+          {t.description ? <p className="mt-4 whitespace-pre-wrap border-t pt-4 text-sm wrap-anywhere">{t.description}</p> : null}
+        </div>
+
+        {isDone && !t.mergedInto && t.csat === null ? (
+          <div className="space-y-3 rounded-lg border bg-background p-5" data-testid="panel-csat">
+            <h2 className="text-sm font-semibold">How did IT do on this one?</h2>
+            <div className="flex gap-2">
+              <Button variant={rating === 1 ? "default" : "outline"} onClick={() => setRating(1)} data-testid="button-csat-good">
+                <ThumbsUp /> Good
+              </Button>
+              <Button variant={rating === -1 ? "default" : "outline"} onClick={() => setRating(-1)} data-testid="button-csat-bad">
+                <ThumbsDown /> Not good
+              </Button>
+            </div>
+            {rating !== null ? (
+              <>
+                <Textarea rows={2} placeholder="Anything to add? (optional)" value={csatComment} onChange={(e) => setCsatComment(e.target.value)} data-testid="input-csat-comment" />
+                <Button size="sm" onClick={() => rate.mutate()} disabled={rate.isPending} data-testid="button-csat-submit">
+                  Send feedback
+                </Button>
+              </>
+            ) : null}
+          </div>
+        ) : isDone && t.csat !== null ? (
+          <p className="text-sm text-muted-foreground" data-testid="text-csat-thanks">
+            Thanks, your feedback was recorded.
+          </p>
+        ) : null}
+
+        {data.attachments?.length || !isDone ? (
+          <div className="space-y-3 rounded-lg border bg-background p-5" data-testid="panel-status-files">
+            <h2 className="text-sm font-semibold">Files</h2>
+            {data.attachments?.length ? (
+              <ul className="divide-y text-sm">
+                {data.attachments.map((a) => (
+                  <li key={a.id} className="flex items-center gap-2 py-2">
+                    <button type="button" className="min-w-0 flex-1 text-left text-primary hover:underline wrap-anywhere" onClick={() => rawFetch(`${path}/attachments/${a.id}`).then((r) => saveBlob(r, a.name))}>
+                      {a.name}
+                    </button>
+                    <span className="shrink-0 text-xs text-muted-foreground">{fileSize(a.size)} · {a.fromRequester ? "From you" : "From IT"}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {!isDone ? <PortalUpload path={path} label="Attach a file" /> : null}
+          </div>
+        ) : null}
+
+        <div className="space-y-3">
+          <h2 className="text-sm font-semibold">Conversation</h2>
+          {data.comments.length === 0 ? <p className="text-sm text-muted-foreground">No replies yet. IT will respond here.</p> : null}
+          {data.comments.map((c) => (
+            <div key={c.id} className={cn("rounded-lg border bg-background p-4", c.fromRequester && "ml-6 border-primary/30")} data-testid={`status-comment-${c.id}`}>
+              <div className="mb-1 flex items-center gap-2 text-xs">
+                <span className="font-medium">{c.fromRequester ? "You" : c.authorName}</span>
+                <span className="text-muted-foreground">{fmtDate(c.createdAt)}</span>
+              </div>
+              <p className="whitespace-pre-wrap text-sm wrap-anywhere">{c.body}</p>
+            </div>
+          ))}
+          <div className="space-y-2 rounded-lg border bg-background p-4">
+            <Label htmlFor="s-reply">{isDone ? "Still having trouble? Reply to reopen" : "Add a reply"}</Label>
+            <Textarea id="s-reply" rows={3} value={reply} onChange={(e) => setReply(e.target.value)} data-testid="input-status-reply" />
+            <Button size="sm" disabled={!reply.trim() || send.isPending} onClick={() => send.mutate()} data-testid="button-status-reply">
+              Send reply
+            </Button>
+          </div>
+        </div>
+      </div>
+    </PublicFrame>
+  );
+}
+
+type ApprovalView = { appName: string; kind: "purchase" | "permission"; item: string; cents: number; level: string | null; forUser: string | null; removeOn: string | null; status: string; decided: string | null; reason: string; approverName: string | null; requestedBy: string; ticket: { id: number; subject: string; requesterName: string } | null; expired: boolean };
+
+/** Approval page for supervisors and others without a help desk login. */
+export function ApprovePage() {
+  const { id, token } = useParams<{ id: string; token: string }>();
+  const path = `/api/public/approvals/${id}/${token}`;
+  const { data, isLoading, error } = useQuery<ApprovalView>({ queryKey: [path] });
+  const [choice, setChoice] = useState<"Approved" | "Declined" | "">("");
+  const [reason, setReason] = useState("");
+  const decide = useMutation({
+    mutationFn: () => api<{ status: string }>("POST", path, { status: choice, reason }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [path] }),
+  });
+  const money = (c: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(c / 100);
+  if (isLoading) return <PublicFrame><Skeleton className="h-40 w-full" /></PublicFrame>;
+  if (error || !data) return <PublicFrame><p className="rounded-lg border bg-background p-5 text-sm" data-testid="text-approve-error">{(error as Error)?.message.replace(/^\d+:\s*/, "") || "This approval link is not valid."}</p></PublicFrame>;
+  const decided = data.status !== "Pending";
+  return (
+    <PublicFrame>
+      <div className="space-y-4 rounded-lg border bg-background p-5 sm:p-6" data-testid="panel-approve">
+        <div>
+          <h1 className="text-lg font-semibold">{data.kind === "permission" ? "Approve access" : "Approve a purchase"}</h1>
+          <p className="text-sm text-muted-foreground">{data.requestedBy} in IT is asking {data.approverName ? data.approverName : "you"} to review this request.</p>
+        </div>
+        <dl className="grid gap-3 rounded-md bg-muted/50 p-4 text-sm sm:grid-cols-2">
+          {data.kind === "permission" ? (
+            <>
+              <div><dt className="text-xs text-muted-foreground">System</dt><dd className="font-medium wrap-anywhere">{data.item}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Access level</dt><dd className="font-medium">{data.level}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">For</dt><dd className="font-medium wrap-anywhere">{data.forUser}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">How long</dt><dd className="font-medium">{data.removeOn ? `Until ${data.removeOn}` : "Ongoing"}</dd></div>
+            </>
+          ) : (
+            <>
+              <div><dt className="text-xs text-muted-foreground">Purchase</dt><dd className="font-medium wrap-anywhere">{data.item}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Estimated total</dt><dd className="font-medium">{money(data.cents)}</dd></div>
+            </>
+          )}
+          {data.ticket ? <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Ticket #{data.ticket.id}</dt><dd className="wrap-anywhere">{data.ticket.subject}{data.ticket.requesterName ? ` (from ${data.ticket.requesterName})` : ""}</dd></div> : null}
+        </dl>
+        {decided ? (
+          <p className="rounded-md border p-3 text-sm" data-testid="text-approve-done">
+            <CheckCircle2 className="mr-1 inline size-4 text-emerald-600" />
+            This request was {data.status.toLowerCase()}{data.decided ? ` on ${fmtDate(data.decided)}` : ""}.{data.reason ? ` Note: ${data.reason}` : ""} You can close this page.
+          </p>
+        ) : data.expired ? (
+          <p className="rounded-md border p-3 text-sm" data-testid="text-approve-expired">This link has expired. Ask IT to send a new one.</p>
+        ) : (
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); decide.mutate(); }}>
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant={choice === "Approved" ? "default" : "outline"} onClick={() => setChoice("Approved")} data-testid="button-choose-approve"><ThumbsUp /> Approve</Button>
+              <Button type="button" variant={choice === "Declined" ? "default" : "outline"} onClick={() => setChoice("Declined")} data-testid="button-choose-decline"><ThumbsDown /> Decline</Button>
+            </div>
+            {choice ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="a-reason">{choice === "Declined" ? "Reason (required)" : "Note for IT (optional)"}</Label>
+                <Textarea id="a-reason" rows={3} maxLength={500} required={choice === "Declined"} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="input-approve-reason" />
+              </div>
+            ) : null}
+            {decide.error ? <p role="alert" className="text-sm text-destructive">{decide.error.message.replace(/^\d+:\s*/, "")}</p> : null}
+            <Button type="submit" className="w-full" disabled={!choice || decide.isPending} data-testid="button-approve-submit">{decide.isPending ? "Sending..." : choice ? `Send: ${choice === "Approved" ? "approve" : "decline"}` : "Choose approve or decline"}</Button>
+            <p className="text-xs text-muted-foreground">This link works once. Your decision is recorded on the ticket with your email address.</p>
+          </form>
+        )}
+      </div>
+    </PublicFrame>
+  );
+}

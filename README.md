@@ -1,0 +1,486 @@
+# IT Help Desk
+
+A self-hosted IT ticketing system, built with local governments, schools and other small IT teams in mind. It runs on Linux (or any Docker host). It plugs into **Snipe-IT** (asset inventory) and **Microsoft Teams** (alerts and ticket creation from a channel). One Node.js process, one SQLite file, no external database.
+
+## What it does
+
+| Area | Features | Borrowed from |
+| --- | --- | --- |
+| Queues | Open, Assigned to me, Unassigned, SLA at risk, Resolved, All, with live counts | Jira Service Management queues |
+| Ticket types | Incident ("Something is broken") and Request ("I need something") | JSM request types, ITIL |
+| SLAs | First-response and resolution targets per priority, business-hours calendar, clock pauses while Pending, warning window, Teams alerts on risk and breach | JSM, Freshservice, Zammad |
+| Assignment | Category owners, then optional load balancing to the least busy agent | Freshservice Dispatch'r / round robin |
+| Agent tools | Canned responses with placeholders, internal notes, time tracking, bulk edit, collision detection ("Jordan is typing a reply") | osTicket, Freshservice, FreeScout |
+| Self-service | 5-field request portal, private status page per ticket, requester replies, thumbs up/down satisfaction survey | JSM portal, Zendesk CSAT |
+| Snipe-IT | Look up people and their assigned devices, attach assets to tickets, live asset panel, repair history per device, optional notes written back to Snipe-IT | GLPI ticket and CMDB linking |
+| Teams | Adaptive Card alerts through a Workflows webhook, plus `@HelpDesk` in a channel to open or check tickets | |
+| Merging | Fold duplicate tickets into one main ticket: conversation, time, approvals and supply checkouts move over, the duplicate closes and locks, each requester keeps a private status link | Freshservice and Zendesk merge |
+| Reports | Volume, SLA attainment, satisfaction, by category, priority, channel, agent, and top problem devices | |
+| API | `POST /api/v1/tickets` for Power Automate, monitoring tools, and scripts | |
+
+## Quick start with Docker (recommended)
+
+Tested on Ubuntu 22.04/24.04 and Debian 12. Any Linux host with Docker works.
+
+1. Install Docker if it is not already installed:
+   ```bash
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo usermod -aG docker $USER   # log out and back in afterward
+   ```
+2. Copy this folder to the server, for example `/opt/it-helpdesk`, then:
+   ```bash
+   cd /opt/it-helpdesk
+   cp .env.example .env
+   nano .env
+   ```
+   At minimum set `TZ`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (10+ characters), and `PUBLIC_URL`.
+   Then create the data folder and give it to the container's user (UID 1000), or the database cannot be written:
+   ```bash
+   mkdir -p data && sudo chown 1000:1000 data
+   ```
+3. Build and start:
+   ```bash
+   docker compose up -d --build
+   docker compose logs -f     # Ctrl+C to stop watching
+   ```
+4. Open `http://SERVER-IP:5000` from the server itself, or set up HTTPS (next section) and browse to your `PUBLIC_URL`. Sign in with the admin email and password from `.env`.
+5. Go to **Settings** and connect Snipe-IT and Teams using the steps below.
+
+The database lives in `./data/helpdesk.db` on the host. Updating is `git pull` (or copy new files) followed by `docker compose up -d --build`.
+
+## HTTPS with a reverse proxy
+
+Teams only calls HTTPS addresses, and staff passwords should never cross the network in clear text, so put a proxy in front.
+
+**Caddy (easiest, automatic certificates):**
+```bash
+sudo apt install -y caddy
+sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+sudo nano /etc/caddy/Caddyfile     # change helpdesk.example.org to your hostname
+sudo systemctl reload caddy
+```
+
+**nginx with Let's Encrypt:**
+```bash
+sudo apt install -y nginx certbot python3-certbot-nginx
+sudo cp deploy/nginx.conf /etc/nginx/sites-available/it-helpdesk
+sudo nano /etc/nginx/sites-available/it-helpdesk   # change the hostname
+sudo ln -s /etc/nginx/sites-available/it-helpdesk /etc/nginx/sites-enabled/
+sudo certbot --nginx -d helpdesk.example.org
+sudo systemctl reload nginx
+```
+
+If the server is internal only, Teams alerts (outbound) still work. Creating tickets from Teams (inbound) needs the server reachable from Microsoft's cloud over HTTPS, for example through a DMZ proxy, Cloudflare Tunnel, or Azure Application Proxy.
+
+## Install without Docker (systemd)
+
+```bash
+# Node.js 20
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+sudo apt install -y nodejs build-essential python3 sqlite3
+
+# App user and files
+sudo useradd --system --home /opt/it-helpdesk --shell /usr/sbin/nologin helpdesk
+sudo mkdir -p /opt/it-helpdesk && sudo cp -r . /opt/it-helpdesk
+cd /opt/it-helpdesk
+sudo npm ci && sudo npm run build && sudo npm prune --omit=dev
+sudo cp .env.example .env && sudo nano .env
+sudo chown -R helpdesk:helpdesk /opt/it-helpdesk
+
+# Service
+sudo cp deploy/it-helpdesk.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now it-helpdesk
+sudo journalctl -u it-helpdesk -f
+```
+With systemd the database is stored in `/var/lib/it-helpdesk`.
+
+## Ticket workspace integrations
+
+For email-created tickets, configure the existing Teams workflow under **Settings > Microsoft Teams** and enable **An email opens a ticket**. This switch is independent of non-email creation alerts. The card includes the ticket number and subject, not the email body, attachments, callback number or shift. Set the public URL to include an **Open ticket** button. Delivery is best effort; a Teams outage does not block mailbox intake.
+
+### Knowledge base and contact details
+
+Open **Workspace > Knowledge base**. Admins create or edit an article, enter a title, keywords and instructions, then choose **Draft**, **Agents only** or **Public portal and agents**. The portal, agent intake and ticket detail show up to three articles based on matching subject words against titles and keywords. Drafts are never suggested; internal articles are never returned by the public suggestion endpoint. Public articles can be read without signing in: do not publish internal procedures or credentials.
+
+Both intake forms require **Phone number**, **Department** and **Work shift** under **Contact and scheduling**. Department is a drop-down. To change the list, open **Settings > General > Departments** and enter one department per line, then click **Save changes**. The server only accepts departments from that list on the portal and agent forms. Entra and Snipe-IT values are matched to the list ignoring case; anything that does not match is cleared so the requester picks from the list. Tickets created from email, Teams or the REST API keep whatever department they send, and agents can edit contact details from the ticket sidebar. Shift is entered manually; this integration does not infer a work schedule.
+
+### Support teams
+
+Support teams are the groups that work tickets (Help Desk, GIS, Network and Infrastructure, Public Safety Technology, Applications, Telecom and Security by default).
+
+1. Open **Settings > Support teams**.
+2. Click agent names under each team to add or remove members. An agent can be on more than one team.
+3. Add a team by typing its name and clicking **Add**. Remove one with the trash icon (existing tickets keep the old team name until re-routed).
+4. Under **Routing**, choose the **Default team** and which team each category goes to. Portal, email and Teams tickets start in the category's team or the default team.
+5. Click **Save changes**.
+
+Agents choose a team when creating a ticket, or leave **Route by category**. On a ticket, change **Team** in the sidebar to re-route it; the change is logged. In the ticket list, select several tickets and use **Route to team**. **My teams** in the left menu shows open tickets for every team you belong to, and the **Any team** filter narrows any queue. With **Settings > Assignment > Automatic assignment** set to load balanced, new tickets go to the least busy member of their team (category owners still win, and a team with no active members falls back to all agents). **Reports** shows ticket volume by team, and Teams channel cards include the team.
+
+### Entra SSO and requester autofill
+
+1. Use a single-tenant Microsoft Entra **Web** app registration (commercial cloud). Register the exact HTTPS callback `https://helpdesk.example.org/api/auth/entra/callback`. Use the same origin that serves the self-hosted app. Keep local admin access for recovery.
+2. Grant delegated `User.Read`; the app asks for `openid profile email User.Read`. It uses [Microsoft's authorization code flow with PKCE](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow) and calls [Graph `/me`](https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-1.0) after sign-in. There is no directory-wide user search or background profile sync.
+3. Set `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_REDIRECT_URI` in the host `.env`. The portal's **Fill my details with Microsoft** loads name, email, department and business phone (mobile fallback). Missing values remain editable. Requester profile access expires after one hour, can be cleared from the form, and does not grant agent privileges.
+4. For agent SSO, provision the local agent/admin first. Map the Entra **user object ID**, not the email or app ID, to that local user's **numeric ID**. Example: `ENTRA_AGENT_BINDINGS='{"11111111-1111-4111-8111-111111111111":2}'`. The authenticated admin can obtain local IDs from `/api/users` using the browser on the self-hosted origin. Unmapped or disabled agents cannot sign in to the agent workspace via SSO. Local roles remain authoritative. Apply MFA and Conditional Access in Entra.
+5. Restart the service after configuration. Verify one mapped agent can sign in, an unmapped user can only use requester autofill, and local recovery works. Do not test with a live administrator first.
+
+### Intune device lookup
+
+1. Create a separate confidential app in the same commercial-cloud tenant with the Microsoft Graph **application** permission `DeviceManagementManagedDevices.Read.All` and administrator consent. This permission can read devices tenant-wide; the help desk restricts its endpoint to agents and filters results to the ticket requester's UPN. Do not grant read/write or privileged device operations. Microsoft documents the permission and active Intune license requirement in [List managedDevices](https://learn.microsoft.com/en-us/graph/api/intune-devices-manageddevice-list?view=graph-rest-1.0).
+2. Set `INTUNE_TENANT_ID`, `INTUNE_CLIENT_ID`, `INTUNE_CLIENT_SECRET` on the Linux host. Restrict `.env` access. Restart and check **Settings > Identity & devices**. “Configured” describes local settings, not a successful tenant test.
+3. On a ticket, choose **Endpoint support > View Intune devices**. The requester email must match the device's user principal name. Aliases, shared devices and unassigned devices can yield no match. The lookup shows the name, OS, serial number, compliance and last sync, with no device commands. Snipe-IT remains the source for asset custody and consumable balances.
+
+### Remote-support feasibility and handoff
+
+ITarian offers two different functions: interactive desktop takeover with configurable user prompts and timeout behavior ([Remote Control settings](https://help.itarian.com/topic-459-1-1005-14939-remote-control-settings.html)), and command-line/PowerShell support through a separately configurable remote-tools profile ([Remote Tools settings](https://wiki.itarian.com/frontend/web/topic/how-to-configure-remote-tools-settings-in-a-profile)). A desktop session is not permission to open a terminal.
+
+**Recommendation:** Pilot a separately hosted [MeshCentral](https://github.com/Ylianst/MeshCentral) service, whose Apache-2.0 project includes browser desktop and terminal access for enrolled devices. Keep endpoint enrollment, technician authentication, device-level authorization, session logs and end-user consent in the remote-support service, not in the ticket application. Require MFA, explicit approval with deny-on-timeout, and a restricted device group for the pilot. Test those controls on the selected release before enabling real endpoints. Leave terminal access disabled unless independently approved. Do not treat this evaluation as a public-safety compliance certification.
+
+**Alternative:** If support is mainly for already-managed servers with existing RDP or SSH access rather than roaming staff endpoints, evaluate [Apache Guacamole](https://guacamole.apache.org/). It is an Apache-2.0 browser gateway for RDP, VNC and SSH, not an endpoint inventory or enrollment system. The same help desk console handoff can point to either product.
+
+**Implemented scope:** Set `REMOTE_SUPPORT_URL` to the HTTPS landing page of your secured console (no credentials, session tokens or query string), then restart. **Prepare support handoff** adds an internal ticket note. **Continue to support console** opens the separate console; no ticket data, tokens or commands are sent. The note records preparation, not proof of consent or a completed session. This release does not install an endpoint agent, start desktop sessions, embed a terminal, or import session recordings.
+
+**Pilot acceptance test:** On a non-production device, verify a technician with desktop-only access cannot open a terminal, a declined or expired consent prompt never opens a session, the end user can terminate access, and the console records the technician, target device, start and end times. Have a supervisor reconcile the console log to the ticket before considering broader deployment.
+
+## Email-to-ticket intake
+
+The optional Microsoft 365 commercial-cloud worker reads a dedicated mailbox's Inbox every minute. It needs outbound HTTPS, not an inbound webhook, mail server or public callback. Intake is off by default.
+
+1. Choose a dedicated Exchange Online user or shared mailbox, such as `helpdesk@example.org`. Use the mailbox's sign-in identifier (UPN), not a distribution list. Make sure routing and inbox rules deliver support messages to its Inbox and leave them there until processed.
+2. Have your Microsoft 365 administrator register a single-tenant Entra application and create a client secret. Keep the secret value on the Linux host. Grant the Exchange Online **Application Mail.Read** role scoped to this mailbox; verify the help desk mailbox is in scope and an unrelated mailbox is not. Do not also grant unrestricted tenant-wide Mail.Read. Follow the [Microsoft Exchange Online application RBAC setup](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac). Mail.ReadWrite is not needed. Mail.Send is only needed for outbound email (next section).
+3. In the server `.env` file, set `EMAIL_INTAKE_ENABLED=true`, `EMAIL_MAILBOX` to the mailbox UPN, `EMAIL_TENANT_ID` to the directory GUID, `EMAIL_CLIENT_ID` to the application GUID, and `EMAIL_CLIENT_SECRET` to the secret value. Restrict access to `.env` to the service operator and account. Do not send the secret through chat or put it in source control.
+4. Back up the database and deploy the updated source. For Docker, run `docker compose up -d --build --force-recreate`. For systemd, rebuild the application as described in the installation section and run `sudo systemctl restart it-helpdesk`.
+5. Open **Settings > Email intake** as an admin. After activation, send a fresh message from another account. Select **Check inbox now** or wait for the scheduled check. In **All tickets**, verify the subject, sender, body and **via Email** label. Check the mailbox status and imported count if no ticket appears. A 403 usually means the mailbox scope or permissions need attention; also verify that the credential has not expired.
+
+**Behavior:** The first start begins at activation time rather than importing the old inbox. Later restarts resume from the saved checkpoint, including messages that arrived during downtime and are still in the Inbox. The worker follows [Graph message-list pagination](https://learn.microsoft.com/en-us/graph/api/user-list-messages?view=graph-rest-1.0), rechecks an overlapping time window, and commits each ticket together with its duplicate-detection record. It does not modify read status, move or delete mail, or send acknowledgments. It skips the configured mailbox's own messages, explicit automatic replies, and recognized bounces. A sender address is not proof of identity; apply anti-spoofing and spam filtering at the mail gateway.
+
+Each eligible message opens a new ticket, unless its subject carries a ticket tag such as `[Ticket #42]` and it comes from that ticket's requester; then it is added to that ticket as a reply (see **Email replies to requesters** below). The first 20,000 characters of the plain-text body are imported. Up to 10 non-inline attachments per message are saved to the ticket as internal files. Sovereign-cloud endpoints are not included. To stop importing, set `EMAIL_INTAKE_ENABLED=false` and restart; re-enabling the same mailbox resumes its saved position.
+
+## Email replies to requesters
+
+The help desk can email requesters from the same mailbox. Replies to those emails thread back into the ticket.
+
+1. Ask your Microsoft 365 admin to add the **Application Mail.Send** role to the same Entra application, scoped to the help desk mailbox only, the same way as Mail.Read. With the older Graph permission model, add Mail.Send and limit it with an [Exchange application access policy](https://learn.microsoft.com/en-us/graph/auth-limit-mailbox-access) so the app cannot send as anyone else.
+2. In `.env`, set `EMAIL_SEND_ENABLED=true` and `PUBLIC_URL=https://helpdesk.example.org` (the address staff use). Links in emails need `PUBLIC_URL`.
+3. Restart the app (`docker compose up -d --force-recreate` or `sudo systemctl restart it-helpdesk`).
+4. Open **Settings > Requester emails**. The status line should say **Ready**. Choose which events send an email: ticket opened, agent public reply, ticket resolved.
+5. Test: submit a portal request with your own address, reply as an agent, then answer the email from your mailbox. Within a minute your answer appears on the ticket as a requester reply.
+
+**How threading works:** every email subject starts with `[Ticket #N]`. A message with that tag from the ticket's requester is added to the ticket instead of opening a new one; quoted history below the reply is removed. A reply to a resolved ticket reopens it. A reply to a closed ticket, or from a different sender, opens a new ticket. Internal notes are never emailed. When tickets are merged, each requester still gets emails tagged with their own ticket number. Every send is logged in **Settings > Requester emails > Recent emails**.
+
+## Attachments
+
+- On a ticket, use **Files > Attach file**. Files are internal unless you tick **Share with requester** (before upload, or per file afterward).
+- Requesters can add files after submitting and on their status page. Their files are always visible to them.
+- Email attachments are saved automatically (up to 10 per message).
+- Allowed types: images, PDF, Office documents, text, CSV, logs, ZIP/7z, EML/MSG and short audio or video clips. 15 MB per file, 50 files per ticket. Only admins can delete a file, which is logged.
+- Files are stored in `DATA_DIR/attachments` (for Docker, `/opt/it-helpdesk/data/attachments`). The backup script now saves this folder too.
+
+## Approvals by supervisors without a login
+
+Purchase and permission requests can go to someone who has no help desk account, for example a department head.
+
+1. In **Request permission** (or **Request purchase approval**), set **Approver** to **Someone else, by email** and enter their name and email.
+2. With outbound email set up, they get a one-time link. Without it, the ticket shows the link once; copy it and send it in Teams or email.
+3. The approver opens the link, sees the request, and picks **Approve** or **Decline** (a reason is required to decline). No sign-in is needed.
+4. Links expire after 14 days and work once. **New approval link** on the ticket replaces an old or lost link; the old one stops working right away.
+
+## Temporary access and removal
+
+1. When requesting a permission, set **Remove access on** for temporary access (contractors, interns, coverage).
+2. You can add or change the date later with **Set removal date** on the request.
+3. On that date the help desk opens a removal ticket for the team, linked back to the original.
+4. Whoever removes the access in the system clicks **Mark as removed** on the original request. The access register and ticket log are updated.
+
+## Access register and offboarding
+
+- **Workspace > Access register** lists every grant marked as granted, with person, system, level, who granted it and when it ends. Filter by Active, Removed or All.
+- Each ticket's sidebar shows **Access on record** for the requester. For an offboarding ticket, search the departing person's name or email and use **Mark as removed** on each grant.
+
+## Periodic access reviews
+
+1. Open **Settings > Automation > Access reviews** and set how often (90 days is common) and which team gets the review tickets.
+2. On schedule, one ticket opens per system listing everyone with access. The owner confirms each person or marks access removed.
+3. Admins can start one any time from **Access register > Run access review now**.
+
+## Snipe-IT license seats
+
+If the access uses a paid license tracked in Snipe-IT (ArcGIS, Adobe, and so on):
+
+1. Click **Mark as granted** and search for the license. The list shows free seats.
+2. Pick it and confirm. A free seat is checked out to the person's Snipe-IT user, matched by the email in **Who needs it** (or the ticket requester's email). If there is no match or no free seat, nothing is marked granted and the message says why.
+3. **Mark as removed** checks the seat back in. If Snipe-IT is unreachable, the access is still marked removed and the ticket says to check the seat in by hand.
+
+The Snipe-IT API token needs permission to view and check out licenses.
+
+## Asset alerts from Snipe-IT
+
+**Settings > Automation > Asset alerts** opens tickets from Snipe-IT data once a day:
+
+- Warranty ending within N days (one ticket per asset).
+- End of life within N days (one ticket per asset).
+- A weekly ticket listing assets whose audit is overdue.
+
+Each alert opens only once per asset and date. Set a value to 0 to turn that check off. **Check assets now** runs it immediately.
+
+## Recurring tickets
+
+**Admin > Recurring tickets** creates tickets on a schedule: daily, weekdays, weekly, monthly, every 3 months or yearly. Set the subject, a checklist in the details, category, team, assignee and priority. Tickets open just after midnight on the run date (server time zone, set with `TZ` in `.env`). **Run now** opens one immediately without changing the schedule. Ideas: monthly backup restore test, quarterly radio programming check, yearly CJIS security awareness reminders.
+
+## Major incidents
+
+When many people report the same outage:
+
+1. Open the first ticket and choose **Declare major incident**. Write a short, plain public message, such as "Email is down for all staff. We are working on it."
+2. The message appears as a **Known issue** banner on the request portal, and Teams gets an alert. Staff can click **This affects me too**, which links their request to the incident.
+3. Agents can link other tickets from the ticket page (**Link to an open major incident**). The queue shows **Major incident** and **Linked to #N** badges.
+4. When it is fixed, click **Resolve all** and write the update. That reply goes to every linked requester and resolves every linked ticket in one step. Teams gets a resolved alert.
+
+## Weekly report
+
+**Settings > Automation > Weekly report** sends a 7-day summary (new, resolved, SLA met, satisfaction, busiest teams and categories, assets with the most tickets) by email, to the main Teams channel, or both, on the day and hour you choose. Save, then use **Send now** to test.
+
+## Agent sign-in security
+
+Settings are in **Settings > Security**.
+
+1. **Two-step sign-in (MFA):** each agent opens **Account > Set up two-step sign-in**, scans the QR code with Microsoft Authenticator or another authenticator app, and enters a code. Set it up for your own account first; the app will not let you require it until you have. Then turn on **Require two-step sign-in**. Agents without it are sent to the setup screen on their next request. Microsoft (Entra) sign-in is exempt because Entra ID applies your tenant's MFA and Conditional Access.
+2. **Lost phone:** an admin opens **Admin > Agents** and clicks **Reset** in the Two-step column. The agent is signed out and sets it up again.
+3. **Password sign-in:** once Entra sign-in works, set **Password sign-in** to **Admins only**. Keep one local break-glass admin with a long unique password and MFA, stored in your password vault, for when Entra ID is unavailable.
+4. **Sign out after inactivity:** 30 minutes or less is recommended for CJIS environments. 0 turns it off.
+5. **Audit log:** **Admin > Audit log** records sign-ins (including failures), setting changes, approvals, access grants and removals, merges, file deletions and MFA changes. Download it as CSV for audits.
+
+## Multi-team workflows (onboarding, offboarding)
+
+A workflow is a checklist of steps, each owned by a support team, attached to one ticket. Two templates are created on first start: Employee onboarding (7 steps) and Employee offboarding (6 steps). Edit them to match your process.
+
+### Build or edit a template (admin)
+
+1. Go to Workspace, then Workflows. Select New workflow, or Edit on an existing one.
+2. Enter a name and a description. The description is shown to staff on the request portal, so list what they should include (employee name, start date, supervisor).
+3. Set the toggles:
+   - Available to start: turn off to retire a template without deleting it.
+   - Offer on the request portal: shows it under Request type when staff pick "I need something".
+   - Resolve ticket when finished: resolves the ticket after the last step is done.
+4. Add steps. For each step choose a Stage, a Step title, a Team and optional instructions.
+   - Steps in the same stage run at the same time.
+   - The next stage opens only when every step in the current stage is done or skipped.
+5. Use the arrows to reorder and the trash icon to remove a step. Select Save workflow.
+
+Deleting a template does not remove the history on tickets that already used it.
+
+### Start a workflow
+
+Any of these work. A ticket can have only one running workflow at a time.
+
+- New ticket form: pick it in the Workflow field.
+- An existing ticket: use Start workflow in the Workflow panel.
+- Request portal: staff choose "I need something", then the Request type.
+- REST API: add `"workflowId": <id>` to the ticket create call. `GET /api/workflows` lists the IDs.
+
+### Work the steps
+
+1. Open Workspace, then Team tasks. It lists the ready steps for every team you belong to; the sidebar count shows how many.
+2. Open the ticket. In the Workflow panel each ready step has:
+   - Mark done, with an optional note (for example the new username).
+   - Skip, which requires a reason (for example "Role does not use GIS").
+   - Take it, to claim the step. Only admins can assign a step to someone else.
+3. Reopen puts a finished step back to ready and holds later stages again until it is done.
+4. An admin or the ticket assignee can Cancel workflow. Finished steps keep their history.
+
+Every change is logged as a system comment on the ticket.
+
+### Teams alerts for workflow steps
+
+When a stage opens, each team with a step in it gets its own Teams card. The card shows the workflow name, the stage (for example "Stage 2 of 3"), the ticket, the requester, the priority, and each ready step with its instructions and assignee. It also has an Open ticket button when Public URL is set under Settings, General.
+
+By default the cards post to the main help desk channel. To send a team's cards to its own channel instead:
+
+1. In Microsoft Teams, open the team's channel and select More options (...), then Workflows.
+2. Choose the template "Post to a channel when a webhook request is received". Name it, for example "Help desk GIS alerts", and confirm the team and channel.
+3. Copy the URL Teams shows at the end.
+4. In the help desk, go to Settings, Support teams. On the team's row, select Use a team channel, paste the URL, and select Save. Save changes first if you just added the team.
+5. Select Test. A test card should appear in that channel within a few seconds.
+
+Notes:
+
+- The URL works like a password. After you save it, only its host name is shown, and it is never sent to the browser.
+- Use main channel switches a team back to the main help desk channel.
+- Removing a team also removes its saved channel.
+- The switch "A workflow step is ready for a team" under Settings, Microsoft Teams turns all workflow alerts on or off, including team channels.
+- Team channels work even when no main channel is set. In that case, steps for teams without a channel get no card.
+
+## Merging duplicate tickets
+
+When two or more tickets describe the same problem (for example, three people email about the same copier), merge them into one main ticket so the work and the replies happen in one place. A merge cannot be undone, so check the ticket numbers before you confirm.
+
+### Merge from a ticket
+
+1. Open the duplicate ticket (the one you do not want to keep).
+2. Click **Merge** in the header.
+3. Pick the main ticket. Other open tickets from the same requester are listed first; type a ticket number, subject or requester name to search for others. Closed and already merged tickets are not offered as the main ticket.
+4. Optional: add a note such as "Same copier jam reported twice". It is saved on both tickets.
+5. Read the summary and click **Merge into #N**. You land on the main ticket.
+
+### Merge from the queue
+
+1. Tick the checkbox next to two or more tickets.
+2. Click **Merge** in the bar that appears.
+3. The oldest open ticket is chosen as the main ticket. Pick a different one if needed.
+4. Click **Merge into #N**.
+
+### What happens
+
+- **Moves to the main ticket:** public replies, internal notes, logged minutes, purchase and permission approvals, Snipe-IT supply checkouts and finished workflows. Each moved message shows a **From #N** badge, and the duplicate's original request is added at its original time.
+- **Stays on the duplicate:** its activity log. The duplicate is closed, shows a banner linking to the main ticket and becomes read-only. Status changes, replies, workflows and approvals on it are blocked (HTTP 409 from the API), and bulk edits skip it.
+- **Logged on both tickets:** a system entry recording who merged what and what moved.
+- **Snipe-IT:** if the duplicate had an asset, a note "Help desk ticket #N was merged into #M" is written to the asset (when Snipe-IT notes are turned on).
+- **Merging the main ticket later:** tickets already merged into it are repointed to the new main ticket, so links never chain.
+- **Reports:** merged duplicates are left out of created, SLA and breakdown counts. The report includes a separate count of merges.
+
+### Before you merge
+
+- A ticket with a **running workflow** can't be merged. Finish or cancel the workflow first.
+- A ticket with a Snipe-IT checkout still showing **Verify in Snipe-IT** can't be merged. Reconcile it first.
+
+### What requesters see
+
+Each requester keeps their own status link. The page shows their own subject and description, a note that the request was combined with request #M, and the status and technician of the main ticket. Replies they send from that page are added to the main ticket and reopen it if it was Pending or Resolved.
+
+When different people's tickets are merged, nobody sees another requester's messages:
+
+- Requesters see everything from their own tickets (matched by email address).
+- From other people's tickets they only see technician replies posted after both tickets were combined. They never see the other requester's messages or replies written to them before the merge.
+- Internal notes are never shown, as always.
+
+The satisfaction survey is only offered on the main ticket.
+
+## Connect Snipe-IT
+
+For consumables, grant the service account permission to view users, view consumables and check out consumables. Test with a designated test item and recipient first. The ordinary asset-note setting does not control consumable checkout notes.
+
+1. Sign in to Snipe-IT as a user who can view assets and users (a dedicated "helpdesk" service account is best).
+2. Click your name (top right) then **Manage API Keys**, then **Create New Token**. Name it `IT Help Desk` and copy the token. It is shown only once.
+3. In the help desk, open **Settings > Snipe-IT**:
+   - **Snipe-IT URL**: the base address, for example `https://snipeit.example.org` (no `/api/v1`).
+   - **API token**: paste the token.
+   - **Write ticket notes to Snipe-IT**: turn on if you run Snipe-IT 8.3 or newer and want "Ticket #42 opened / resolved" notes in each asset's history. The service account then also needs permission to edit assets.
+4. Click **Save changes**, then **Test connection**. You should see the total asset count.
+
+What you get: the New Ticket form looks up people in Snipe-IT and suggests the devices checked out to them, the portal offers a requester their own devices, each ticket shows a live asset panel with a link back to Snipe-IT, and **Assets** shows every ticket a device has ever had. Reports list the devices with the most tickets.
+
+### Issue supplies from a ticket
+
+1. Open the ticket and choose **Approvals and supplies > Issue consumables**. Check the displayed recipient email. It must match exactly one Snipe-IT user.
+2. Search for the item, select the correct location and enter the quantity, for example two AA batteries. **Confirm issue** records one checkout to that user, reducing available inventory by two without editing the original purchased quantity.
+3. On the ticket, check the issue history for quantity, recipient, agent and time. In the consumable's Snipe-IT activity history, look for `Help Desk ticket #42 | issue <reference>`. Existing item notes are not overwritten. The integration uses the [Snipe-IT checkout endpoint](https://snipe-it.readme.io/reference/consumablesidcheckout) and its [checkout note field](https://github.com/grokability/snipe-it/blob/master/app/Http/Controllers/Api/ConsumablesController.php).
+4. If a response is lost, do not repeat the checkout. An admin should verify the reference in Snipe-IT and use **Reconcile checkout** to record the observed result. A still-pending attempt must be at least two minutes old. Leave it unresolved if the result is uncertain. The help desk blocks a second attempt for that ticket and item until reconciled.
+
+### Request approval for a purchase
+
+1. Open **Approvals and supplies > Request purchase approval**. Enter the purchase, estimated total in USD and another active help desk agent as reviewer.
+2. The reviewer signs in and opens **Workspace > Approvals**, selects the ticket and chooses **Review purchase**. They approve or decline and can include a reason.
+3. The ticket retains the request and decision. Approval is internal only: it does not order anything, change inventory, send an external notification, or close the ticket. Issue existing stock separately.
+
+### Request approval for a permission
+
+Use this when someone needs access to a system, for example Editor rights in ArcGIS Online, a role in the records system, or a shared drive.
+
+1. Open the ticket and choose **Approvals and supplies > Request permission**.
+2. Fill in four fields:
+   - **System**: the application or resource. Systems used before are suggested as you type.
+   - **Permission level**: for example Read only, Standard user, Editor, Supervisor or Administrator (suggested), or type your own.
+   - **Who needs it**: filled in with the ticket requester. Change it if the access is for someone else, such as a new hire.
+   - **Remove access on** (optional): for temporary access. See **Temporary access and removal**.
+   - **Approver**: another active help desk agent, or **Someone else, by email** for a supervisor without a login. You can't approve your own request.
+3. Click **Send for approval**. The request shows on the ticket as **Pending**, and the approver sees it in **Workspace > Approvals**.
+4. The approver opens the ticket, chooses **Review permission**, and approves or declines with an optional note.
+5. Approval does not change anything in the other system. Whoever sets up the access does it there, then clicks **Mark as granted** on the ticket. The status changes to **Granted** with their name and the time.
+6. Every step (requested, approved or declined, granted) is written to the ticket's activity log, so the ticket serves as the audit record of who asked, who approved and who granted the access.
+
+## Connect Microsoft Teams
+
+### Channel alerts (ticket created, assigned, resolved, SLA warnings)
+
+Microsoft retired the old Office 365 "Incoming Webhook" connectors, so this uses a Workflows webhook instead.
+
+1. In Teams, go to the channel that should receive alerts (for example **IT > Help Desk**).
+2. Click the **...** next to the channel name, then **Workflows**.
+3. Choose the template **Send webhook alerts to a channel**. Name it `IT Help Desk`, confirm the team and channel, and click **Add workflow**.
+4. Copy the URL it shows and click **Done**.
+5. In the help desk, open **Settings > Microsoft Teams**, paste it into **Channel alerts**, pick which events post a card, and click **Save changes**.
+6. Click **Send test card** and check the channel.
+
+Cards include an **Open ticket** button, which uses `PUBLIC_URL`, so set that first.
+
+### Create and check tickets from a channel (`@HelpDesk`)
+
+1. Make sure the help desk is reachable over HTTPS from the internet (see HTTPS above).
+2. In Teams, click **...** next to the team name, then **Manage team > Apps**.
+3. Click **Create an outgoing webhook** (bottom right).
+4. Name: `HelpDesk` (this is what people will @mention). Callback URL: copy it from **Settings > Microsoft Teams** in the help desk, it looks like `https://helpdesk.example.org/api/teams/outgoing`. Add a short description and click **Create**.
+5. Teams shows a **security token**. Copy it right away and paste it into the token box under **Create tickets from Teams** in the help desk settings, then **Save changes**.
+6. In any standard (not private) channel of that team, try:
+   - `@HelpDesk printer on 2nd floor is jammed` opens an incident. Words like urgent, down, outage, or emergency make it High priority.
+   - `@HelpDesk request access to the shared Fire drive` opens a service request.
+   - `@HelpDesk status 42` shows the status of ticket 42.
+   - `@HelpDesk help` lists the commands.
+
+Every request from Teams is checked against the HMAC signature, so nobody can forge messages without the token. Outgoing webhooks only work in standard channels, and Teams requires an answer within 5 seconds, which this app meets.
+
+## Request portal for staff
+
+Share `https://helpdesk.example.org/#/submit` on the intranet, as a desktop shortcut, or in Teams. The form asks for incident or request, name, email, subject and optional details. Phone number, department and work shift are grouped in an optional section. Snipe-IT can suggest assigned devices and the knowledge base suggests public articles by subject. After submitting, requesters get a private status link for updates, replies and ratings. Turn the portal off in **Settings > General** if you only want agents logging tickets.
+
+## Power Automate, scripts, and monitoring
+
+1. **Settings > API > Generate key**. Copy it; it is shown once.
+2. Send requests with the header `X-API-Key: <key>`.
+
+```bash
+curl -X POST https://helpdesk.example.org/api/v1/tickets \
+  -H "X-API-Key: hd_xxxxx" -H "Content-Type: application/json" \
+  -d '{"subject":"UPS on battery in Server Room","requesterEmail":"monitor@example.org",
+       "priority":"high","category":"Network","assetTag":"AST-00123"}'
+```
+Other endpoints: `GET /api/v1/tickets/:id` and `POST /api/v1/tickets/:id/comments` with `{"body":"...","internal":true}`.
+
+In Power Automate, use the **HTTP** action with the same URL, header, and JSON body, for example to turn a shared mailbox email into a ticket.
+
+## Day-to-day tips
+
+- **Pending** pauses the SLA clock while you wait on the requester. A requester reply moves the ticket back to Open automatically.
+- **Send and resolve** sends the reply and resolves in one click. The requester sees a satisfaction survey on their status page.
+- Internal notes (yellow) are never shown to requesters.
+- Duplicate reports? Merge them into one ticket instead of closing them by hand, so every requester still gets the updates.
+- Canned responses support `{{requester.first_name}}`, `{{requester.name}}`, `{{ticket.id}}`, `{{ticket.subject}}`, `{{agent.name}}`, and `{{asset.tag}}`.
+- Critical tickets always run their SLA around the clock. Other priorities follow business hours if turned on.
+
+## Backups
+
+The whole system is one SQLite file. Back it up nightly:
+```bash
+sudo apt install -y sqlite3
+sudo crontab -e
+# add (Docker install path shown):
+15 2 * * * DATA_DIR=/opt/it-helpdesk/data /opt/it-helpdesk/deploy/backup.sh
+```
+The script also saves `attachments-*.tar.gz` with ticket files. To restore: stop the app, replace `helpdesk.db` with an unzipped backup, extract the matching attachments archive into `DATA_DIR`, delete any `helpdesk.db-wal` and `helpdesk.db-shm` files, and start it again.
+
+## Environment variables
+
+See `.env.example`. Settings changed in the web UI are stored in the database and take priority over `.env` values. `SEED_DEMO=true` loads sample agents and tickets for a trial run.
+
+## Development
+
+```bash
+npm install
+SEED_DEMO=true ADMIN_PASSWORD=ChangeMe12345 npm run dev   # http://localhost:5000
+node dev/mock-snipeit.mjs   # optional fake Snipe-IT on :8090 (token: mock-token)
+```
+
+
+## License
+
+MIT. See the `LICENSE` file. The sample people, departments, hostnames and phone numbers in the demo data and examples are fictional.

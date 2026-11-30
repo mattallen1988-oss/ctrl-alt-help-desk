@@ -1,0 +1,12 @@
+# Caddy gets and renews a Let's Encrypt certificate automatically.
+# Replace the hostname, point DNS at this server, and open ports 80 and 443.
+helpdesk.example.org {
+	encode gzip
+	reverse_proxy 127.0.0.1:5000
+}
+
+# Internal-only server with your own CA certificate instead:
+# helpdesk.example.org {
+# 	tls /etc/ssl/helpdesk.crt /etc/ssl/helpdesk.key
+# 	reverse_proxy 127.0.0.1:5000
+# }

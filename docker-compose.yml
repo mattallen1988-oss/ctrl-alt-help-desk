@@ -1,0 +1,15 @@
+services:
+  helpdesk:
+    build: .
+    image: it-helpdesk:latest
+    container_name: it-helpdesk
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      PORT: "5000"
+    ports:
+      # Bind to localhost only; put Caddy or nginx in front for HTTPS
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - ./data:/data
