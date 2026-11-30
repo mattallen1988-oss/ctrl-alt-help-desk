@@ -1,0 +1,27 @@
+# Approvals and Access
+
+Use the cards under **Approvals and supplies** on a ticket.
+
+## Purchase approval
+
+1. Choose **Request purchase approval** and enter the item, cost and reason.
+2. A reviewer other than the requester approves or denies it under **Approvals**.
+3. Decisions cannot be changed afterward, and the ticket keeps a log.
+
+## Permission request
+
+Use this when someone needs access to a system, such as ArcGIS, a records system or a shared drive.
+
+1. Choose **Request permission**, then enter the system, the access level and the person who needs it.
+2. Optionally set a **remove-on** date for temporary access.
+3. A reviewer approves it, or a supervisor approves it from a one-time email link without signing in.
+4. After approval, an agent grants the access and marks it as granted on the ticket. If the access uses a Snipe-IT license, pick the seat and it is checked out.
+5. When the remove-on date arrives, a ticket opens to take the access away.
+
+## Access register
+
+**Workspace > Access register** lists who has been granted which access. Look up a person on any ticket under **Access on record**. During offboarding, the register shows everything to remove. **Run access review now** opens review tickets for each system owner, and reviews can repeat on a schedule under **Settings > Automation**.
+
+## Issue consumables
+
+**Issue consumables** takes supplies, such as batteries or cables, out of Snipe-IT inventory and writes the ticket number in the Snipe-IT note.

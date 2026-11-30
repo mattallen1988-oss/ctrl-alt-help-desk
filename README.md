@@ -2,6 +2,8 @@
 
 A self-hosted IT ticketing system, built with local governments, schools and other small IT teams in mind. It runs on Linux (or any Docker host). It plugs into **Snipe-IT** (asset inventory) and **Microsoft Teams** (alerts and ticket creation from a channel). One Node.js process, one SQLite file, no external database.
 
+See the [wiki pages in `docs/wiki`](docs/wiki/Home.md) for a screenshot tour and quick guides.
+
 ## What it does
 
 | Area | Features | Borrowed from |
