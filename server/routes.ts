@@ -20,6 +20,7 @@ import { registerPush, pushTo } from "./push";
 import { registerAssetLife } from "./assetlife";
 import { registerItsm } from "./itsm";
 import { registerPlanning, seedPlanningDemo } from "./planning";
+import { registerQuotes } from "./quotes";
 import { registerTemplates, buildFromTemplate, templateInput } from "./templates";
 import { registerRequester } from "./requester";
 import { registerMerge, lockMerged, mergeInfo, portalComments, mainTicket } from "./merge";
@@ -547,6 +548,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerGovernance(app, requireAgent, requireAdmin);
   registerPush(app, requireAgent);
   registerPlanning(app, requireAgent, requireAdmin);
+  registerQuotes(app, requireAgent, requireAdmin);
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });
   registerRequester(app, { limiter, ipOf });
   registerEntra(app);

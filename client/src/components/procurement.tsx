@@ -7,9 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth";
 import { api, queryClient } from "@/lib/queryClient";
+import { Quotes, type Quote } from "@/components/quotes";
 import type { PublicUser } from "@shared/schema";
 
-type Approval={category?:string;budgetWarnings?:string[];id:number;ticket:number;kind:"purchase"|"permission";item:string;cents:number;access_level:string|null;for_user:string|null;granted:string|null;grantedByName:string|null;reviewer:number|null;reviewerName:string;approver_email:string|null;approver_name:string|null;remove_on:string|null;removal_ticket:number|null;removed:string|null;removedByName:string|null;license_id:number|null;license_name:string|null;seat_id:number|null;requesterName:string;status:string;created:string;decided:string|null;reason:string};
+type Approval={vendor?:string;quoteNotes?:string[];category?:string;budgetWarnings?:string[];id:number;ticket:number;kind:"purchase"|"permission";item:string;cents:number;access_level:string|null;for_user:string|null;granted:string|null;grantedByName:string|null;reviewer:number|null;reviewerName:string;approver_email:string|null;approver_name:string|null;remove_on:string|null;removal_ticket:number|null;removed:string|null;removedByName:string|null;license_id:number|null;license_name:string|null;seat_id:number|null;requesterName:string;status:string;created:string;decided:string|null;reason:string};
 type Issue={ref:string;name:string;qty:number;status:string;recipient_name:string;actorName:string;created:string;verifierName?:string;verified_at?:string};
 type License={id:number;name:string;seats:number;free:number};
 const tomorrow=()=>{const d=new Date();d.setDate(d.getDate()+1);return d.toLocaleDateString("en-CA");};
@@ -30,7 +31,7 @@ function issueId(){
 export function ApprovalInbox(){
   const q=useQuery<Approval[]>({queryKey:["/api/approval-inbox"],refetchInterval:15000});
   return <main className="max-w-3xl space-y-4 p-4 md:p-6"><h1 className="text-xl font-semibold">Approvals</h1><p className="text-sm text-muted-foreground">Purchase and permission requests waiting for your decision. Open the ticket to review the request.</p>
-    {q.isLoading?"Loading approvals…":q.error?<p role="alert">{q.error.message}</p>:q.data?.length?q.data.map(a=><Link key={a.id} href={`/tickets/${a.ticket}`} className="block rounded-md border p-4 hover:bg-muted"><strong className="wrap-anywhere">#{a.ticket} · {describe(a)}</strong><p className="text-sm">Requested by {a.requesterName} · {date(a.created)}</p>{a.budgetWarnings?.length?<p className="text-xs text-amber-800 dark:text-amber-200">Budget warning: {a.budgetWarnings[0]}</p>:null}</Link>):<p className="rounded-md border p-4 text-sm">Nothing is waiting for your approval.</p>}</main>
+    {q.isLoading?"Loading approvals…":q.error?<p role="alert">{q.error.message}</p>:q.data?.length?q.data.map(a=><Link key={a.id} href={`/tickets/${a.ticket}`} className="block rounded-md border p-4 hover:bg-muted"><strong className="wrap-anywhere">#{a.ticket} · {describe(a)}</strong><p className="text-sm">Requested by {a.requesterName} · {date(a.created)}{a.vendor?` · Vendor: ${a.vendor}`:""}</p>{a.quoteNotes?.length?<p className="text-xs text-amber-800 dark:text-amber-200">Quote: {a.quoteNotes[0]}</p>:null}{a.budgetWarnings?.length?<p className="text-xs text-amber-800 dark:text-amber-200">Budget warning: {a.budgetWarnings[0]}</p>:null}</Link>):<p className="rounded-md border p-4 text-sm">Nothing is waiting for your approval.</p>}</main>
 }
 
 export function Procurement({ticket,email,name,agents,configured}:{ticket:number;email:string;name?:string;agents:PublicUser[];configured:boolean}){
@@ -39,6 +40,8 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
   const [mode,setMode]=useState<""|"approval"|"permission"|"stock"|"decision"|"reconcile"|"grant"|"removeOn">("");
   const [level,setLevel]=useState(""),[forUser,setForUser]=useState("");
   const systems=useQuery<string[]>({queryKey:["/api/permission-systems"],enabled:mode==="permission"});
+  const [quoteId,setQuoteId]=useState("");
+  const quoteList=useQuery<Quote[]>({queryKey:[`/api/tickets/${ticket}/quotes`],enabled:mode==="approval"});
   const [title,setTitle]=useState(""),[cost,setCost]=useState(""),[cat,setCat]=useState("other"),[reviewer,setReviewer]=useState("");
   const [search,setSearch]=useState(""),[chosen,choose]=useState(""),[qty,setQty]=useState("1"),[ref,setRef]=useState("");
   const [approval,setApproval]=useState<Approval>(),[reason,setReason]=useState(""),[result,setResult]=useState("Approved");
@@ -64,16 +67,19 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
   return <section className="rounded-md border p-4 space-y-3" aria-label="Approvals and supplies">
     <h2 className="font-semibold text-sm">Approvals and supplies</h2>
     <div className="flex flex-wrap gap-2">
-      <Button size="sm" variant="outline" onClick={()=>{setTitle("");setCost("");setCat("other");setReviewer("");setApEmail("");setApName("");open("approval");}}><ClipboardCheck/>Request purchase approval</Button>
+      <Button size="sm" variant="outline" onClick={()=>{setTitle("");setCost("");setCat("other");setQuoteId("");setReviewer("");setApEmail("");setApName("");open("approval");}}><ClipboardCheck/>Request purchase approval</Button>
       <Button size="sm" variant="outline" onClick={()=>{setTitle("");setLevel("");setForUser(name&&email?`${name} (${email})`:name||email||"");setReviewer("");setApEmail("");setApName("");setRemoveOn("");open("permission");}} data-testid="button-request-permission"><KeyRound/>Request permission</Button>
       <Button size="sm" variant="outline" onClick={()=>{setSearch("");choose("");setQty("1");setRef(issueId());open("stock");}}><PackageMinus/>Issue consumables</Button>
     </div>
     {notice&&<p role="status" className="text-sm text-primary">{notice}</p>}
     {link&&<div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100" data-testid="approval-link"><p>Outbound email is not set up, so send this link to the approver yourself (for example in Teams). It works once, expires in 14 days, and is shown only now.</p><div className="flex gap-2"><Input readOnly value={link} className="h-8 bg-background text-xs" onFocus={e=>e.target.select()} data-testid="input-approval-link"/><Button size="sm" type="button" variant="outline" onClick={()=>navigator.clipboard?.writeText(link)}>Copy</Button></div></div>}
+    <Quotes ticket={ticket} onUse={q=>{setTitle("");setCost(String(q.cents/100));setCat("other");setReviewer("");setApEmail("");setApName("");open("approval");setQuoteId(String(q.id));}}/>
     {history.error&&<p role="alert" className="text-sm text-destructive">{history.error.message}</p>}
     {history.data?.approvals.map(a=><div key={a.id} className="border-t pt-2 text-sm break-words"><strong>{a.status}</strong> · {describe(a)}
       <p className="text-xs text-muted-foreground">Requested by {a.requesterName} on {date(a.created)} · Approver: {a.reviewerName}{a.reviewer?"":" (by email link)"}{a.decided?` · Decided ${date(a.decided)}`:""}{a.granted?` · Granted by ${a.grantedByName} ${date(a.granted)}`:""}{a.removed?` · Removed by ${a.removedByName||"IT"} ${date(a.removed)}`:""}</p>
       {(a.remove_on||a.license_name)&&<p className="text-xs">{a.remove_on&&a.status!=="Removed"&&<span className="mr-2 rounded bg-amber-100 px-1.5 py-0.5 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">Temporary: remove on {a.remove_on}{a.removal_ticket?` (removal ticket #${a.removal_ticket})`:""}</span>}{a.license_name&&<span className="rounded bg-muted px-1.5 py-0.5">Snipe-IT seat: {a.license_name}{a.status==="Removed"?" (checked in)":""}</span>}</p>}
+      {a.vendor&&<p className="text-xs text-muted-foreground">Vendor: {a.vendor}</p>}
+      {a.quoteNotes?.map(w=><p key={w} role="note" className="rounded border border-amber-500 bg-amber-50 px-2 py-1 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" data-testid="quote-note">Quote: {w}</p>)}
       {a.reason&&<p>{a.reason}</p>}
       {a.budgetWarnings?.map(w=><p key={w} role="note" className="rounded border border-amber-500 bg-amber-50 px-2 py-1 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" data-testid="budget-warning">Budget: {w} You can still approve it.</p>)}
       {a.kind==="permission"&&a.status==="Approved"&&<p className="text-xs text-muted-foreground">Approved. Set up the access in the system, then mark it granted.</p>}
@@ -90,7 +96,7 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
     <Dialog open={!!mode} onOpenChange={on=>{if(!on&&!submit.isPending)setMode("");}}><DialogContent className="max-h-[90vh] overflow-auto"><DialogHeader><DialogTitle>{{approval:"Request purchase approval",permission:"Request permission",stock:"Issue consumables",decision:approval?.kind==="permission"?"Review permission":"Review purchase",reconcile:"Reconcile checkout",grant:"Mark access as granted",removeOn:"Removal date","":""}[mode]}</DialogTitle><DialogDescription>
       {mode==="approval"?"Send an estimate to another agent. Approval does not place an order.":mode==="permission"?"Ask another agent to approve access to a system. Approval does not grant the access; mark it granted once it is set up.":mode==="stock"?`Check stock out to ${email || "the ticket requester"}.` :mode==="decision"&&approval?describe(approval):mode==="grant"&&approval?`${describe(approval)}. Confirm it is set up in the system.`:mode==="removeOn"?"On this date a ticket opens to remove the access. Leave it empty for permanent access.":"Check the Snipe-IT activity log before recording what happened."}</DialogDescription></DialogHeader>
       <form className="grid gap-4" onSubmit={e=>{e.preventDefault();if(submit.isPending)return;
-        if(mode==="approval")post("/approvals",{kind:"purchase",item:title,cents:Math.round(Number(cost)*100),category:cat,...approver()});
+        if(mode==="approval")post("/approvals",{kind:"purchase",item:title,cents:Math.round(Number(cost)*100),category:cat,quoteId:quoteId?Number(quoteId):undefined,...approver()});
         if(mode==="permission")post("/approvals",{kind:"permission",item:title,level,forUser,removeOn:removeOn||null,...approver()});
         if(mode==="grant"){const l=licenses.data?.find(x=>String(x.id)===lic);post(`/approvals/${approval?.id}/granted`,l?{licenseId:l.id,licenseName:l.name}:{});}
         if(mode==="removeOn")submit.mutate({method:"PUT",path:`/approvals/${approval?.id}/remove-on`,data:{removeOn:removeOn||null}});
@@ -100,6 +106,7 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
       {mode==="approval"&&<><label className={field}>What needs to be purchased?<Input required maxLength={300} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Replacement headset"/></label>
         <label className={field}>Budget category<select className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={cat} onChange={e=>setCat(e.target.value)} data-testid="select-purchase-category"><option value="hardware">Hardware</option><option value="software">Software</option><option value="services">Services</option><option value="other">Other</option></select></label>
         <label className={field}>Estimated total (USD)<Input type="number" required min=".01" max="999999999.99" step=".01" value={cost} onChange={e=>setCost(e.target.value)}/></label>
+        {!!quoteList.data?.length&&<label className={field}>Based on quote (optional)<select className={control} value={quoteId} onChange={e=>{setQuoteId(e.target.value);const q=quoteList.data?.find(x=>String(x.id)===e.target.value);if(q)setCost(String(q.cents/100));}} data-testid="select-approval-quote"><option value="">No quote</option>{quoteList.data.map(q=><option key={q.id} value={q.id}>{q.vendor} · {money(q.cents)}</option>)}</select></label>}
         {approverFields}</>}
       {mode==="permission"&&<><label className={field}>System<Input required maxLength={300} list="permission-systems" value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. ArcGIS Online, RMS, shared drive" data-testid="input-permission-system"/></label>
         <datalist id="permission-systems">{systems.data?.map(s=><option key={s} value={s}/>)}</datalist>

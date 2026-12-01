@@ -22,6 +22,7 @@ import { MyTicketsPage, MySignInPage, MyTicketPage } from "@/pages/my";
 import { ApprovePage, LoginPage, PortalPage, StatusPage } from "@/pages/public";
 import { AutomationPage } from "@/pages/automation";
 import { BudgetsPage } from "@/pages/budgets";
+import { VendorsPage } from "@/pages/vendors";
 import { ProjectsPage, ChangesPage, ProblemsPage, ContractsPage } from "@/pages/itsm";
 import { AccessPage, AuditPage, MfaSetupScreen, RecurringPage } from "@/pages/operations";
 
@@ -50,6 +51,7 @@ function AgentRoutes() {
         <Route path="/contracts" component={ContractsPage} />
         <Route path="/automation" component={AutomationPage} />
         <Route path="/budgets" component={BudgetsPage} />
+        <Route path="/vendors" component={VendorsPage} />
         <Route path="/reports" component={ReportsPage} />
         <Route path="/canned" component={CannedPage} />
         <Route path="/account" component={AccountPage} />

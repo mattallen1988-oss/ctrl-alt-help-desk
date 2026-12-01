@@ -29,3 +29,4 @@ The full reference with every setting is in the repository [README](https://gith
 
 - [Automation and Governance](Automation-and-Governance)
 - [Gantt and Budgets](Gantt-and-Budgets)
+- [Vendor Quotes](Vendor-Quotes)

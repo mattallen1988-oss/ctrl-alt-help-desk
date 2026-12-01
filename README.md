@@ -414,6 +414,18 @@ These tools are in the left menu under Workspace.
 - An over-budget purchase shows a warning on the approval and never blocks it. At 80 percent and again over 100 percent, Teams gets a card and an email goes out. Admins set the addresses on the Budgets page. Left blank, it goes to every active admin, plus the owner for a project budget. Email needs Microsoft 365 mail sending to be set up.
 - Limits: finish-to-start dependencies only, no critical path, baselines or resource leveling. Netting is per ticket and category, so a cost recorded under a different category than the approval does not release it. Purchases approved before this version count as "other". Forecast is a simple run rate shown after 14 days.
 
+## Vendor quotes
+
+On any ticket, technicians can add vendor quotes under Approvals and supplies. A quote needs only a vendor and an amount. A quote file, quote number, valid-until date and note are optional. The cheapest quote is marked Lowest once there are two or more, and a quote past its valid-until date is marked Expired.
+
+- A purchase approval can be based on a quote. Choosing one fills in the estimate and records the vendor. The approver sees amber notes if the quote is expired, a cheaper quote exists on the ticket, or the estimate is higher than the quote. The notes never block a decision.
+- A quote that an approval is based on cannot be removed. Other quotes can be deleted.
+- Quotes and quote files are for technicians only. Requesters and the portal never see them. People who approve by email link see the vendor, the quote number and whether it is the lowest quote, but never other vendors' prices.
+- Merging tickets moves quotes to the kept ticket.
+- The Vendors page groups quotes and contracts by vendor name (case does not matter) and shows quotes, purchases won, approved total, times lowest, contracts and last quote. Expand a row for the history, or download a CSV.
+
+Limits: quotes cannot be edited (delete and add again), there are no alerts before a quote expires, and vendors are matched by name only.
+
 ## Connect Snipe-IT
 
 For consumables, grant the service account permission to view users, view consumables and check out consumables. Test with a designated test item and recipient first. The ordinary asset-note setting does not control consumable checkout notes.

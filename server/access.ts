@@ -10,6 +10,7 @@ import { z } from "zod";
 import { sqlite, ticketStore, getSettings, now } from "./storage";
 import { snipeit, snipeConfigured, SnipeError } from "./snipeit";
 import { sendMail, layout, appLink, mailReady } from "./mailer";
+import { quotePublic } from "./quotes";
 import { audit } from "./audit";
 import { requests, label, log, today } from "./procurement";
 import { lastRun, markRun, every } from "./jobs";
@@ -245,7 +246,7 @@ export function registerAccess(app: Express, agent: RequestHandler, admin: Reque
     const requester = sqlite.prepare("SELECT name FROM users WHERE id=?").get(a.requester) as { name: string } | undefined;
     res.json({
       appName: getSettings().appName,
-      kind: a.kind, item: a.item, cents: a.cents, level: a.access_level, forUser: a.for_user, removeOn: a.remove_on,
+      quote: quotePublic(a), kind: a.kind, item: a.item, cents: a.cents, level: a.access_level, forUser: a.for_user, removeOn: a.remove_on,
       status: a.status, decided: a.decided, reason: a.reason, approverName: a.approver_name,
       requestedBy: requester?.name ?? "IT", ticket: t ? { id: t.id, subject: t.subject, requesterName: t.requesterName } : null,
       expired: a.status === "Pending" && (!a.token_expires || a.token_expires < now()),

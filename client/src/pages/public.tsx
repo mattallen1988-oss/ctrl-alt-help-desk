@@ -719,7 +719,7 @@ export function StatusView({ path, back, act }: { path: string; back?: { href: s
   );
 }
 
-type ApprovalView = { appName: string; kind: "purchase" | "permission"; item: string; cents: number; level: string | null; forUser: string | null; removeOn: string | null; status: string; decided: string | null; reason: string; approverName: string | null; requestedBy: string; ticket: { id: number; subject: string; requesterName: string } | null; expired: boolean };
+type ApprovalView = { quote?: { vendor: string; ref: string; compared: number; lowest: boolean } | null; appName: string; kind: "purchase" | "permission"; item: string; cents: number; level: string | null; forUser: string | null; removeOn: string | null; status: string; decided: string | null; reason: string; approverName: string | null; requestedBy: string; ticket: { id: number; subject: string; requesterName: string } | null; expired: boolean };
 
 /** Approval page for supervisors and others without a help desk login. */
 export function ApprovePage() {
@@ -755,6 +755,7 @@ export function ApprovePage() {
             <>
               <div><dt className="text-xs text-muted-foreground">Purchase</dt><dd className="font-medium wrap-anywhere">{data.item}</dd></div>
               <div><dt className="text-xs text-muted-foreground">Estimated total</dt><dd className="font-medium">{money(data.cents)}</dd></div>
+              {data.quote && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Vendor quote</dt><dd className="font-medium wrap-anywhere">{data.quote.vendor}{data.quote.ref ? `, quote ${data.quote.ref}` : ""}{data.quote.lowest ? ` (lowest of ${data.quote.compared} quotes)` : data.quote.compared > 1 ? ` (compared with ${data.quote.compared - 1} other ${data.quote.compared === 2 ? "quote" : "quotes"})` : ""}</dd></div>}
             </>
           )}
           {data.ticket ? <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Ticket #{data.ticket.id}</dt><dd className="wrap-anywhere">{data.ticket.subject}{data.ticket.requesterName ? ` (from ${data.ticket.requesterName})` : ""}</dd></div> : null}
