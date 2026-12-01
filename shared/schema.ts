@@ -297,6 +297,7 @@ export const settingsSchema = z.object({
   teamsNotifyAssigned: z.boolean(),
   teamsNotifyResolved: z.boolean(),
   teamsNotifyReplies: z.boolean(),
+  teamsNotifyFeedback: z.boolean(),
   teamsOutgoingSecret: z.string().max(500),
   apiKey: z.string().max(200),
   // SLA policy by priority (Jira Service Management / Freshservice style goals)

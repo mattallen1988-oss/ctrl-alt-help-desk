@@ -237,6 +237,12 @@ Once signed in, the request form is pre-filled with the name, phone, department 
 
 **Admin > Ticket templates** defines the request types shown as cards on the portal, such as "Printer or copier problem". Each template has up to 12 short questions (short answer, long answer, pick one, yes or no, date) and sets the type, priority, category and team, so the requester never picks those. Six starter templates are included. Agents can start from the same templates on the New ticket page. Requesters can also attach up to 5 files (15 MB each) when they submit.
 
+## Satisfaction follow-ups
+
+The resolved email gives the requester two links: one to reopen the request and one to confirm it is fixed. Both open the status page with the action ready, and the requester confirms with one click, so mail scanners that open links cannot trigger anything. Every resolved request also shows a **Reopen this request** button, with an optional note. Resolved tickets reopen at any time and closed tickets for 14 days; after that the page asks for a new request. Reopening clears the rating so the next fix can be rated again.
+
+Teams gets a card when a requester rates a ticket **Not good** (with their comment) or reopens one. Turn this off in **Settings > Teams** with "A requester rates a ticket Not good or reopens it".
+
 ## Recurring tickets
 
 **Admin > Recurring tickets** creates tickets on a schedule: daily, weekdays, weekly, monthly, every 3 months or yearly. Set the subject, a checklist in the details, category, team, assignee and priority. Tickets open just after midnight on the run date (server time zone, set with `TZ` in `.env`). **Run now** opens one immediately without changing the schedule. Ideas: monthly backup restore test, quarterly radio programming check, yearly CJIS security awareness reminders.

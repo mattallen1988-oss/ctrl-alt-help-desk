@@ -10,6 +10,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Database from "better-sqlite3";
 import { setTimeout as delay } from "node:timers/promises";
 
 const PORT = 15234, SNIPE = 18094, base = `http://127.0.0.1:${PORT}`;
@@ -156,6 +157,40 @@ try {
   await my("POST", `/api/my/tickets/${other.id}/attachments`, Buffer.from("log"), 404, "a", { "X-File-Name": "log.txt", "Content-Type": "application/octet-stream" });
   await req("POST", `/api/tickets/${mine.id}/merge`, admin, { targetId: t1.id }).catch(() => {});
 
+  // ---------------- Satisfaction follow-ups ----------------
+  const fix = await req("POST", "/api/portal/tickets", null, { ...c, subject: "Monitor flickers", description: "x", type: "incident" }, 201);
+  await my("POST", `/api/my/tickets/${fix.id}/reopen`, {}, 400); // still open
+  await req("PATCH", `/api/tickets/${fix.id}`, admin, { status: "resolved" });
+  await delay(300);
+  const resolvedMail = (await mails()).filter((m) => m.message.subject.includes(`[Ticket #${fix.id}] Resolved`)).pop();
+  assert.ok(resolvedMail, "resolved email sent");
+  assert.ok(resolvedMail.message.body.content.includes(`/#/status/${fix.id}/${fix.accessKey}/reopen`), "reopen link in email");
+  assert.ok(resolvedMail.message.body.content.includes(`/#/status/${fix.id}/${fix.accessKey}/good`), "good link in email");
+  assert.equal((await my("GET", `/api/my/tickets/${fix.id}`)).ticket.canReopen, true);
+  const cb = (await cards()).length;
+  await req("POST", `/api/portal/tickets/${fix.id}/${fix.accessKey}/csat`, null, { rating: -1, comment: "Came back after a day" });
+  await delay(200);
+  assert.ok((await cards()).slice(cb).some((x) => x.includes("not satisfied") && x.includes("Came back after a day")), "low score alert reaches Teams");
+  await req("POST", `/api/portal/tickets/${fix.id}/wrongkeywrongkey/reopen`, null, {}, 404);
+  await req("POST", `/api/portal/tickets/${fix.id}/${fix.accessKey}/reopen`, null, { reason: "Still flickering this morning" });
+  let after = await req("GET", `/api/tickets/${fix.id}`, admin);
+  assert.equal(after.ticket.status, "open");
+  assert.equal(after.ticket.csat, null, "rating is cleared so the next fix can be rated");
+  assert.ok(after.comments.some((x) => x.body === "Still flickering this morning" && x.authorId === null));
+  assert.ok((await cards()).slice(cb).some((x) => x.includes("reopened")), "reopen alert reaches Teams");
+  await req("POST", `/api/portal/tickets/${fix.id}/${fix.accessKey}/reopen`, null, {}, 400);
+
+  // Closed tickets reopen for 14 days only
+  await req("PATCH", `/api/tickets/${fix.id}`, admin, { status: "closed" });
+  await req("POST", `/api/portal/tickets/${fix.id}/${fix.accessKey}/reopen`, null, {});
+  await req("PATCH", `/api/tickets/${fix.id}`, admin, { status: "closed" });
+  const db = new Database(join(dir, "helpdesk.db"));
+  db.prepare("UPDATE tickets SET resolved_at=? WHERE id=?").run(new Date(Date.now() - 20 * 86400000).toISOString(), fix.id);
+  db.close();
+  assert.equal((await req("GET", `/api/portal/tickets/${fix.id}/${fix.accessKey}`)).ticket.canReopen, false);
+  const late = await req("POST", `/api/portal/tickets/${fix.id}/${fix.accessKey}/reopen`, null, {}, 400);
+  assert.match(late.message, /new request/);
+
   // Logout ends the session
   await my("POST", "/api/my/logout", {});
   jar.a = jar.a; // cookie was cleared by the server; the old token must no longer work
@@ -166,7 +201,7 @@ try {
   for (let i = 0; i < 6; i++) { const r = await fetch(base + "/api/my/link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "staff@example.org" }) }); if (r.status === 429) limited = true; }
   assert.ok(limited, "link requests are rate limited");
 
-  console.log("PASS: ticket templates (admin only, validation, portal and agent create, inactive, delete, order) and My tickets (email link, single use, ownership, reply, attachments, logout, rate limit).");
+  console.log("PASS: satisfaction follow-ups (reopen links, one-click reopen, 14-day limit, low score alert), ticket templates (admin only, validation, portal and agent create, inactive, delete, order) and My tickets (email link, single use, ownership, reply, attachments, logout, rate limit).");
 } finally {
   if (child && child.exitCode === null) { const d = once(child, "exit"); child.kill(); await d; }
   if (mock && mock.exitCode === null) { const d = once(mock, "exit"); mock.kill(); await d; }

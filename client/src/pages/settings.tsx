@@ -434,6 +434,7 @@ export default function SettingsPage() {
               <Toggle checked={d.teamsNotifyAssigned} onChange={(v) => up("teamsNotifyAssigned", v)} label="A ticket is assigned" testid="switch-teams-assigned" />
               <Toggle checked={d.teamsNotifyReplies} onChange={(v) => up("teamsNotifyReplies", v)} label="A requester replies" testid="switch-teams-replies" />
               <Toggle checked={d.teamsNotifyResolved} onChange={(v) => up("teamsNotifyResolved", v)} label="A ticket is resolved" testid="switch-teams-resolved" />
+              <Toggle checked={d.teamsNotifyFeedback} onChange={(v) => up("teamsNotifyFeedback", v)} label="A requester rates a ticket Not good or reopens it" testid="switch-teams-feedback" />
               <Toggle checked={d.teamsNotifySla} onChange={(v) => up("teamsNotifySla", v)} label="An SLA is at risk or breached" testid="switch-teams-sla" />
             </div>
           </Row>

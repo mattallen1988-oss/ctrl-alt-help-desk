@@ -912,6 +912,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         requesterName: t.requesterName,
         csat: t.mergedInto ? null : t.csat,
         mergedInto: t.mergedInto ?? null,
+        canReopen: reopenable(main) === null,
       },
       // Internal notes are never shown to requesters
       comments: comments.map((c) => ({ id: c.id, authorName: c.authorName, body: c.body, createdAt: c.createdAt, fromRequester: c.authorId === null })),
@@ -944,6 +945,42 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.status(201).json({ ok: true });
   });
 
+  // One-click reopen for requesters. A closed ticket can be reopened for 14 days; after that a new request is clearer.
+  const REOPEN_DAYS = 14;
+  const reopenable = (main: Ticket): string | null => {
+    if (main.status === "resolved") return null;
+    if (main.status === "closed") {
+      const days = main.resolvedAt ? (Date.now() - Date.parse(main.resolvedAt)) / 86400000 : 0;
+      return days <= REOPEN_DAYS ? null : `This request was closed more than ${REOPEN_DAYS} days ago. Please send a new request.`;
+    }
+    return "This request is already open.";
+  };
+
+  app.post("/api/portal/tickets/:id/:key/reopen", (req, res) => {
+    const t = portalTicket(req, res);
+    if (!t) return;
+    if (!portalLimit("reopen:" + ipOf(req))) return res.status(429).json({ message: "Too many attempts. Try again later." });
+    const body = parse(z.object({ reason: z.string().trim().max(2000).default("") }), req.body ?? {}, res);
+    if (!body) return;
+    const main = mainTicket(t);
+    const no = reopenable(main);
+    if (no) return res.status(400).json({ message: no });
+    const name = t.requesterName || "Requester";
+    commentStore.add({
+      ticketId: main.id,
+      kind: body.reason ? "reply" : "system",
+      authorId: null,
+      authorName: name,
+      body: body.reason ? body.reason : `${name} reopened this request: the problem is not fixed`,
+      minutes: 0,
+      mergedFrom: main.id === t.id ? null : t.id,
+    });
+    updateTicketFlow(main.id, { status: "open" }, { id: null, name });
+    audit(null, "ticket.reopen", `#${main.id} by requester`, ipOf(req));
+    notifyTeams(ticketStore.get(main.id)!, "reopened", { actor: name, snippet: body.reason || "The requester says the problem is not fixed." });
+    res.json({ ok: true });
+  });
+
   app.post("/api/portal/tickets/:id/:key/csat", (req, res) => {
     const t = portalTicket(req, res);
     if (!t) return;
@@ -960,6 +997,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       body: `Satisfaction: ${body.rating === 1 ? "Good" : "Bad"}${body.comment ? `\n"${body.comment}"` : ""}`,
       minutes: 0,
     });
+    // A bad rating alerts the team while there is still time to fix it
+    if (body.rating === -1) notifyTeams(ticketStore.get(t.id)!, "low_csat", { actor: t.requesterName, snippet: body.comment || "No comment left." });
     res.json({ ok: true });
   });
 

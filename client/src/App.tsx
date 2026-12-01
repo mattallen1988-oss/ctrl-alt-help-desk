@@ -78,6 +78,7 @@ function Gate() {
     return (
       <Switch>
         <Route path="/status/:id/:key" component={StatusPage} />
+        <Route path="/status/:id/:key/:act" component={StatusPage} />
       </Switch>
     );
   if (loading) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">Loading...</div>;

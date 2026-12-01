@@ -31,3 +31,9 @@ Six starter templates are included. Turn one off with its switch, reorder with t
 ## Attachments on the request form
 
 Requesters can add up to 5 files (15 MB each) when they submit. Images, PDFs, Office files and text are accepted. If one file fails to upload the request is still saved.
+
+## Satisfaction follow-ups
+
+The resolved email includes a reopen link and a "it is fixed" link. Each opens the status page with the action ready for one confirming click. Requesters can also use **Reopen this request** on any resolved ticket and add a note. Closed tickets can be reopened for 14 days. Reopening clears the rating.
+
+Teams gets a card when a requester rates a ticket Not good (with their comment) or reopens one. Turn it off in **Settings > Teams**.

@@ -231,6 +231,7 @@ function defaultSettings(): AppSettings {
     teamsNotifyAssigned: true,
     teamsNotifyResolved: true,
     teamsNotifyReplies: false,
+    teamsNotifyFeedback: true,
     teamsOutgoingSecret: process.env.TEAMS_OUTGOING_SECRET || "",
     apiKey: process.env.HELPDESK_API_KEY || "",
     sla: {

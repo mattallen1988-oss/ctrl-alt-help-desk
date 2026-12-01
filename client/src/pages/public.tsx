@@ -452,6 +452,7 @@ type StatusData = {
     requesterName: string;
     csat: number | null;
     mergedInto: number | null;
+    canReopen?: boolean;
   };
   comments: { id: number; authorName: string; body: string; createdAt: string; fromRequester: boolean }[];
   attachments?: { id: number; name: string; size: number; createdAt: string; fromRequester: boolean }[];
@@ -496,17 +497,30 @@ function PortalUpload({ path, label }: { path: string; label: string }) {
 }
 
 export function StatusPage() {
-  const { id, key } = useParams<{ id: string; key: string }>();
-  return <StatusView path={`/api/portal/tickets/${id}/${key}`} />;
+  const { id, key, act } = useParams<{ id: string; key: string; act?: string }>();
+  return <StatusView path={`/api/portal/tickets/${id}/${key}`} act={act} />;
 }
 
 /** The requester's view of one ticket. `path` is either the key-based link or the signed-in My tickets path. */
-export function StatusView({ path, back }: { path: string; back?: { href: string; label: string } }) {
+export function StatusView({ path, back, act }: { path: string; back?: { href: string; label: string }; act?: string }) {
   const { toast } = useToast();
   const { data, isLoading, error } = useQuery<StatusData>({ queryKey: [path], refetchInterval: 30000 });
   const [reply, setReply] = useState("");
-  const [rating, setRating] = useState<1 | -1 | null>(null);
+  const [rating, setRating] = useState<1 | -1 | null>(act === "good" ? 1 : null);
   const [csatComment, setCsatComment] = useState("");
+  const [reopening, setReopening] = useState(act === "reopen");
+  const [reason, setReason] = useState("");
+  const reopen = useMutation({
+    mutationFn: () => api("POST", `${path}/reopen`, { reason }),
+    onSuccess: () => {
+      setReopening(false);
+      setReason("");
+      queryClient.invalidateQueries({ queryKey: [path] });
+      queryClient.invalidateQueries({ queryKey: ["/api/my/tickets"] });
+      toast({ title: "Request reopened", description: "IT has been told it is not fixed." });
+    },
+    onError: (e: Error) => toast({ title: "Could not reopen", description: e.message, variant: "destructive" }),
+  });
 
   const send = useMutation({
     mutationFn: () => api("POST", `${path}/reply`, { body: reply }),
@@ -595,6 +609,27 @@ export function StatusView({ path, back }: { path: string; back?: { href: string
           ) : null}
           {t.description ? <p className="mt-4 whitespace-pre-wrap border-t pt-4 text-sm wrap-anywhere">{t.description}</p> : null}
         </div>
+
+        {isDone && t.canReopen ? (
+          <div className={cn("space-y-3 rounded-lg border bg-background p-5", reopening && "border-primary")} data-testid="panel-reopen">
+            <h2 className="text-sm font-semibold">Is it still not fixed?</h2>
+            {reopening ? (
+              <>
+                <Textarea rows={3} placeholder="What is still wrong? (optional)" value={reason} onChange={(e) => setReason(e.target.value)} data-testid="input-reopen-reason" />
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={() => reopen.mutate()} disabled={reopen.isPending} data-testid="button-reopen-confirm">
+                    {reopen.isPending ? "Reopening..." : "Reopen this request"}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setReopening(false)}>Cancel</Button>
+                </div>
+              </>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => setReopening(true)} data-testid="button-reopen">
+                Reopen this request
+              </Button>
+            )}
+          </div>
+        ) : null}
 
         {isDone && !t.mergedInto && t.csat === null ? (
           <div className="space-y-3 rounded-lg border bg-background p-5" data-testid="panel-csat">

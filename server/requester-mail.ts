@@ -68,8 +68,8 @@ export function mailResolved(mainId: number, note?: string) {
     heading: `Request #${x.id} is resolved`,
     blocks: [
       ...(note ? [note] : []),
-      `If the problem is not fixed, reply to this email and the ticket will reopen.`,
-      `You can also rate the help you received on your status page.`,
+      `If the problem is not fixed, reply to this email or reopen it here: ${appLink(`/status/${x.id}/${x.accessKey}/reopen`) || "use the button below"}`,
+      `If it is fixed, you can tell us in one click: ${appLink(`/status/${x.id}/${x.accessKey}/good`) || "use the button below"}`,
     ],
     label: "Rate this request",
   }));
