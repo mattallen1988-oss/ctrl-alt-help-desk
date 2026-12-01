@@ -13,6 +13,12 @@ import { mailReady, mailbox, mailLog } from "./mailer";
 import { mailCreated, mailReply, mailResolved, taggedTicket, stripQuoted } from "./requester-mail";
 import { sqlite } from "./storage";
 import { registerProcurement } from "./procurement";
+import { registerAutomation, applyRules, pageOnCall, supervisorNotice } from "./automation";
+import { registerKnowledge, kbTeamsReply } from "./knowledge";
+import { registerGovernance } from "./governance";
+import { registerPush, pushTo } from "./push";
+import { registerAssetLife } from "./assetlife";
+import { registerItsm } from "./itsm";
 import { registerTemplates, buildFromTemplate, templateInput } from "./templates";
 import { registerRequester } from "./requester";
 import { registerMerge, lockMerged, mergeInfo, portalComments, mainTicket } from "./merge";
@@ -289,7 +295,9 @@ async function createTicketFlow(
     return {t,duplicate:false};
   }).immediate();
   const {t,duplicate}=saved;
+  if (!duplicate) { try { applyRules(t.id, "created"); pageOnCall(t.id); } catch (e) { console.warn("[automation]", (e as Error).message); } }
   const full = ticketStore.get(t.id)!;
+  if (!duplicate && full.assigneeId && full.assigneeId !== actor.id) pushTo(full.assigneeId, { title: `New ticket #${full.id}`, body: full.subject, url: `./#/tickets/${full.id}`, tag: `ticket-${full.id}` });
   if(!duplicate) mailCreated(ticketStore.raw(t.id)!);
   if(!duplicate) notifyTeams(full, source==="email"?"email_created":"created", { actor: source === "portal" || source==="email" ? undefined : actor.name, snippet: source==="email"?"":undefined });
   if (!duplicate && t.assetId) {
@@ -343,6 +351,7 @@ async function emailIntake(input: Parameters<typeof createTicketFlow>[0], receip
       };
     }
   }
+  if (receipt.team && !input.team && getSettings().supportTeams.some((x) => x.name === receipt.team)) input = { ...input, team: receipt.team };
   const r = await createTicketFlow(input, "email", { id: null, name: "Email intake" }, receipt);
   if (!r.duplicate) await saveFiles(r.ticket.id, r.ticket.id);
 }
@@ -405,6 +414,7 @@ function updateTicketFlow(ticketId: number, patch: z.infer<typeof updateTicketSc
   if (next.team) changes.push(describeChange("Team", before.team, next.team));
   if (next.subject) changes.push("Subject updated");
   if (next.description !== undefined) changes.push("Description updated");
+  if (next.assigneeId && next.assigneeId !== actor.id) pushTo(next.assigneeId, { title: `Assigned to you: #${ticketId}`, body: next.subject ?? before.subject, url: `./#/tickets/${ticketId}`, tag: `ticket-${ticketId}` });
   if ("assigneeId" in next)
     changes.push(
       describeChange(
@@ -464,6 +474,7 @@ function runSlaWatcher() {
     if (breached && !t.slaBreachNotified) {
       ticketStore.update(t.id, { slaBreachNotified: true, slaWarned: true });
       commentStore.add({ ticketId: t.id, kind: "system", authorId: null, authorName: "SLA", body: `SLA breached (${st.responseSla === "breached" ? "first response" : "resolution"})`, minutes: 0 });
+      try { applyRules(t.id, "sla_breach"); supervisorNotice(t.id, st.responseSla === "breached" ? "First response target missed." : "Resolution target missed."); } catch (e) { console.warn("[automation]", (e as Error).message); }
       notifyTeams(full, "sla_breach", { snippet: st.responseSla === "breached" ? "First response target missed." : "Resolution target missed." });
     } else if (warning && !breached && !t.slaWarned) {
       ticketStore.update(t.id, { slaWarned: true });
@@ -488,9 +499,16 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.use("/api", enforceMfa);
   const email=createEmailWorker((input,receipt,files)=>emailIntake(input,receipt,files));
   email.start();
-  app.get("/api/settings/email-intake",requireAdmin,(_req,res)=>res.json(email.status()));
+  // Extra intake mailboxes: EMAIL_EXTRA_MAILBOXES="gis@example.org:GIS,fleet@example.org:Fleet". They share the app credentials.
+  const extraMail = (process.env.EMAIL_EXTRA_MAILBOXES || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 10).map((x) => {
+    const i = x.lastIndexOf(":");
+    const w = createEmailWorker((input, receipt, files) => emailIntake(input, receipt, files), { mailbox: i > 0 ? x.slice(0, i) : x, team: i > 0 ? x.slice(i + 1).trim() : "" });
+    w.start();
+    return w;
+  });
+  app.get("/api/settings/email-intake",requireAdmin,(_req,res)=>res.json({ ...email.status(), extra: extraMail.map((w) => ({ ...w.status(), team: w.team })) }));
   app.post("/api/settings/email-intake/check",requireAdmin,async(_req,res)=>{
-    await email.run();res.json(email.status());
+    await Promise.all([email.run(), ...extraMail.map((w) => w.run())]);res.json({ ...email.status(), extra: extraMail.map((w) => ({ ...w.status(), team: w.team })) });
   });
   // Merged tickets are read-only; work continues on the main ticket
   app.use("/api/tickets/:id", lockMerged("/presence"));
@@ -519,8 +537,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       commentStore.add({ ticketId, kind: "system", authorId: null, authorName: "Workflow", body: `Workflow could not start: ${(e as Error).message}`, minutes: 0 });
     }
   };
+  registerKnowledge(app, requireAgent, requireAdmin);
   registerWorkspace(app,requireAgent,requireAdmin);
   registerTemplates(app, requireAgent, requireAdmin);
+  registerAutomation(app, requireAgent, requireAdmin);
+  registerAssetLife(app, requireAgent);
+  registerGovernance(app, requireAgent, requireAdmin);
+  registerPush(app, requireAgent);
+  registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });
   registerRequester(app, { limiter, ipOf });
   registerEntra(app);
   app.get("/api/integrations/status",requireAgent,(_req,res)=>res.json({entra:entraReady(),intune:intuneReady(),support:!!supportUrl()}));
@@ -1108,10 +1132,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           `**${s.appName}**\n\n` +
             `- \`@${s.appName} <describe the problem>\` opens a ticket. First line becomes the subject.\n` +
             `- \`@${s.appName} status 42\` shows the status of ticket 42.\n` +
-            `- \`@${s.appName} request <what you need>\` opens a service request.`,
+            `- \`@${s.appName} request <what you need>\` opens a service request.\n` +
+            `- \`@${s.appName} kb <question>\` finds help articles.`,
         ),
       );
     }
+    const kbMatch = text.match(/^kb\s+(.{2,})$/i);
+    if (kbMatch) return res.json(teamsReply(kbTeamsReply(kbMatch[1])));
     const statusMatch = cmd.match(/^(?:status|ticket)\s+#?(\d+)$/) || cmd.match(/^#(\d+)$/);
     if (statusMatch) {
       const t = ticketStore.get(Number(statusMatch[1]));

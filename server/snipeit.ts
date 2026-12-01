@@ -153,6 +153,22 @@ export const snipeit = {
     const r = await call<any>("GET", "/hardware?limit=1");
     return { ok: true, totalAssets: Number(r?.total ?? 0) };
   },
+  async statusLabels(): Promise<{ id: number; name: string; type: string }[]> {
+    const r = await call<any>("GET", "/statuslabels?limit=100");
+    return (r?.rows ?? []).map((l: any) => ({ id: Number(l.id), name: decode(l.name), type: String(l.type ?? "") }));
+  },
+  async checkoutAsset(id: number, userId: number, note: string) {
+    const r = await call<any>("POST", `/hardware/${id}/checkout`, { checkout_to_type: "user", assigned_user: userId, note });
+    if (r?.status && r.status !== "success") throw new SnipeError(typeof r.messages === "string" ? r.messages : "Snipe-IT did not confirm the check out");
+  },
+  async checkinAsset(id: number, note: string, statusId?: number) {
+    const r = await call<any>("POST", `/hardware/${id}/checkin`, { note, ...(statusId ? { status_id: statusId } : {}) });
+    if (r?.status && r.status !== "success") throw new SnipeError(typeof r.messages === "string" ? r.messages : "Snipe-IT did not confirm the check in");
+  },
+  async setAssetStatus(id: number, statusId: number, note: string) {
+    const r = await call<any>("PATCH", `/hardware/${id}`, { status_id: statusId, notes: note });
+    if (r?.status && r.status !== "success") throw new SnipeError(typeof r.messages === "string" ? r.messages : "Snipe-IT did not confirm the status change");
+  },
   async searchAssets(q: string, limit = 20): Promise<SnipeAsset[]> {
     const r = await call<any>("GET", `/hardware?limit=${limit}&search=${encodeURIComponent(q)}`);
     return (r?.rows ?? []).map(mapAsset);

@@ -42,6 +42,11 @@ import {
   Repeat,
   ScrollText,
   ShieldCheck,
+  FolderKanban,
+  CalendarClock,
+  AlertTriangle,
+  FileText,
+  Zap,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Initials } from "./common";
@@ -90,6 +95,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/tasks", label: "Team tasks", icon: ListChecks, count: stats?.teamTasks },
     { href: "/workflows", label: "Workflows", icon: GitBranch },
     { href:"/knowledge",label:"Knowledge base",icon:Layers },
+    { href: "/projects", label: "Projects", icon: FolderKanban },
+    { href: "/changes", label: "Changes", icon: CalendarClock },
+    { href: "/problems", label: "Problems", icon: AlertTriangle },
+    { href: "/contracts", label: "Contracts", icon: FileText },
+    { href: "/automation", label: "Automation", icon: Zap },
     { href: "/approvals", label: "Approvals", icon: CheckCheck },
     { href: "/access", label: "Access register", icon: ShieldCheck },
     { href: "/assets", label: "Assets", icon: HardDrive },

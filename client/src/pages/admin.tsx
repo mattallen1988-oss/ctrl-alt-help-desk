@@ -1,3 +1,4 @@
+import { PushToggle } from "@/components/governance";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { CannedResponse, PublicUser } from "@shared/schema";
@@ -320,6 +321,7 @@ export function AccountPage() {
       <div className="border-t p-4 md:p-6">
         <MfaCard />
       </div>
+      <div className="border-t p-4 md:p-6"><PushToggle /></div>
     </div>
   );
 }

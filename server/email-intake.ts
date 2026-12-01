@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { sqlite } from "./storage";
 import { z } from "zod";
 
-export type MailReceipt={mailbox:string;key:string};
+export type MailReceipt={mailbox:string;key:string;team?:string};
 type Input={subject:string;description:string;requesterEmail:string;requesterName:string;type:string;priority:string;category:string};
 type Sync={activated:string;checkpoint:string;window_end:string|null;next_page:string|null;last_success:string|null};
 type Msg={id:string;internetMessageId?:string;receivedDateTime:string;subject?:string;from?:{emailAddress?:{name?:string;address?:string}};body?:{contentType?:string;content?:string};bodyPreview?:string;isDraft?:boolean;hasAttachments?:boolean;internetMessageHeaders?:{name:string;value:string}[]};
@@ -28,8 +28,8 @@ function mapMessage(m:Msg,mailbox:string){
   return {subject:(m.subject?.trim()||"(No subject)").slice(0,200),description:text.slice(0,20000)+(text.length>20000?"\n[Full text in original email.]":""),requesterEmail:address,requesterName:(m.from?.emailAddress?.name?.trim()||address).slice(0,120),type:"incident",priority:"normal",category:"Other"};
 }
 export type MailFile={name:string;bytes:Buffer};
-export function createEmailWorker(create:(input:Input,receipt:MailReceipt,files:()=>Promise<MailFile[]>)=>Promise<unknown>){
-  const e=process.env, enabled=e.EMAIL_INTAKE_ENABLED==="true", mailbox=(e.EMAIL_MAILBOX||"").trim().toLowerCase();
+export function createEmailWorker(create:(input:Input,receipt:MailReceipt,files:()=>Promise<MailFile[]>)=>Promise<unknown>,opts:{mailbox?:string;team?:string}={}){
+  const e=process.env, enabled=e.EMAIL_INTAKE_ENABLED==="true", mailbox=(opts.mailbox??e.EMAIL_MAILBOX??"").trim().toLowerCase();
   const tenant=e.EMAIL_TENANT_ID||"",client=e.EMAIL_CLIENT_ID||"",secret=e.EMAIL_CLIENT_SECRET||"";
   const guid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
   const ready=enabled&&z.email().safeParse(mailbox).success&&guid.test(tenant)&&guid.test(client)&&!!secret;
@@ -69,7 +69,7 @@ export function createEmailWorker(create:(input:Input,receipt:MailReceipt,files:
               return (Array.isArray(a.value)?a.value:[]).filter((x:any)=>x["@odata.type"]==="#microsoft.graph.fileAttachment"&&!x.isInline&&typeof x.contentBytes==="string").slice(0,10).map((x:any)=>({name:String(x.name||"attachment"),bytes:Buffer.from(x.contentBytes,"base64")}));
             }catch(err){console.warn("[email intake] attachments:",(err as Error).message);return [];}
           };
-          await create(input,{mailbox:scope,key},files);
+          await create(input,{mailbox:scope,key,...(opts.team?{team:opts.team}:{})},files);
         }
         url=data["@odata.nextLink"];
         if(!url){sqlite.prepare("UPDATE email_sync SET checkpoint=?,last_success=?,next_page=NULL,window_end=NULL WHERE mailbox=?").run(end,clock(),scope);break;}
@@ -85,7 +85,7 @@ export function createEmailWorker(create:(input:Input,receipt:MailReceipt,files:
       console.warn("[email intake]",error);
     }finally{running=false;}
   }
-  return {run,start(){if(ready){init();void run();setInterval(()=>void run(),interval).unref();}},status(){
+  return {team:opts.team||"",run,start(){if(ready){init();void run();setInterval(()=>void run(),interval).unref();}},status(){
     const s=ready?row():undefined;
     return {enabled,ready,mailbox,running,error:enabled&&!ready?"Missing or invalid EMAIL_* configuration. Check the server environment.":error,lastSuccess:s?.last_success||null,activated:s?.activated||null,retryAt:retryAt>Date.now()?new Date(retryAt).toISOString():null,
       imported:ready?(sqlite.prepare("SELECT COUNT(*) n FROM email_receipts WHERE mailbox=?").get(scope) as {n:number}).n:0};

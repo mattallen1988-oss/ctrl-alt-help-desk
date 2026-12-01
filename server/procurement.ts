@@ -1,6 +1,9 @@
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
-import { sqlite, ticketStore, userStore, commentStore, now } from "./storage";
+import { sqlite, ticketStore, userStore, commentStore, getSettings, now } from "./storage";
+import { postTeamsCard } from "./teams";
+import { appLink } from "./mailer";
+import { pushTo } from "./push";
 import { snipeit, SnipeError, snipeConfigured } from "./snipeit";
 import { issueApprovalLink, emailOf } from "./access";
 import { audit } from "./audit";
@@ -17,6 +20,18 @@ export const today = () => new Date().toLocaleDateString("en-CA");
 const money=(c:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(c/100);
 export const label=(a:any)=>a.kind==="permission"?`permission for ${a.for_user}: ${a.access_level} on ${a.item}`:`purchase of ${a.item} (${money(a.cents)})`;
 export const log=(ticket:number,u:{id:number;name:string},body:string)=>{commentStore.add({ticketId:ticket,kind:"system",authorId:u.id,authorName:u.name,body,minutes:0});ticketStore.update(ticket,{});};
+/** Tells an internal reviewer in Teams and on their phone. Teams webhooks cannot send a click back, so the buttons open the approvals page. */
+async function approvalAlert(id:number,reviewerId:number,from:string){
+  const a=sqlite.prepare("SELECT ticket,kind,item,cents,access_level,for_user FROM purchase_approvals WHERE id=?").get(id) as any;
+  if(!a) return;
+  const who=userStore.get(reviewerId)?.name??"Reviewer";
+  const what=a.kind==="permission"?`${a.access_level} access to ${a.item} for ${a.for_user}`:`${a.item} ($${(a.cents/100).toFixed(2)})`;
+  pushTo(reviewerId,{title:"Approval needed",body:`${what} (ticket #${a.ticket})`,url:"./#/approvals",tag:`approval-${id}`});
+  if(!getSettings().teamsWebhookUrl) return;
+  const base=appLink(`/tickets/${a.ticket}`);
+  const acts=base?[{type:"Action.OpenUrl",title:"Open ticket to approve",url:base},{type:"Action.OpenUrl",title:"All my approvals",url:appLink("/approvals")}]:[];
+  await postTeamsCard([{type:"TextBlock",text:`Approval needed from ${who}`,weight:"Bolder",color:"Warning"},{type:"TextBlock",text:`${from} asks for ${what}. Ticket #${a.ticket}.`,wrap:true}],acts).catch(e=>console.warn("[approvals]",(e as Error).message));
+}
 const decision = z.object({status:z.enum(["Approved","Declined"]), reason:z.string().trim().max(500).default("")});
 const issue = z.object({item:z.number().int().positive(), qty:z.number().int().min(1).max(10000), ref:z.string().uuid()});
 export const requests = `SELECT p.id,p.ticket,p.kind,p.item,p.cents,p.access_level,p.for_user,p.granted,p.granted_by,p.reviewer,p.requester,p.status,p.created,p.decided,p.reason,
@@ -57,7 +72,10 @@ export function registerProcurement(app: Express, auth: RequestHandler) {
     const r=sqlite.prepare("INSERT INTO purchase_approvals(ticket,kind,item,cents,access_level,for_user,requester,reviewer,approver_email,approver_name,remove_on,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id").get(
       req.params.id,row.kind,row.item,row.cents,row.access_level,row.for_user,req.user!.id,d.reviewer??null,d.reviewer?null:d.approverEmail,d.reviewer?null:approverName,removeOn,now()) as {id:number};
     log(Number(req.params.id),req.user!,`${req.user!.name} asked ${approverName}${d.reviewer?"":` (${d.approverEmail}) by email`} to approve ${label(row)}${removeOn?`. Access to be removed on ${removeOn}`:""}`);
-    if(d.reviewer) return res.status(201).json({ok:true});
+    if(d.reviewer){
+      void approvalAlert(r.id,d.reviewer,req.user!.name);
+      return res.status(201).json({ok:true});
+    }
     res.status(201).json({ok:true,...(await issueApprovalLink(r.id,req.user!))});
   });
   app.post(`${base}/approvals/:approval/decision`,(req,res)=>{

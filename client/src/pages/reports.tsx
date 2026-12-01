@@ -1,3 +1,4 @@
+import { GovernanceReports } from "@/components/governance";
 import { useState } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -168,6 +169,7 @@ export default function ReportsPage() {
           </div>
         </div>
       )}
+      <div className="px-4 pb-6 md:px-6"><GovernanceReports /></div>
     </div>
   );
 }

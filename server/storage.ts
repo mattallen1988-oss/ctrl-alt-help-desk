@@ -29,6 +29,22 @@ import { slaStates } from "./sla";
 export const DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), "data");
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
+// A restore staged from the admin page is applied here, before the database opens.
+{
+  const staged = path.join(DATA_DIR, "restore.pending");
+  if (fs.existsSync(path.join(staged, "helpdesk.db"))) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const keep = path.join(DATA_DIR, `before-restore-${stamp}`);
+    fs.mkdirSync(keep, { recursive: true });
+    for (const f of ["helpdesk.db", "helpdesk.db-wal", "helpdesk.db-shm"]) { const p = path.join(DATA_DIR, f); if (fs.existsSync(p)) fs.renameSync(p, path.join(keep, f)); }
+    const att = path.join(DATA_DIR, "attachments");
+    if (fs.existsSync(att)) fs.renameSync(att, path.join(keep, "attachments"));
+    fs.renameSync(path.join(staged, "helpdesk.db"), path.join(DATA_DIR, "helpdesk.db"));
+    if (fs.existsSync(path.join(staged, "attachments"))) fs.renameSync(path.join(staged, "attachments"), att);
+    fs.rmSync(staged, { recursive: true, force: true });
+    console.log(`[restore] applied. The previous data is kept in ${keep}`);
+  }
+}
 export const sqlite = new Database(path.join(DATA_DIR, "helpdesk.db"));
 sqlite.pragma("journal_mode = WAL");
 sqlite.pragma("foreign_keys = ON");

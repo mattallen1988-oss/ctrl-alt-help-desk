@@ -13,7 +13,8 @@ global.fetch=async(url,opts={})=>{
   if(att)return Response.json({value:(f.attachments||{})[decodeURIComponent(att[1])]||[]});
   if(f.fail)return new Response(null,{status:503});
   const which=u.searchParams.get("testPage");
-  const response={value:which?f.second:f.first};
+  const mb=decodeURIComponent((u.pathname.match(/\/users\/([^/]+)\//)||[])[1]||"").toLowerCase();
+  const response={value:which?f.second:(f.byMailbox&&f.byMailbox[mb])||f.first};
   if(!which&&f.second?.length)response["@odata.nextLink"]="https://graph.microsoft.com/v1.0/test?testPage=2";
   return Response.json(response);
 };

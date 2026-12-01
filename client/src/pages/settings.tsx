@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { GovernancePanel } from "@/components/governance";
 import { EmailIntakePanel } from "@/components/email-intake-panel";
 import { IntegrationInfo } from "@/components/workspace-tools";
 import { SupportTeamsPanel } from "@/components/support-teams";
@@ -160,8 +161,10 @@ export default function SettingsPage() {
           <TabsTrigger value="security" data-testid="tab-security">Security</TabsTrigger>
           <TabsTrigger value="automation" data-testid="tab-automation">Automation</TabsTrigger>
           <TabsTrigger value="requester-mail" data-testid="tab-requester-mail">Requester emails</TabsTrigger>
+          <TabsTrigger value="governance" data-testid="tab-governance">Costs, retention &amp; backup</TabsTrigger>
           <TabsTrigger value="api" data-testid="tab-api">API</TabsTrigger>
         </TabsList>
+        <TabsContent value="governance" className="max-w-4xl"><GovernancePanel /></TabsContent>
         <TabsContent value="email" className="max-w-4xl"><EmailIntakePanel /></TabsContent>
 
         <TabsContent value="security" className="max-w-4xl">

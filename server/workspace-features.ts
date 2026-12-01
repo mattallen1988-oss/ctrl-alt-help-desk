@@ -5,7 +5,7 @@ import { sqlite, ticketStore, getSettings, commentStore } from "./storage";
 type Article={id:number;title:string;keywords:string;body:string;audience:string};
 const schema=z.object({title:z.string().trim().min(3).max(160),keywords:z.string().trim().max(400),body:z.string().trim().min(5).max(20000),audience:z.enum(["staff","public","draft"])});
 const stop=new Set("a an the with is i my does not no cant cannot issue problem how to for and on in it please need help of at from".split(" "));
-const terms=(s:string)=>Array.from(new Set((s.toLowerCase().match(new RegExp("[\\p{L}\\p{N}]+","gu"))||[]).filter(w=>w.length>1&&!stop.has(w)).map(w=>w.length>4?w.replace(/s$/,""):w)));
+export const terms=(s:string)=>Array.from(new Set((s.toLowerCase().match(new RegExp("[\\p{L}\\p{N}]+","gu"))||[]).filter(w=>w.length>1&&!stop.has(w)).map(w=>w.length>4?w.replace(/s$/,""):w)));
 export function registerWorkspace(app:Express,agent:RequestHandler,admin:RequestHandler){
   sqlite.exec("CREATE TABLE IF NOT EXISTS kb_articles(id INTEGER PRIMARY KEY,title TEXT NOT NULL,keywords TEXT NOT NULL,body TEXT NOT NULL,audience TEXT NOT NULL)");
   if(!sqlite.prepare("SELECT id FROM kb_articles LIMIT 1").get()){

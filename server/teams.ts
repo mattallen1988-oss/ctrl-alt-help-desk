@@ -7,7 +7,7 @@ type CardTicket = Pick<
   "id" | "subject" | "description" | "status" | "priority" | "category" | "requesterName" | "requesterEmail" | "assetTag" | "assetName"
 > & { team?: string; assigneeName?: string | null; type?: string; resolutionDue?: string | null; firstResponseDue?: string | null };
 
-export type TeamsEvent = "created" | "email_created" | "assigned" | "resolved" | "reply" | "sla_warning" | "sla_breach" | "workflow_step" | "major" | "major_resolved" | "reopened" | "low_csat" | "test";
+export type TeamsEvent = "created" | "email_created" | "assigned" | "resolved" | "reply" | "sla_warning" | "sla_breach" | "workflow_step" | "major" | "major_resolved" | "reopened" | "low_csat" | "oncall" | "escalated" | "rule" | "test";
 
 const PRIORITY_COLOR: Record<string, string> = {
   critical: "Attention",
@@ -42,6 +42,9 @@ export function buildTicketCard(
     major_resolved: "Major incident resolved",
     reopened: "Requester reopened a ticket",
     low_csat: "Requester is not satisfied",
+    oncall: "On-call page",
+    escalated: "Page escalated to backup",
+    rule: "Automation rule alert",
     test: "Test notification",
   };
   const facts = extra?.facts ?? [
@@ -65,7 +68,7 @@ export function buildTicketCard(
       color:
         event === "resolved" || event === "major_resolved"
           ? "Good"
-          : event === "reopened" || event === "low_csat"
+          : event === "reopened" || event === "low_csat" || event === "oncall" || event === "escalated"
             ? "Attention"
           : event === "major"
             ? "Attention"
@@ -153,6 +156,7 @@ export function notifyTeams(
     ((event === "sla_warning" || event === "sla_breach") && s.teamsNotifySla) ||
     (event === "workflow_step" && s.teamsNotifyWorkflow) ||
     ((event === "reopened" || event === "low_csat") && s.teamsNotifyFeedback) ||
+    event === "oncall" || event === "escalated" || event === "rule" ||
     // Major incidents always alert the main channel
     event === "major" ||
     event === "major_resolved";

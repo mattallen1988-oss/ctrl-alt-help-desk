@@ -1,0 +1,340 @@
+// Projects (ticket conversion), change management, problem records and vendor contracts.
+import type { Express, Request, RequestHandler } from "express";
+import { z } from "zod";
+import { PRIORITIES } from "@shared/schema";
+import { sqlite, ticketStore, commentStore, getSettings, userStore, now } from "./storage";
+import { notifyTeams, postTeamsCard } from "./teams";
+import { sendMail, layout, mailReady, appLink } from "./mailer";
+import { audit } from "./audit";
+import { every, lastRun, markRun, localDate, addDays } from "./jobs";
+import { listAttachments } from "./attachments";
+
+sqlite.exec(`
+CREATE TABLE IF NOT EXISTS projects (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', owner_id INTEGER, priority TEXT NOT NULL DEFAULT 'normal',
+  target_date TEXT, status TEXT NOT NULL DEFAULT 'planning', requester_name TEXT NOT NULL DEFAULT '', requester_email TEXT NOT NULL DEFAULT '',
+  department TEXT NOT NULL DEFAULT '', source_ticket INTEGER, created TEXT NOT NULL, updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS project_tasks (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, title TEXT NOT NULL, assignee_id INTEGER, due TEXT, done INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS project_updates (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, public INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS project_tickets (project_id INTEGER NOT NULL, ticket_id INTEGER NOT NULL, PRIMARY KEY(project_id, ticket_id));
+CREATE TABLE IF NOT EXISTS changes (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', risk TEXT NOT NULL DEFAULT 'low', rollback TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft', requester_id INTEGER, approver_id INTEGER, decided_at TEXT, decision_note TEXT NOT NULL DEFAULT '',
+  starts TEXT NOT NULL, ends TEXT NOT NULL, ticket_id INTEGER, created TEXT NOT NULL, updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS problems (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'investigating',
+  root_cause TEXT NOT NULL DEFAULT '', workaround TEXT NOT NULL DEFAULT '', owner_id INTEGER, created TEXT NOT NULL, updated TEXT NOT NULL, resolved_at TEXT
+);
+CREATE TABLE IF NOT EXISTS problem_tickets (problem_id INTEGER NOT NULL, ticket_id INTEGER NOT NULL, PRIMARY KEY(problem_id, ticket_id));
+CREATE TABLE IF NOT EXISTS contracts (
+  id INTEGER PRIMARY KEY, vendor TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'contract', renews TEXT NOT NULL, cost_cents INTEGER NOT NULL DEFAULT 0,
+  notice_days INTEGER NOT NULL DEFAULT 60, owner_id INTEGER, notes TEXT NOT NULL DEFAULT '', asset_tag TEXT NOT NULL DEFAULT '', alerted TEXT, created TEXT NOT NULL
+);`);
+
+const err = (status: number, message: string) => Object.assign(new Error(message), { status });
+type Actor = { id: number | null; name: string };
+const actorOf = (req: Request): Actor => ({ id: req.user?.id ?? null, name: req.user?.name ?? "System" });
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-01-31").refine((d) => !Number.isNaN(Date.parse(d)), "Enter a real date");
+const first = (r: { error: z.ZodError }) => `${r.error.issues[0].path.join(".") || "input"}: ${r.error.issues[0].message}`;
+const activeUser = (id: number | null | undefined) => { if (id && !userStore.get(id)?.active) throw err(400, "ownerId: Choose an active agent"); };
+
+type Ctx = { updateTicket: (id: number, patch: Record<string, unknown>, actor: Actor, opts?: { quiet?: boolean }) => unknown };
+
+export function registerItsm(app: Express, agent: RequestHandler, admin: RequestHandler, ctx: Ctx) {
+  const wrap = (fn: (req: Request) => unknown, code = 200): RequestHandler => (req, res) => {
+    try { res.status(code).json(fn(req)); } catch (e) { res.status((e as { status?: number }).status ?? 400).json({ message: (e as Error).message }); }
+  };
+  const parse = <T extends z.ZodTypeAny>(s: T, b: unknown): z.infer<T> => { const r = s.safeParse(b); if (!r.success) throw err(400, first(r)); return r.data; };
+
+  // ================================================================ projects
+  type P = { id: number; name: string; description: string; owner_id: number | null; priority: string; target_date: string | null; status: string; requester_name: string; requester_email: string; department: string; source_ticket: number | null; created: string; updated: string };
+  const pView = (p: P) => {
+    const tasks = sqlite.prepare("SELECT * FROM project_tasks WHERE project_id=? ORDER BY sort,id").all(p.id) as { id: number; title: string; assignee_id: number | null; due: string | null; done: number }[];
+    return {
+      id: p.id, name: p.name, description: p.description, ownerId: p.owner_id, ownerName: p.owner_id ? userStore.get(p.owner_id)?.name ?? null : null, priority: p.priority, targetDate: p.target_date, status: p.status,
+      requesterName: p.requester_name, requesterEmail: p.requester_email, department: p.department, sourceTicket: p.source_ticket, created: p.created, updated: p.updated,
+      tasks: tasks.map((t) => ({ id: t.id, title: t.title, assigneeId: t.assignee_id, assigneeName: t.assignee_id ? userStore.get(t.assignee_id)?.name ?? null : null, due: t.due, done: !!t.done })),
+      progress: tasks.length ? Math.round((tasks.filter((t) => t.done).length / tasks.length) * 100) : 0,
+    };
+  };
+  const pGet = (id: number) => { const p = sqlite.prepare("SELECT * FROM projects WHERE id=?").get(id) as P | undefined; if (!p) throw err(404, "Project not found"); return p; };
+  const pDetail = (id: number) => {
+    const p = pGet(id);
+    const linked = (sqlite.prepare("SELECT ticket_id FROM project_tickets WHERE project_id=?").all(id) as { ticket_id: number }[]).map((r) => ticketStore.raw(r.ticket_id)).filter(Boolean);
+    const approvals = linked.length ? sqlite.prepare(`SELECT id,ticket,kind,item,cents,status FROM purchase_approvals WHERE ticket IN (${linked.map(() => "?").join(",")}) ORDER BY id DESC`).all(...linked.map((t) => t!.id)) : [];
+    return {
+      ...pView(p),
+      updates: sqlite.prepare("SELECT id,author,body,public,created FROM project_updates WHERE project_id=? ORDER BY id DESC").all(id),
+      tickets: linked.map((t) => ({ id: t!.id, subject: t!.subject, status: t!.status })),
+      files: linked.flatMap((t) => listAttachments(t!.id).map((a) => ({ ...a, ticketId: t!.id }))),
+      approvals,
+    };
+  };
+  const postUpdate = (id: number, author: string, body: string, pub: boolean) => {
+    sqlite.prepare("INSERT INTO project_updates(project_id,author,body,public,created) VALUES(?,?,?,?,?)").run(id, author, body, pub ? 1 : 0, now());
+    sqlite.prepare("UPDATE projects SET updated=? WHERE id=?").run(now(), id);
+  };
+  const teamsProject = (id: number, text: string) => {
+    if (!getSettings().teamsWebhookUrl) return;
+    const p = pGet(id);
+    void postTeamsCard([{ type: "TextBlock", text: `Project: ${p.name}`, weight: "Bolder" }, { type: "TextBlock", text, wrap: true }], appLink(`/projects/${id}`) ? [{ type: "Action.OpenUrl", title: "Open project", url: appLink(`/projects/${id}`)! }] : []).catch((e) => console.warn("[projects]", (e as Error).message));
+  };
+
+  const projectBody = z.object({
+    name: z.string().trim().min(2, "Enter a name").max(120), description: z.string().trim().max(5000).default(""),
+    ownerId: z.number().int().positive().nullable().default(null), priority: z.enum(PRIORITIES).default("normal"),
+    targetDate: dateStr.nullable().default(null), status: z.enum(["planning", "active", "on_hold", "done", "cancelled"]).default("planning"),
+  });
+
+  app.get("/api/projects", agent, wrap(() => (sqlite.prepare("SELECT * FROM projects ORDER BY (status IN ('done','cancelled')), COALESCE(target_date,'9999'), id DESC").all() as P[]).map((p) => { const v = pView(p); return { ...v, tasks: undefined, taskCount: v.tasks.length }; })));
+  app.get("/api/projects/:id", agent, wrap((req) => pDetail(Number(req.params.id))));
+  app.post("/api/projects", agent, wrap((req) => {
+    const b = parse(projectBody, req.body); activeUser(b.ownerId);
+    const id = Number(sqlite.prepare("INSERT INTO projects(name,description,owner_id,priority,target_date,status,created,updated) VALUES(?,?,?,?,?,?,?,?)").run(b.name, b.description, b.ownerId, b.priority, b.targetDate, b.status, now(), now()).lastInsertRowid);
+    audit(req.user, "project.create", b.name, req.ip);
+    return pDetail(id);
+  }, 201));
+  app.put("/api/projects/:id", agent, wrap((req) => {
+    const id = Number(req.params.id); const old = pGet(id);
+    const b = parse(projectBody, req.body); activeUser(b.ownerId);
+    sqlite.prepare("UPDATE projects SET name=?,description=?,owner_id=?,priority=?,target_date=?,status=?,updated=? WHERE id=?").run(b.name, b.description, b.ownerId, b.priority, b.targetDate, b.status, now(), id);
+    if (old.status !== b.status) { const text = `Status changed to ${b.status.replace("_", " ")}`; postUpdate(id, actorOf(req).name, text, true); teamsProject(id, text); }
+    return pDetail(id);
+  }));
+  app.delete("/api/projects/:id", admin, wrap((req) => {
+    const id = Number(req.params.id); const p = pGet(id);
+    sqlite.transaction(() => { for (const t of ["project_tasks", "project_updates", "project_tickets"]) sqlite.prepare(`DELETE FROM ${t} WHERE project_id=?`).run(id); sqlite.prepare("DELETE FROM projects WHERE id=?").run(id); })();
+    audit(req.user, "project.delete", p.name, req.ip);
+    return { ok: true };
+  }));
+  const taskBody = z.object({ title: z.string().trim().min(2, "Enter a task").max(200), assigneeId: z.number().int().positive().nullable().default(null), due: dateStr.nullable().default(null), done: z.boolean().default(false) });
+  app.post("/api/projects/:id/tasks", agent, wrap((req) => {
+    const id = Number(req.params.id); pGet(id);
+    const b = parse(taskBody, req.body); activeUser(b.assigneeId);
+    const n = (sqlite.prepare("SELECT COUNT(*) n FROM project_tasks WHERE project_id=?").get(id) as { n: number }).n;
+    if (n >= 200) throw err(400, "A project can hold 200 tasks");
+    sqlite.prepare("INSERT INTO project_tasks(project_id,title,assignee_id,due,done,sort) VALUES(?,?,?,?,?,?)").run(id, b.title, b.assigneeId, b.due, b.done ? 1 : 0, n);
+    return pDetail(id);
+  }, 201));
+  app.put("/api/projects/:id/tasks/:task", agent, wrap((req) => {
+    const id = Number(req.params.id); pGet(id);
+    const old = sqlite.prepare("SELECT * FROM project_tasks WHERE id=? AND project_id=?").get(Number(req.params.task), id) as { title: string; done: number } | undefined;
+    if (!old) throw err(404, "Task not found");
+    const b = parse(taskBody, req.body); activeUser(b.assigneeId);
+    sqlite.prepare("UPDATE project_tasks SET title=?,assignee_id=?,due=?,done=? WHERE id=?").run(b.title, b.assigneeId, b.due, b.done ? 1 : 0, Number(req.params.task));
+    if (!!old.done !== b.done) { const text = `${b.done ? "Finished" : "Reopened"}: ${b.title}`; postUpdate(id, actorOf(req).name, text, true); if (b.done) teamsProject(id, text); }
+    return pDetail(id);
+  }));
+  app.delete("/api/projects/:id/tasks/:task", agent, wrap((req) => {
+    const id = Number(req.params.id); pGet(id);
+    if (!sqlite.prepare("DELETE FROM project_tasks WHERE id=? AND project_id=?").run(Number(req.params.task), id).changes) throw err(404, "Task not found");
+    return pDetail(id);
+  }));
+  app.post("/api/projects/:id/updates", agent, wrap((req) => {
+    const id = Number(req.params.id); pGet(id);
+    const b = parse(z.object({ body: z.string().trim().min(1, "Write an update").max(3000), public: z.boolean().default(true), teams: z.boolean().default(true) }), req.body);
+    postUpdate(id, actorOf(req).name, b.body, b.public);
+    if (b.teams) teamsProject(id, b.body);
+    return pDetail(id);
+  }, 201));
+  app.post("/api/projects/:id/tickets", agent, wrap((req) => {
+    const id = Number(req.params.id); pGet(id);
+    const b = parse(z.object({ ticketId: z.number().int().positive() }), req.body);
+    if (!ticketStore.raw(b.ticketId)) throw err(404, "Ticket not found");
+    sqlite.prepare("INSERT OR IGNORE INTO project_tickets(project_id,ticket_id) VALUES(?,?)").run(id, b.ticketId);
+    return pDetail(id);
+  }));
+  app.delete("/api/projects/:id/tickets/:ticket", agent, wrap((req) => { sqlite.prepare("DELETE FROM project_tickets WHERE project_id=? AND ticket_id=?").run(Number(req.params.id), Number(req.params.ticket)); return pDetail(Number(req.params.id)); }));
+
+  /** Converts a ticket: copies its details into a new project, closes the ticket and points the requester to it. */
+  app.post("/api/tickets/:id/convert-to-project", agent, wrap((req) => {
+    const t = ticketStore.raw(Number(req.params.id));
+    if (!t) throw err(404, "Ticket not found");
+    if (t.mergedInto) throw err(409, `Ticket #${t.id} was merged into #${t.mergedInto}. Convert that one.`);
+    if (sqlite.prepare("SELECT 1 FROM projects WHERE source_ticket=?").get(t.id)) throw err(409, "This ticket was already converted to a project");
+    const b = parse(z.object({
+      name: z.string().trim().min(2, "Enter a name").max(120).optional(), ownerId: z.number().int().positive().nullable().optional(),
+      targetDate: dateStr.nullable().default(null), priority: z.enum(PRIORITIES).optional(), workflowId: z.number().int().positive().nullable().default(null),
+    }), req.body);
+    const owner = b.ownerId === undefined ? req.user?.id ?? null : b.ownerId; activeUser(owner);
+    const steps = b.workflowId ? (() => { const w = sqlite.prepare("SELECT steps FROM workflow_templates WHERE id=? AND active=1").get(b.workflowId) as { steps: string } | undefined; if (!w) throw err(400, "workflowId: Choose an active workflow"); return JSON.parse(w.steps) as { stage: number; title: string }[]; })() : [];
+    const actor = actorOf(req);
+    const id = sqlite.transaction(() => {
+      const pid = Number(sqlite.prepare("INSERT INTO projects(name,description,owner_id,priority,target_date,status,requester_name,requester_email,department,source_ticket,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
+        .run(b.name ?? t.subject, t.description, owner, b.priority ?? t.priority, b.targetDate, "planning", t.requesterName, t.requesterEmail, t.department, t.id, now(), now()).lastInsertRowid);
+      sqlite.prepare("INSERT INTO project_tickets(project_id,ticket_id) VALUES(?,?)").run(pid, t.id);
+      steps.sort((x, y) => x.stage - y.stage).forEach((s, i) => sqlite.prepare("INSERT INTO project_tasks(project_id,title,sort) VALUES(?,?,?)").run(pid, s.title, i));
+      postUpdate(pid, actor.name, `Created from ticket #${t.id}`, true);
+      return pid;
+    })();
+    const link = appLink(`/status/${t.id}/${t.accessKey}`);
+    commentStore.add({ ticketId: t.id, kind: "reply", authorId: actor.id, authorName: actor.name, body: `This request is now a project: "${b.name ?? t.subject}". We will post progress on your request page${link ? ` (${link})` : ""}. This ticket is closed.`, minutes: 0 });
+    if (!["resolved", "closed"].includes(t.status)) ctx.updateTicket(t.id, { status: "closed" }, actor, { quiet: true });
+    audit(req.user, "project.convert", `#${t.id} to project ${id}`, req.ip);
+    teamsProject(id, `Created from ticket #${t.id}: ${t.subject}`);
+    return pDetail(id);
+  }, 201));
+  /** The project a ticket became, for the agent view. */
+  app.get("/api/tickets/:id/project", agent, wrap((req) => {
+    const r = sqlite.prepare("SELECT id,name,status FROM projects WHERE id IN (SELECT project_id FROM project_tickets WHERE ticket_id=?) ORDER BY id LIMIT 1").get(Number(req.params.id));
+    return r ?? null;
+  }));
+  /** Requester view: reached with the ticket's private link, shows public progress only. */
+  app.get("/api/portal/tickets/:id/:key/project", (req, res) => {
+    const t = ticketStore.raw(Number(req.params.id));
+    if (!t || t.accessKey !== req.params.key) return res.status(404).json({ message: "Not found" });
+    const p = sqlite.prepare("SELECT * FROM projects WHERE source_ticket=?").get(t.id) as P | undefined;
+    if (!p) return res.json(null);
+    const v = pView(p);
+    res.json({ name: v.name, status: v.status, targetDate: v.targetDate, progress: v.progress, taskCount: v.tasks.length, doneCount: v.tasks.filter((x) => x.done).length,
+      updates: sqlite.prepare("SELECT author,body,created FROM project_updates WHERE project_id=? AND public=1 ORDER BY id DESC LIMIT 30").all(p.id) });
+  });
+
+  // ================================================================ changes
+  type C = { id: number; title: string; description: string; risk: string; rollback: string; status: string; requester_id: number | null; approver_id: number | null; decided_at: string | null; decision_note: string; starts: string; ends: string; ticket_id: number | null; created: string; updated: string };
+  const cView = (c: C) => ({ id: c.id, title: c.title, description: c.description, risk: c.risk, rollback: c.rollback, status: c.status, requesterName: c.requester_id ? userStore.get(c.requester_id)?.name ?? null : null,
+    approverName: c.approver_id ? userStore.get(c.approver_id)?.name ?? null : null, decidedAt: c.decided_at, decisionNote: c.decision_note, starts: c.starts, ends: c.ends, ticketId: c.ticket_id, conflicts: conflicts(c) });
+  const conflicts = (c: { id: number; starts: string; ends: string }) =>
+    (sqlite.prepare("SELECT id,title FROM changes WHERE id<>? AND status IN ('submitted','approved','scheduled') AND starts<? AND ends>?").all(c.id, c.ends, c.starts) as { id: number; title: string }[]);
+  const cGet = (id: number) => { const c = sqlite.prepare("SELECT * FROM changes WHERE id=?").get(id) as C | undefined; if (!c) throw err(404, "Change not found"); return c; };
+  const changeBody = z.object({
+    title: z.string().trim().min(2, "Enter a title").max(150), description: z.string().trim().max(5000).default(""),
+    risk: z.enum(["low", "medium", "high"]), rollback: z.string().trim().max(3000).default(""),
+    starts: z.string().datetime({ offset: true }), ends: z.string().datetime({ offset: true }), ticketId: z.number().int().positive().nullable().default(null),
+  }).superRefine((v, c) => {
+    if (Date.parse(v.ends) <= Date.parse(v.starts)) c.addIssue({ code: "custom", path: ["ends"], message: "The window must end after it starts" });
+    if (v.risk !== "low" && v.rollback.length < 5) c.addIssue({ code: "custom", path: ["rollback"], message: "Medium and high risk changes need a rollback plan" });
+  });
+  app.get("/api/changes", agent, wrap(() => (sqlite.prepare("SELECT * FROM changes ORDER BY starts DESC LIMIT 300").all() as C[]).map(cView)));
+  app.post("/api/changes", agent, wrap((req) => {
+    const b = parse(changeBody, req.body);
+    if (b.ticketId && !ticketStore.raw(b.ticketId)) throw err(400, "ticketId: Ticket not found");
+    const id = Number(sqlite.prepare("INSERT INTO changes(title,description,risk,rollback,status,requester_id,starts,ends,ticket_id,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(b.title, b.description, b.risk, b.rollback, "draft", req.user?.id ?? null, b.starts, b.ends, b.ticketId, now(), now()).lastInsertRowid);
+    audit(req.user, "change.create", b.title, req.ip);
+    return cView(cGet(id));
+  }, 201));
+  app.put("/api/changes/:id", agent, wrap((req) => {
+    const c = cGet(Number(req.params.id));
+    if (!["draft", "rejected"].includes(c.status)) throw err(409, "Only a draft or rejected change can be edited");
+    const b = parse(changeBody, req.body);
+    sqlite.prepare("UPDATE changes SET title=?,description=?,risk=?,rollback=?,starts=?,ends=?,ticket_id=?,updated=? WHERE id=?").run(b.title, b.description, b.risk, b.rollback, b.starts, b.ends, b.ticketId, now(), c.id);
+    return cView(cGet(c.id));
+  }));
+  app.post("/api/changes/:id/submit", agent, wrap((req) => {
+    const c = cGet(Number(req.params.id));
+    if (!["draft", "rejected"].includes(c.status)) throw err(409, "This change was already submitted");
+    sqlite.prepare("UPDATE changes SET status='submitted',updated=? WHERE id=?").run(now(), c.id);
+    audit(req.user, "change.submit", c.title, req.ip);
+    if (getSettings().teamsWebhookUrl) void postTeamsCard([{ type: "TextBlock", text: `Change awaiting approval: ${c.title}`, weight: "Bolder" }, { type: "TextBlock", text: `Risk ${c.risk}. Window ${c.starts} to ${c.ends}.`, wrap: true }], appLink("/changes") ? [{ type: "Action.OpenUrl", title: "Review changes", url: appLink("/changes")! }] : []).catch(() => {});
+    return cView(cGet(c.id));
+  }));
+  app.post("/api/changes/:id/decision", admin, wrap((req) => {
+    const c = cGet(Number(req.params.id));
+    if (c.status !== "submitted") throw err(409, "Only a submitted change can be decided");
+    const b = parse(z.object({ approve: z.boolean(), note: z.string().trim().max(1000).default("") }), req.body);
+    if (!b.approve && !b.note) throw err(400, "note: Say why it was rejected");
+    if (b.approve && c.requester_id === req.user?.id && c.risk !== "low") throw err(403, "Another administrator must approve a medium or high risk change you requested");
+    sqlite.prepare("UPDATE changes SET status=?,approver_id=?,decided_at=?,decision_note=?,updated=? WHERE id=?").run(b.approve ? "approved" : "rejected", req.user!.id, now(), b.note, now(), c.id);
+    audit(req.user, b.approve ? "change.approve" : "change.reject", c.title, req.ip);
+    return cView(cGet(c.id));
+  }));
+  app.post("/api/changes/:id/status", agent, wrap((req) => {
+    const c = cGet(Number(req.params.id));
+    const b = parse(z.object({ status: z.enum(["scheduled", "completed", "failed", "cancelled"]) }), req.body);
+    const ok: Record<string, string[]> = { scheduled: ["approved"], completed: ["approved", "scheduled"], failed: ["approved", "scheduled"], cancelled: ["draft", "submitted", "approved", "scheduled", "rejected"] };
+    if (!ok[b.status].includes(c.status)) throw err(409, `A ${c.status} change cannot be marked ${b.status}`);
+    sqlite.prepare("UPDATE changes SET status=?,updated=? WHERE id=?").run(b.status, now(), c.id);
+    return cView(cGet(c.id));
+  }));
+  app.delete("/api/changes/:id", admin, wrap((req) => { cGet(Number(req.params.id)); sqlite.prepare("DELETE FROM changes WHERE id=?").run(Number(req.params.id)); return { ok: true }; }));
+
+  // ================================================================ problems
+  type PR = { id: number; title: string; description: string; status: string; root_cause: string; workaround: string; owner_id: number | null; created: string; updated: string; resolved_at: string | null };
+  const prView = (p: PR) => ({ id: p.id, title: p.title, description: p.description, status: p.status, rootCause: p.root_cause, workaround: p.workaround, ownerId: p.owner_id, ownerName: p.owner_id ? userStore.get(p.owner_id)?.name ?? null : null, created: p.created, resolvedAt: p.resolved_at,
+    tickets: (sqlite.prepare("SELECT ticket_id FROM problem_tickets WHERE problem_id=?").all(p.id) as { ticket_id: number }[]).map((r) => { const t = ticketStore.raw(r.ticket_id); return { id: r.ticket_id, subject: t?.subject ?? "", status: t?.status ?? "" }; }) });
+  const prGet = (id: number) => { const p = sqlite.prepare("SELECT * FROM problems WHERE id=?").get(id) as PR | undefined; if (!p) throw err(404, "Problem not found"); return p; };
+  const problemBody = z.object({ title: z.string().trim().min(2, "Enter a title").max(150), description: z.string().trim().max(5000).default(""), status: z.enum(["investigating", "known_error", "resolved"]).default("investigating"),
+    rootCause: z.string().trim().max(3000).default(""), workaround: z.string().trim().max(3000).default(""), ownerId: z.number().int().positive().nullable().default(null), ticketIds: z.array(z.number().int().positive()).max(100).default([]) });
+  app.get("/api/problems", agent, wrap(() => (sqlite.prepare("SELECT * FROM problems ORDER BY (status='resolved'), id DESC").all() as PR[]).map(prView)));
+  app.post("/api/problems", agent, wrap((req) => {
+    const b = parse(problemBody, req.body); activeUser(b.ownerId);
+    for (const id of b.ticketIds) if (!ticketStore.raw(id)) throw err(400, `ticketIds: Ticket #${id} not found`);
+    const id = sqlite.transaction(() => {
+      const pid = Number(sqlite.prepare("INSERT INTO problems(title,description,status,root_cause,workaround,owner_id,created,updated,resolved_at) VALUES(?,?,?,?,?,?,?,?,?)").run(b.title, b.description, b.status, b.rootCause, b.workaround, b.ownerId, now(), now(), b.status === "resolved" ? now() : null).lastInsertRowid);
+      for (const t of b.ticketIds) sqlite.prepare("INSERT OR IGNORE INTO problem_tickets VALUES(?,?)").run(pid, t);
+      return pid;
+    })();
+    audit(req.user, "problem.create", b.title, req.ip);
+    return prView(prGet(id));
+  }, 201));
+  app.put("/api/problems/:id", agent, wrap((req) => {
+    const p = prGet(Number(req.params.id));
+    const b = parse(problemBody.omit({ ticketIds: true }), req.body); activeUser(b.ownerId);
+    if (b.status === "known_error" && !b.workaround) throw err(400, "workaround: A known error needs a workaround");
+    if (b.status === "resolved" && !b.rootCause) throw err(400, "rootCause: Record the root cause before resolving");
+    sqlite.prepare("UPDATE problems SET title=?,description=?,status=?,root_cause=?,workaround=?,owner_id=?,updated=?,resolved_at=? WHERE id=?").run(b.title, b.description, b.status, b.rootCause, b.workaround, b.ownerId, now(), b.status === "resolved" ? p.resolved_at ?? now() : null, p.id);
+    return prView(prGet(p.id));
+  }));
+  app.post("/api/problems/:id/tickets", agent, wrap((req) => {
+    const p = prGet(Number(req.params.id));
+    const b = parse(z.object({ ticketId: z.number().int().positive() }), req.body);
+    if (!ticketStore.raw(b.ticketId)) throw err(404, "Ticket not found");
+    sqlite.prepare("INSERT OR IGNORE INTO problem_tickets VALUES(?,?)").run(p.id, b.ticketId);
+    return prView(prGet(p.id));
+  }));
+  app.delete("/api/problems/:id/tickets/:ticket", agent, wrap((req) => { sqlite.prepare("DELETE FROM problem_tickets WHERE problem_id=? AND ticket_id=?").run(Number(req.params.id), Number(req.params.ticket)); return prView(prGet(Number(req.params.id))); }));
+  /** Resolves every linked open ticket with a note pointing to the root cause. */
+  app.post("/api/problems/:id/resolve-tickets", agent, wrap((req) => {
+    const p = prGet(Number(req.params.id));
+    if (p.status !== "resolved") throw err(409, "Resolve the problem first");
+    const actor = actorOf(req); let n = 0;
+    for (const r of sqlite.prepare("SELECT ticket_id FROM problem_tickets WHERE problem_id=?").all(p.id) as { ticket_id: number }[]) {
+      const t = ticketStore.raw(r.ticket_id);
+      if (!t || t.mergedInto || ["resolved", "closed"].includes(t.status)) continue;
+      commentStore.add({ ticketId: t.id, kind: "reply", authorId: actor.id, authorName: actor.name, body: `The underlying cause was found and fixed: ${p.root_cause}`, minutes: 0 });
+      ctx.updateTicket(t.id, { status: "resolved" }, actor); n++;
+    }
+    return { resolved: n };
+  }));
+  app.get("/api/tickets/:id/problems", agent, wrap((req) => (sqlite.prepare("SELECT p.* FROM problems p JOIN problem_tickets l ON l.problem_id=p.id WHERE l.ticket_id=?").all(Number(req.params.id)) as PR[]).map((p) => ({ id: p.id, title: p.title, status: p.status }))));
+
+  // ================================================================ contracts
+  type K = { id: number; vendor: string; name: string; kind: string; renews: string; cost_cents: number; notice_days: number; owner_id: number | null; notes: string; asset_tag: string; alerted: string | null };
+  const kView = (k: K) => ({ id: k.id, vendor: k.vendor, name: k.name, kind: k.kind, renews: k.renews, costCents: k.cost_cents, noticeDays: k.notice_days, ownerId: k.owner_id, ownerName: k.owner_id ? userStore.get(k.owner_id)?.name ?? null : null, notes: k.notes, assetTag: k.asset_tag,
+    daysLeft: Math.round((Date.parse(k.renews + "T12:00:00") - Date.now()) / 86400000) });
+  const contractBody = z.object({ vendor: z.string().trim().min(2, "Enter the vendor").max(100), name: z.string().trim().min(2, "Enter a name").max(120), kind: z.enum(["contract", "warranty", "license", "support"]).default("contract"),
+    renews: dateStr, costCents: z.number().int().min(0).max(1_000_000_000).default(0), noticeDays: z.number().int().min(0).max(365).default(60), ownerId: z.number().int().positive().nullable().default(null), notes: z.string().trim().max(2000).default(""), assetTag: z.string().trim().max(60).default("") });
+  const kRow = (b: z.infer<typeof contractBody>) => [b.vendor, b.name, b.kind, b.renews, b.costCents, b.noticeDays, b.ownerId, b.notes, b.assetTag] as const;
+  app.get("/api/contracts", agent, wrap(() => (sqlite.prepare("SELECT * FROM contracts ORDER BY renews").all() as K[]).map(kView)));
+  app.post("/api/contracts", admin, wrap((req) => {
+    const b = parse(contractBody, req.body); activeUser(b.ownerId);
+    const id = Number(sqlite.prepare("INSERT INTO contracts(vendor,name,kind,renews,cost_cents,notice_days,owner_id,notes,asset_tag,created) VALUES(?,?,?,?,?,?,?,?,?,?)").run(...kRow(b), now()).lastInsertRowid);
+    audit(req.user, "contract.create", `${b.vendor} ${b.name}`, req.ip);
+    return kView(sqlite.prepare("SELECT * FROM contracts WHERE id=?").get(id) as K);
+  }, 201));
+  app.put("/api/contracts/:id", admin, wrap((req) => {
+    const id = Number(req.params.id);
+    if (!sqlite.prepare("SELECT 1 FROM contracts WHERE id=?").get(id)) throw err(404, "Contract not found");
+    const b = parse(contractBody, req.body); activeUser(b.ownerId);
+    sqlite.prepare("UPDATE contracts SET vendor=?,name=?,kind=?,renews=?,cost_cents=?,notice_days=?,owner_id=?,notes=?,asset_tag=?,alerted=NULL WHERE id=?").run(...kRow(b), id);
+    return kView(sqlite.prepare("SELECT * FROM contracts WHERE id=?").get(id) as K);
+  }));
+  app.delete("/api/contracts/:id", admin, wrap((req) => { if (!sqlite.prepare("DELETE FROM contracts WHERE id=?").run(Number(req.params.id)).changes) throw err(404, "Contract not found"); return { ok: true }; }));
+
+  /** Alerts once when a renewal enters its notice window, and again 7 days before. */
+  every(3600000, "contract-renewals", async () => {
+    const today = localDate();
+    for (const k of sqlite.prepare("SELECT * FROM contracts").all() as K[]) {
+      const left = Math.round((Date.parse(k.renews + "T12:00:00") - Date.parse(today + "T12:00:00")) / 86400000);
+      const stage = left < 0 ? null : left <= 7 ? "7" : left <= k.notice_days ? "notice" : null;
+      if (!stage || k.alerted === stage || (k.alerted === "7" && stage === "notice")) continue;
+      sqlite.prepare("UPDATE contracts SET alerted=? WHERE id=?").run(stage, k.id);
+      const text = `${k.vendor}: ${k.name} renews ${k.renews} (${left} day${left === 1 ? "" : "s"}).${k.cost_cents ? ` Cost $${(k.cost_cents / 100).toFixed(2)}.` : ""}`;
+      if (getSettings().teamsWebhookUrl) await postTeamsCard([{ type: "TextBlock", text: "Renewal coming up", weight: "Bolder", color: "Warning" }, { type: "TextBlock", text, wrap: true }], []).catch(() => {});
+      const to = k.owner_id ? userStore.get(k.owner_id)?.email : undefined;
+      if (to && mailReady()) void sendMail([to], `Renewal: ${k.vendor} ${k.name}`, layout("A renewal is coming up", [text]), "contract-renewal");
+    }
+  }, 40000);
+}

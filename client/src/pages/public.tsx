@@ -502,6 +502,21 @@ export function StatusPage() {
 }
 
 /** The requester's view of one ticket. `path` is either the key-based link or the signed-in My tickets path. */
+type ProjectView = { name: string; status: string; targetDate: string | null; progress: number; taskCount: number; doneCount: number; updates: { author: string; body: string; created: string }[] };
+function ProjectProgress({ path }: { path: string }) {
+  const { data } = useQuery<ProjectView | null>({ queryKey: [`${path}/project`], refetchInterval: 60000 });
+  if (!data) return null;
+  return (
+    <div className="rounded-lg border bg-background p-5" data-testid="project-progress">
+      <div className="text-xs text-muted-foreground">This request became a project</div>
+      <h2 className="text-base font-semibold wrap-anywhere">{data.name}</h2>
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={data.progress} aria-valuemin={0} aria-valuemax={100} aria-label="Project progress"><div className="h-full bg-primary" style={{ width: `${data.progress}%` }} /></div>
+      <div className="mt-1 text-xs text-muted-foreground">{data.progress}% done · {data.doneCount} of {data.taskCount} tasks · {data.status.replace(/_/g, " ")}{data.targetDate ? ` · target ${data.targetDate}` : ""}</div>
+      {data.updates.length ? <ul className="mt-3 space-y-2 text-sm">{data.updates.map((u, i) => <li key={i} className="rounded border p-2"><div className="text-xs text-muted-foreground">{u.author} · {fmtDate(u.created)}</div><div className="whitespace-pre-line wrap-anywhere">{u.body}</div></li>)}</ul> : null}
+    </div>
+  );
+}
+
 export function StatusView({ path, back, act }: { path: string; back?: { href: string; label: string }; act?: string }) {
   const { toast } = useToast();
   const { data, isLoading, error } = useQuery<StatusData>({ queryKey: [path], refetchInterval: 30000 });
@@ -567,6 +582,7 @@ export function StatusView({ path, back, act }: { path: string; back?: { href: s
             {back.label}
           </Link>
         ) : null}
+        {path.startsWith("/api/portal/tickets/") ? <ProjectProgress path={path} /> : null}
         <div className="rounded-lg border bg-background p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">

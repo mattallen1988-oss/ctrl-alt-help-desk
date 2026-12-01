@@ -32,6 +32,7 @@ const licenses = [
 ];
 const seats = { 61: [{ id: 601, assigned_user: null, assigned_asset: null }, { id: 602, assigned_user: u(13), assigned_asset: null }, { id: 603, assigned_user: null, assigned_asset: null }], 62: [{ id: 611, assigned_user: u(12), assigned_asset: null }, { id: 612, assigned_user: u(14), assigned_asset: null }] };
 const free = (id) => seats[id].filter((x) => !x.assigned_user && !x.assigned_asset).length;
+const labels = [{ id: 1, name: "Ready to Deploy", type: "deployable" }, { id: 2, name: "Deployed", type: "deployable" }, { id: 3, name: "Out for Repair", type: "undeployable" }, { id: 4, name: "Retired", type: "archived" }];
 const notes = [];
 const stock=[{id:41,name:"AA batteries",remaining:24},{id:42,name:"Black toner cartridge",remaining:3}];
 const checkouts=[];
@@ -96,6 +97,21 @@ http
         seat.note = b.note;
         console.log("[snipeit] seat", m[1], m[2], body);
         return send(res, 200, { status: "success", messages: "Seat updated", payload: seat });
+      }
+      if (p === "/statuslabels") return send(res, 200, { rows: labels });
+      if ((m = p.match(/^\/hardware\/(\d+)\/(checkout|checkin)$/)) && req.method === "POST") {
+        const a = assets.find((x) => x.id === Number(m[1])); const b = JSON.parse(body || "{}");
+        if (!a) return send(res, 200, { status: "error", messages: "Asset does not exist." });
+        if (m[2] === "checkout") { if (a.assigned_to) return send(res, 200, { status: "error", messages: "Asset is already checked out" }); if (!users.some((x) => x.id === b.assigned_user)) return send(res, 200, { status: "error", messages: "Invalid user" }); a.assigned_to = u(b.assigned_user); a.status_label = { name: "Deployed" }; }
+        else { if (!a.assigned_to) return send(res, 200, { status: "error", messages: "Asset is not checked out" }); a.assigned_to = null; a.status_label = { name: labels.find((l) => l.id === b.status_id)?.name ?? "Ready to Deploy" }; }
+        console.log("[snipeit] asset", m[2], a.id, body);
+        return send(res, 200, { status: "success", messages: "ok" });
+      }
+      if ((m = p.match(/^\/hardware\/(\d+)$/)) && req.method === "PATCH") {
+        const a = assets.find((x) => x.id === Number(m[1])); const b = JSON.parse(body || "{}"); const l = labels.find((x) => x.id === b.status_id);
+        if (!a || !l) return send(res, 200, { status: "error", messages: "Invalid asset or status" });
+        a.status_label = { name: l.name }; console.log("[snipeit] asset status", a.id, l.name);
+        return send(res, 200, { status: "success", messages: "ok" });
       }
       if (p === "/hardware") {
         const rows = assets.filter((a) => !search || JSON.stringify(a).toLowerCase().includes(search));
