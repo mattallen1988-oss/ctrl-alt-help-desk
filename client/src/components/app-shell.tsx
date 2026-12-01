@@ -47,7 +47,7 @@ import {
   AlertTriangle,
   FileText,
   Zap,
-  PiggyBank, Store,
+  PiggyBank, Store, Siren,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Initials } from "./common";
@@ -103,6 +103,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/contracts", label: "Contracts", icon: FileText },
     { href: "/budgets", label: "Budgets", icon: PiggyBank },
     { href: "/vendors", label: "Vendors", icon: Store },
+    { href: "/public-safety", label: "Public safety", icon: Siren },
     { href: "/automation", label: "Automation", icon: Zap },
     { href: "/approvals", label: "Approvals", icon: CheckCheck },
     { href: "/access", label: "Access register", icon: ShieldCheck },

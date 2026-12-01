@@ -23,6 +23,7 @@ import { ApprovePage, LoginPage, PortalPage, StatusPage } from "@/pages/public";
 import { AutomationPage } from "@/pages/automation";
 import { BudgetsPage } from "@/pages/budgets";
 import { VendorsPage } from "@/pages/vendors";
+import { PublicSafetyPage } from "@/pages/public-safety";
 import { ProjectsPage, ChangesPage, ProblemsPage, ContractsPage } from "@/pages/itsm";
 import { AccessPage, AuditPage, MfaSetupScreen, RecurringPage } from "@/pages/operations";
 
@@ -52,6 +53,7 @@ function AgentRoutes() {
         <Route path="/automation" component={AutomationPage} />
         <Route path="/budgets" component={BudgetsPage} />
         <Route path="/vendors" component={VendorsPage} />
+        <Route path="/public-safety" component={PublicSafetyPage} />
         <Route path="/reports" component={ReportsPage} />
         <Route path="/canned" component={CannedPage} />
         <Route path="/account" component={AccountPage} />

@@ -8,6 +8,7 @@ import { sendMail, layout, mailReady, appLink } from "./mailer";
 import { initialDueDates, slaStates } from "./sla";
 import { audit } from "./audit";
 import { pushTo } from "./push";
+import { phonePage } from "./publicsafety";
 import { every, lastRun, markRun, localDate } from "./jobs";
 
 const bad = (m: string) => Object.assign(new Error(m), { status: 400 });
@@ -167,6 +168,7 @@ function pageUser(ticketId: number, userId: number, escalated: boolean) {
   const t = ticketStore.get(ticketId);
   if (!u || !t) return;
   pushTo(userId, { title: escalated ? "Escalated page" : "You are on call", body: `#${ticketId} ${t.subject}`, url: `./#/tickets/${ticketId}`, tag: `page-${ticketId}` });
+  void phonePage(userId, ticketId, escalated ? "ESCALATED" : "On call", `#${ticketId} ${t.subject} (${t.priority})`);
   notifyTeams(t, escalated ? "escalated" : "oncall", { snippet: escalated ? `No response. Paging backup ${u.name}.` : `Paging on-call ${u.name} for ${t.team || "the help desk"}.` });
   if (mailReady() && u.email) {
     const link = appLink(`/tickets/${ticketId}`);

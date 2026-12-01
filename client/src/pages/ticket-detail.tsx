@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { api, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
 import { Procurement } from "@/components/procurement";
+import { CjisCard } from "@/components/cjis-card";
 import { AttachmentsCard, MajorIncidentCard, AccessHeldCard } from "@/components/ticket-extras";
 import { TicketWorkflows } from "@/components/workflows";
 import { TicketOps } from "@/components/ticket-ops";
@@ -277,6 +278,7 @@ export default function TicketDetailPage() {
           {merged ? null : (
             <>
               <MajorIncidentCard key={`m${t.id}`} ticketId={t.id} status={t.status} />
+              <CjisCard key={`c${t.id}`} ticket={t.id} />
               <TicketWorkflows key={`w${t.id}`} ticket={t.id} assigneeId={t.assigneeId} />
               <Procurement key={t.id} ticket={t.id} email={t.requesterEmail} name={t.requesterName} agents={agents??[]} configured={!!cfg?.snipeit}/>
             </>

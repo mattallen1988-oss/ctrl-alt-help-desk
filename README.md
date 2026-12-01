@@ -426,6 +426,23 @@ On any ticket, technicians can add vendor quotes under Approvals and supplies. A
 
 Limits: quotes cannot be edited (delete and add again), there are no alerts before a quote expires, and vendors are matched by name only.
 
+## Public safety extras
+
+### Phone paging for after-hours critical tickets
+The on-call rules under Automation already page the person on call for urgent tickets, after hours by default, and escalate to the backup if nobody answers. Phone paging adds a short message to the person's phone for each of those pages, including escalations.
+
+1. Open Public safety in the menu.
+2. For each person on call, enter a text address, which is an email address your carrier turns into a text (for example 9105550100@vtext.com), and optionally a phone number. People can edit their own details. Admins can edit everyone and send a test page.
+3. Optional: set a webhook address (and token) for your own text or voice relay. Each page is sent as a JSON POST with title, message, text, priority, ticketId, link and the person's name, email and phone. A token is sent as a Bearer header.
+4. Check Recent pages on the same screen to see whether each page was sent or failed.
+
+Text addresses need outbound email set up. Carrier text gateways differ and some carriers have retired them, so run a test page and use the webhook with a relay of your choice if the gateway is unreliable. Phone paging has only been tested against mock servers here.
+
+### CJIS flag and report
+Technicians can tick Touches a CJIS system on a ticket and optionally pick the system. It is off by default, so ordinary tickets need no extra field. The Public safety page lists marked tickets for a date range, with who marked them, who worked on them, status and dates, and downloads a CSV. Marking, unmarking and every report download are written to the audit log. Merging tickets keeps the mark.
+
+This is a record to help your own CJIS audit preparation. It does not control access to CJIS systems and is not a compliance certification.
+
 ## Connect Snipe-IT
 
 For consumables, grant the service account permission to view users, view consumables and check out consumables. Test with a designated test item and recipient first. The ordinary asset-note setting does not control consumable checkout notes.

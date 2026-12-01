@@ -102,6 +102,8 @@ export function mergeTickets(targetId: number, sourceIds: number[], note: string
       copy.run(target.id, s.requesterName || s.requesterEmail || "Requester", `Original request #${s.id}: ${s.subject}${s.description ? `\n\n${s.description}` : ""}`, s.id, s.createdAt);
       moveComments.run(target.id, s.id, s.id);
       const approvals = sqlite.prepare("UPDATE purchase_approvals SET ticket=? WHERE ticket=?").run(target.id, s.id).changes;
+      sqlite.prepare("UPDATE OR IGNORE cjis_flags SET ticket_id=? WHERE ticket_id=?").run(target.id, s.id);
+      sqlite.prepare("DELETE FROM cjis_flags WHERE ticket_id=?").run(s.id);
       sqlite.prepare("UPDATE quotes SET ticket_id=? WHERE ticket_id=?").run(target.id, s.id);
       const issues = sqlite.prepare("UPDATE consumable_issues SET ticket=? WHERE ticket=?").run(target.id, s.id).changes;
       sqlite.prepare("UPDATE workflow_runs SET ticket=? WHERE ticket=?").run(target.id, s.id);
