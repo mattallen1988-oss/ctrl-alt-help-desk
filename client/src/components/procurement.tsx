@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { api, queryClient } from "@/lib/queryClient";
 import type { PublicUser } from "@shared/schema";
 
-type Approval={budgetWarnings?:string[];id:number;ticket:number;kind:"purchase"|"permission";item:string;cents:number;access_level:string|null;for_user:string|null;granted:string|null;grantedByName:string|null;reviewer:number|null;reviewerName:string;approver_email:string|null;approver_name:string|null;remove_on:string|null;removal_ticket:number|null;removed:string|null;removedByName:string|null;license_id:number|null;license_name:string|null;seat_id:number|null;requesterName:string;status:string;created:string;decided:string|null;reason:string};
+type Approval={category?:string;budgetWarnings?:string[];id:number;ticket:number;kind:"purchase"|"permission";item:string;cents:number;access_level:string|null;for_user:string|null;granted:string|null;grantedByName:string|null;reviewer:number|null;reviewerName:string;approver_email:string|null;approver_name:string|null;remove_on:string|null;removal_ticket:number|null;removed:string|null;removedByName:string|null;license_id:number|null;license_name:string|null;seat_id:number|null;requesterName:string;status:string;created:string;decided:string|null;reason:string};
 type Issue={ref:string;name:string;qty:number;status:string;recipient_name:string;actorName:string;created:string;verifierName?:string;verified_at?:string};
 type License={id:number;name:string;seats:number;free:number};
 const tomorrow=()=>{const d=new Date();d.setDate(d.getDate()+1);return d.toLocaleDateString("en-CA");};
@@ -18,7 +18,7 @@ const money=(n:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency
 const date=(s:string)=>new Date(s).toLocaleString();
 const LEVELS=["Read only","Standard user","Editor","Supervisor","Administrator"];
 /** One-line summary of an approval request. */
-export const describe=(a:Pick<Approval,"kind"|"item"|"cents"|"access_level"|"for_user">)=>a.kind==="permission"?`Permission: ${a.access_level} on ${a.item} for ${a.for_user}`:`Purchase: ${a.item} · ${money(a.cents)}`;
+export const describe=(a:Pick<Approval,"kind"|"item"|"cents"|"access_level"|"for_user"|"category">)=>a.kind==="permission"?`Permission: ${a.access_level} on ${a.item} for ${a.for_user}`:`Purchase: ${a.item} · ${money(a.cents)}${(a as {category?:string}).category&&(a as {category?:string}).category!=="other"?` · ${(a as {category?:string}).category}`:""}`;
 const control="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 const field="grid gap-1.5 text-sm font-medium";
 function issueId(){
@@ -39,7 +39,7 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
   const [mode,setMode]=useState<""|"approval"|"permission"|"stock"|"decision"|"reconcile"|"grant"|"removeOn">("");
   const [level,setLevel]=useState(""),[forUser,setForUser]=useState("");
   const systems=useQuery<string[]>({queryKey:["/api/permission-systems"],enabled:mode==="permission"});
-  const [title,setTitle]=useState(""),[cost,setCost]=useState(""),[reviewer,setReviewer]=useState("");
+  const [title,setTitle]=useState(""),[cost,setCost]=useState(""),[cat,setCat]=useState("other"),[reviewer,setReviewer]=useState("");
   const [search,setSearch]=useState(""),[chosen,choose]=useState(""),[qty,setQty]=useState("1"),[ref,setRef]=useState("");
   const [approval,setApproval]=useState<Approval>(),[reason,setReason]=useState(""),[result,setResult]=useState("Approved");
   const [existing,setExisting]=useState<Issue>(),[notice,setNotice]=useState("");
@@ -64,7 +64,7 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
   return <section className="rounded-md border p-4 space-y-3" aria-label="Approvals and supplies">
     <h2 className="font-semibold text-sm">Approvals and supplies</h2>
     <div className="flex flex-wrap gap-2">
-      <Button size="sm" variant="outline" onClick={()=>{setTitle("");setCost("");setReviewer("");setApEmail("");setApName("");open("approval");}}><ClipboardCheck/>Request purchase approval</Button>
+      <Button size="sm" variant="outline" onClick={()=>{setTitle("");setCost("");setCat("other");setReviewer("");setApEmail("");setApName("");open("approval");}}><ClipboardCheck/>Request purchase approval</Button>
       <Button size="sm" variant="outline" onClick={()=>{setTitle("");setLevel("");setForUser(name&&email?`${name} (${email})`:name||email||"");setReviewer("");setApEmail("");setApName("");setRemoveOn("");open("permission");}} data-testid="button-request-permission"><KeyRound/>Request permission</Button>
       <Button size="sm" variant="outline" onClick={()=>{setSearch("");choose("");setQty("1");setRef(issueId());open("stock");}}><PackageMinus/>Issue consumables</Button>
     </div>
@@ -90,7 +90,7 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
     <Dialog open={!!mode} onOpenChange={on=>{if(!on&&!submit.isPending)setMode("");}}><DialogContent className="max-h-[90vh] overflow-auto"><DialogHeader><DialogTitle>{{approval:"Request purchase approval",permission:"Request permission",stock:"Issue consumables",decision:approval?.kind==="permission"?"Review permission":"Review purchase",reconcile:"Reconcile checkout",grant:"Mark access as granted",removeOn:"Removal date","":""}[mode]}</DialogTitle><DialogDescription>
       {mode==="approval"?"Send an estimate to another agent. Approval does not place an order.":mode==="permission"?"Ask another agent to approve access to a system. Approval does not grant the access; mark it granted once it is set up.":mode==="stock"?`Check stock out to ${email || "the ticket requester"}.` :mode==="decision"&&approval?describe(approval):mode==="grant"&&approval?`${describe(approval)}. Confirm it is set up in the system.`:mode==="removeOn"?"On this date a ticket opens to remove the access. Leave it empty for permanent access.":"Check the Snipe-IT activity log before recording what happened."}</DialogDescription></DialogHeader>
       <form className="grid gap-4" onSubmit={e=>{e.preventDefault();if(submit.isPending)return;
-        if(mode==="approval")post("/approvals",{kind:"purchase",item:title,cents:Math.round(Number(cost)*100),...approver()});
+        if(mode==="approval")post("/approvals",{kind:"purchase",item:title,cents:Math.round(Number(cost)*100),category:cat,...approver()});
         if(mode==="permission")post("/approvals",{kind:"permission",item:title,level,forUser,removeOn:removeOn||null,...approver()});
         if(mode==="grant"){const l=licenses.data?.find(x=>String(x.id)===lic);post(`/approvals/${approval?.id}/granted`,l?{licenseId:l.id,licenseName:l.name}:{});}
         if(mode==="removeOn")submit.mutate({method:"PUT",path:`/approvals/${approval?.id}/remove-on`,data:{removeOn:removeOn||null}});
@@ -98,6 +98,7 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
         if(mode==="decision")post(`/approvals/${approval?.id}/decision`,{status:result,reason});
         if(mode==="reconcile")post(`/issues/${existing?.ref}/reconcile`,{status:result});}}>
       {mode==="approval"&&<><label className={field}>What needs to be purchased?<Input required maxLength={300} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Replacement headset"/></label>
+        <label className={field}>Budget category<select className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={cat} onChange={e=>setCat(e.target.value)} data-testid="select-purchase-category"><option value="hardware">Hardware</option><option value="software">Software</option><option value="services">Services</option><option value="other">Other</option></select></label>
         <label className={field}>Estimated total (USD)<Input type="number" required min=".01" max="999999999.99" step=".01" value={cost} onChange={e=>setCost(e.target.value)}/></label>
         {approverFields}</>}
       {mode==="permission"&&<><label className={field}>System<Input required maxLength={300} list="permission-systems" value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. ArcGIS Online, RMS, shared drive" data-testid="input-permission-system"/></label>

@@ -13,7 +13,7 @@ import { api, queryClient, rawFetch } from "@/lib/queryClient";
 
 type Line = { category: string; planned: number; spent: number; committed: number };
 type Row = { department: string; planned: number; overall: number; lines: Line[]; spent: number; committed: number; remaining: number; pct: number; forecast: number; level: Level };
-type Data = { fy: number; startMonth: number; start: string; end: string; rows: Row[]; totals: { planned: number; spent: number; committed: number; remaining: number }; departments: string[]; currentFy: number };
+type Data = { fy: number; startMonth: number; start: string; end: string; rows: Row[]; totals: { planned: number; spent: number; committed: number; remaining: number }; departments: string[]; alertEmails?: string; currentFy: number };
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const control = "flex h-9 rounded-md border border-input bg-background px-3 text-sm";
 
@@ -43,6 +43,12 @@ export function BudgetsPage() {
     onError: (e: Error) => toast({ title: "That did not work", description: e.message.replace(/^\d+:\s*/, ""), variant: "destructive" }),
   });
   const month = useMutation({ mutationFn: (m: number) => api("PUT", "/api/budgets/settings", { startMonth: m }), onSuccess: () => { setFy(null); refresh(); }, onError: (e: Error) => toast({ title: "That did not work", description: e.message, variant: "destructive" }) });
+  const [emails, setEmails] = useState<string | null>(null);
+  const saveEmails = useMutation({
+    mutationFn: (v: string) => api("PUT", "/api/budgets/settings", { alertEmails: v }),
+    onSuccess: () => { setEmails(null); refresh(); toast({ title: "Alert emails saved" }); },
+    onError: (e: Error) => toast({ title: "That did not work", description: e.message.replace(/^\d+:\s*/, ""), variant: "destructive" }),
+  });
   const download = () => rawFetch(`/api/export/budgets.csv?fy=${year}`).then((r) => saveBlob(r, `budgets-FY${year}.csv`)).catch((e: Error) => toast({ title: "Download failed", description: e.message.replace(/^\d+:\s*/, ""), variant: "destructive" }));
   const free = (d?.departments ?? []).filter((x) => !d?.rows.some((r) => r.department === x && r.planned));
   return (
@@ -60,6 +66,11 @@ export function BudgetsPage() {
         {d ? <div className="grid gap-3 sm:grid-cols-4" data-testid="budget-totals">
           {[["Planned", d.totals.planned], ["Spent", d.totals.spent], ["Committed", d.totals.committed], ["Remaining", d.totals.remaining]].map(([l, v]) => <div key={l as string} className="rounded-lg border p-3"><div className="text-xs text-muted-foreground">{l}</div><div className={`text-lg font-semibold ${l === "Remaining" && (v as number) < 0 ? "text-red-700 dark:text-red-300" : ""}`}>{usd(v as number)}</div></div>)}
         </div> : null}
+        {isAdmin && d ? <form className="flex flex-wrap items-end gap-2 text-sm" onSubmit={(e) => { e.preventDefault(); saveEmails.mutate(emails ?? d.alertEmails ?? ""); }}>
+          <div className="grid gap-1"><Label htmlFor="alert-emails" className="text-xs text-muted-foreground">Budget alert emails (blank means all admins)</Label><Input id="alert-emails" className="h-9 w-80 max-w-full" placeholder="finance@example.com, it-lead@example.com" value={emails ?? d.alertEmails ?? ""} onChange={(e) => setEmails(e.target.value)} /></div>
+          <Button size="sm" variant="outline" type="submit" disabled={emails === null || saveEmails.isPending}>Save</Button>
+          <span className="text-xs text-muted-foreground">Sent at 80 and 100 percent, with Teams. Project owners are included for project budgets.</span>
+        </form> : null}
         {q.isLoading ? <p className="text-sm text-muted-foreground">Loading...</p> : !d?.rows.length ? <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground"><PiggyBank className="mx-auto mb-2 size-6" />No budgets or costs for FY{year} yet.{isAdmin ? " Add a department budget below." : " An admin can add department budgets."}</div> :
           <div className="overflow-x-auto rounded-md border"><table className="w-full text-sm" data-testid="budget-table">
             <thead className="bg-muted/50 text-left text-xs text-muted-foreground"><tr><th className="p-2">Department</th><th className="p-2 text-right">Planned</th><th className="p-2 text-right">Spent</th><th className="p-2 text-right">Committed</th><th className="p-2 text-right">Remaining</th><th className="hidden p-2 text-right md:table-cell">Forecast</th><th className="w-40 p-2">Used</th></tr></thead>

@@ -14,7 +14,7 @@ import { audit } from "./audit";
 const who = {reviewer:z.number().int().positive().optional(), approverEmail:z.string().trim().toLowerCase().email().max(200).optional(), approverName:z.string().trim().max(120).optional()};
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const approval = z.discriminatedUnion("kind",[
-  z.object({kind:z.literal("purchase"), item:z.string().trim().min(1).max(300), cents:z.number().int().positive().max(99999999999), ...who}),
+  z.object({kind:z.literal("purchase"), category:z.enum(["hardware","software","services","other"]).default("other"), item:z.string().trim().min(1).max(300), cents:z.number().int().positive().max(99999999999), ...who}),
   z.object({kind:z.literal("permission"), item:z.string().trim().min(1).max(300), level:z.string().trim().min(1).max(100), forUser:z.string().trim().min(1).max(200), removeOn:day.optional().nullable(), ...who}),
 ]);
 export const today = () => new Date().toLocaleDateString("en-CA");
@@ -35,7 +35,7 @@ async function approvalAlert(id:number,reviewerId:number,from:string){
 }
 const decision = z.object({status:z.enum(["Approved","Declined"]), reason:z.string().trim().max(500).default("")});
 const issue = z.object({item:z.number().int().positive(), qty:z.number().int().min(1).max(10000), ref:z.string().uuid()});
-export const requests = `SELECT p.id,p.ticket,p.kind,p.item,p.cents,p.access_level,p.for_user,p.granted,p.granted_by,p.reviewer,p.requester,p.status,p.created,p.decided,p.reason,
+export const requests = `SELECT p.id,p.ticket,p.kind,p.item,p.cents,p.category,p.access_level,p.for_user,p.granted,p.granted_by,p.reviewer,p.requester,p.status,p.created,p.decided,p.reason,
   p.approver_email,p.approver_name,p.token_expires,p.remove_on,p.removal_ticket,p.removed,p.license_id,p.license_name,p.seat_id,
   COALESCE(u.name, p.approver_name || ' (' || p.approver_email || ')', p.approver_email) AS reviewerName,a.name AS requesterName,g.name AS grantedByName,r.name AS removedByName
   FROM purchase_approvals p LEFT JOIN users u ON u.id=p.reviewer JOIN users a ON a.id=p.requester LEFT JOIN users g ON g.id=p.granted_by LEFT JOIN users r ON r.id=p.removed_by`;
@@ -45,9 +45,9 @@ export function registerProcurement(app: Express, auth: RequestHandler) {
     if (!ticketStore.get(Number(req.params.id))) return res.status(404).json({message:"Ticket not found"});
     next();
   });
-  app.get("/api/approval-inbox",auth,(req,res)=>res.json((sqlite.prepare(`${requests} WHERE reviewer=? AND status='Pending' ORDER BY p.created`).all(req.user!.id) as any[]).map(a=>({...a,budgetWarnings:a.kind==="purchase"?budgetWarnings(a.ticket,a.cents):[]}))));
+  app.get("/api/approval-inbox",auth,(req,res)=>res.json((sqlite.prepare(`${requests} WHERE reviewer=? AND status='Pending' ORDER BY p.created`).all(req.user!.id) as any[]).map(a=>({...a,budgetWarnings:a.kind==="purchase"?budgetWarnings(a.ticket,a.cents,a.category):[]}))));
   app.get(base,(req,res)=>res.json({
-    approvals:(sqlite.prepare(`${requests} WHERE ticket=? ORDER BY p.id DESC`).all(req.params.id) as any[]).map(a=>({...a,budgetWarnings:a.kind==="purchase"&&a.status==="Pending"?budgetWarnings(a.ticket,a.cents):[]})),
+    approvals:(sqlite.prepare(`${requests} WHERE ticket=? ORDER BY p.id DESC`).all(req.params.id) as any[]).map(a=>({...a,budgetWarnings:a.kind==="purchase"&&a.status==="Pending"?budgetWarnings(a.ticket,a.cents,a.category):[]})),
     issues:sqlite.prepare("SELECT i.*,u.name AS actorName,v.name AS verifierName FROM consumable_issues i JOIN users u ON u.id=i.actor LEFT JOIN users v ON v.id=i.verified_by WHERE ticket=? ORDER BY created DESC").all(req.params.id)
   }));
   // Systems used in earlier permission requests, offered as suggestions
@@ -69,9 +69,9 @@ export function registerProcurement(app: Express, auth: RequestHandler) {
     } else return res.status(400).json({message:"Choose an approver."});
     const removeOn=d.kind==="permission"&&d.removeOn?d.removeOn:null;
     if(removeOn&&removeOn<=today()) return res.status(400).json({message:"The removal date must be in the future."});
-    const row={kind:d.kind,item:d.item,cents:d.kind==="purchase"?d.cents:0,access_level:d.kind==="permission"?d.level:null,for_user:d.kind==="permission"?d.forUser:null};
-    const r=sqlite.prepare("INSERT INTO purchase_approvals(ticket,kind,item,cents,access_level,for_user,requester,reviewer,approver_email,approver_name,remove_on,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id").get(
-      req.params.id,row.kind,row.item,row.cents,row.access_level,row.for_user,req.user!.id,d.reviewer??null,d.reviewer?null:d.approverEmail,d.reviewer?null:approverName,removeOn,now()) as {id:number};
+    const row={category:d.kind==="purchase"?d.category:"other",kind:d.kind,item:d.item,cents:d.kind==="purchase"?d.cents:0,access_level:d.kind==="permission"?d.level:null,for_user:d.kind==="permission"?d.forUser:null};
+    const r=sqlite.prepare("INSERT INTO purchase_approvals(ticket,kind,category,item,cents,access_level,for_user,requester,reviewer,approver_email,approver_name,remove_on,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id").get(
+      req.params.id,row.kind,row.category,row.item,row.cents,row.access_level,row.for_user,req.user!.id,d.reviewer??null,d.reviewer?null:d.approverEmail,d.reviewer?null:approverName,removeOn,now()) as {id:number};
     log(Number(req.params.id),req.user!,`${req.user!.name} asked ${approverName}${d.reviewer?"":` (${d.approverEmail}) by email`} to approve ${label(row)}${removeOn?`. Access to be removed on ${removeOn}`:""}`);
     if(d.reviewer){
       void approvalAlert(r.id,d.reviewer,req.user!.name);

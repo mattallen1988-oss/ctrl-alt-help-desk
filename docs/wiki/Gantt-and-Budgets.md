@@ -30,9 +30,9 @@ Budgets, then pick a fiscal year. Plan per department and category (hardware, so
 
 ![Budgets](images/budgets.png)
 
-- Spent is ticket costs plus labor at the configured hourly rate. Committed is approved purchases.
+- Spent is ticket costs plus labor at the configured hourly rate. Committed is approved purchases that do not yet have a real cost recorded.
 - An over-budget purchase shows a warning on the approval and never blocks it.
-- Teams gets a card at 80 percent and over 100 percent.
+- At 80 percent and again over 100 percent, Teams gets a card and an email is sent (see Alert emails below).
 - CSV export is on the page.
 
 On a phone the totals stack and the department table scrolls sideways.
@@ -46,6 +46,24 @@ On a phone the totals stack and the department table scrolls sideways.
 3. Set a project budget from the project dialog (Budget panel).
 4. When staff add a cost on a ticket, they pick a category (hardware, software, services, other).
 
+## Purchase categories and netting
+
+Each purchase approval asks for one extra choice, the budget category (hardware, software, services or other). The approved amount then counts in that category line for the department and for any linked project.
+
+![Request purchase approval with a budget category](images/budget-purchase-category.png)
+
+The warning shown to the approver now checks the category line as well as the department total. It still only warns.
+
+![Approval warning on a ticket](images/budget-category-warning.png)
+
+When staff record the real cost on the ticket in the same category, the approved amount is released and only the real cost counts. In the example below, a $6,000 hardware approval with $649 already recorded shows $649 spent and $5,351 committed, not $6,649 of commitments on top of the cost.
+
+![Committed amount netted against recorded cost](images/budget-netting-alerts.png)
+
+## Alert emails
+
+On the Budgets page, admins can enter one or more email addresses (comma separated). At 80 percent and again over 100 percent of a department or project budget, those addresses get an email as well as the Teams card. Leave the field blank to email every active admin. The project owner is added for project budgets. Email needs Microsoft 365 mail sending to be set up under Settings.
+
 ## Demo
 
 A live demo with sample data is at https://ctrl-alt-merch.pplx.app. It has no live Snipe-IT, Teams or Microsoft connections, and its data may reset when it is republished.
@@ -53,6 +71,7 @@ A live demo with sample data is at https://ctrl-alt-merch.pplx.app. It has no li
 ## Limits
 
 - Finish-to-start dependencies only. No critical path, baselines or resource leveling.
-- Approved purchases count under "other".
-- Spent and committed can double count if the real cost is also recorded on the ticket.
+- Netting is per ticket and category. A cost recorded under a different category than the approval does not release it.
+- Purchases approved before this version count as "other".
 - Forecast is a run rate, shown after 14 days.
+- Alert emails go to the saved addresses only, not to individual department heads.

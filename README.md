@@ -409,8 +409,10 @@ These tools are in the left menu under Workspace.
 - Project tasks have start and end dates, percent done and a "starts after" dependency. Moving a task pushes unfinished dependents later and posts a private schedule update with a Teams card. Drag bars to move or resize, or use the arrow keys.
 - The Projects page has a Timeline tab across all projects, visible to technicians and admins. Requesters see a read-only bar on their own project.
 - Budgets (menu: Budgets) are planned per department and category for a fiscal year. The year starts July 1 by default and can be changed by an admin. Spent is ticket costs plus labor at the configured hourly rate. Committed is approved purchases.
-- An over-budget purchase shows a warning on the approval and never blocks it. Teams gets a card at 80 percent and again over 100 percent.
-- Limits: finish-to-start dependencies only, no critical path, baselines or resource leveling. Approved purchases count under "other". Spent and committed can double count if the real cost is also recorded on the ticket. Forecast is a simple run rate shown after 14 days. Budget alerts go to Teams only.
+- Each purchase approval has a budget category (hardware, software, services or other), so it counts against the right line. The warning on an approval checks the category line as well as the department total.
+- When staff record the real cost on the ticket in the same category, the approved amount is released and only the real cost counts, so nothing is counted twice. An approval for $300 with $100 recorded so far shows $200 committed and $100 spent.
+- An over-budget purchase shows a warning on the approval and never blocks it. At 80 percent and again over 100 percent, Teams gets a card and an email goes out. Admins set the addresses on the Budgets page. Left blank, it goes to every active admin, plus the owner for a project budget. Email needs Microsoft 365 mail sending to be set up.
+- Limits: finish-to-start dependencies only, no critical path, baselines or resource leveling. Netting is per ticket and category, so a cost recorded under a different category than the approval does not release it. Purchases approved before this version count as "other". Forecast is a simple run rate shown after 14 days.
 
 ## Connect Snipe-IT
 

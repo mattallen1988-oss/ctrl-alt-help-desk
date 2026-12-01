@@ -4,9 +4,9 @@ import { z } from "zod";
 import { sqlite, getSettings, now } from "./storage";
 import { getCfg, setCfg, toCsv } from "./governance";
 import { postTeamsCard } from "./teams";
-import { appLink } from "./mailer";
 import { audit } from "./audit";
 import { every, localDate } from "./jobs";
+import { appLink, layout, sendMail, mailReady } from "./mailer";
 
 export const BUDGET_CATEGORIES = ["hardware", "software", "services", "labor", "other"] as const;
 const LINES = ["all", ...BUDGET_CATEGORIES] as const;
@@ -15,7 +15,11 @@ sqlite.exec(`
 CREATE TABLE IF NOT EXISTS budgets (id INTEGER PRIMARY KEY, fy INTEGER NOT NULL, department TEXT NOT NULL, category TEXT NOT NULL, cents INTEGER NOT NULL, updated TEXT NOT NULL, UNIQUE(fy, department, category));
 CREATE TABLE IF NOT EXISTS budget_alerts (k TEXT PRIMARY KEY, at TEXT NOT NULL);
 `);
+// Each purchase approval carries its own budget category (older rows count as other).
+if (!(sqlite.prepare("PRAGMA table_info(purchase_approvals)").all() as { name: string }[]).some((c) => c.name === "category")) sqlite.exec("ALTER TABLE purchase_approvals ADD COLUMN category TEXT NOT NULL DEFAULT 'other'");
 
+const emailsSaved = () => { const r = sqlite.prepare("SELECT v FROM auto_config WHERE k='budgetAlertEmails'").get() as { v: string } | undefined; try { return r ? String(JSON.parse(r.v)) : ""; } catch { return ""; } };
+const emailsSave = (v: string) => sqlite.prepare("INSERT INTO auto_config(k,v) VALUES('budgetAlertEmails',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(JSON.stringify(v));
 const err = (status: number, message: string) => Object.assign(new Error(message), { status });
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -37,6 +41,17 @@ type Bucket = Record<(typeof BUDGET_CATEGORIES)[number], { spent: number; commit
 const emptyBucket = (): Bucket => Object.fromEntries(BUDGET_CATEGORIES.map((c) => [c, { spent: 0, committed: 0 }])) as Bucket;
 const catOf = (c: string) => ((BUDGET_CATEGORIES as readonly string[]).includes(c) ? c : "other") as keyof Bucket;
 
+
+/** Approved purchases still waiting on a real cost. Costs recorded on the same ticket and category are netted off, so one purchase is never counted twice. */
+function committedNet(range?: { a: string; b: string }, ticketIds?: number[]) {
+  const where = ["p.kind='purchase'", "p.status='Approved'"], args: unknown[] = [];
+  if (range) { where.push("COALESCE(p.decided,p.created)>=? AND COALESCE(p.decided,p.created)<=?"); args.push(range.a, range.b); }
+  if (ticketIds) { if (!ticketIds.length) return []; where.push(`p.ticket IN (${ticketIds.map(() => "?").join(",")})`); args.push(...ticketIds); }
+  const approved = sqlite.prepare(`SELECT p.ticket ticket, t.department d, p.category cat, SUM(p.cents) s FROM purchase_approvals p JOIN tickets t ON t.id=p.ticket WHERE ${where.join(" AND ")} GROUP BY p.ticket, p.category`).all(...args) as { ticket: number; d: string; cat: string; s: number }[];
+  const costs = new Map((sqlite.prepare("SELECT ticket_id t, category cat, SUM(cents) s FROM ticket_costs GROUP BY ticket_id, category").all() as { t: number; cat: string; s: number }[]).map((r) => [`${r.t}:${catOf(r.cat)}`, r.s]));
+  return approved.map((r) => ({ d: r.d, cat: catOf(r.cat), net: Math.max(0, r.s - (costs.get(`${r.ticket}:${catOf(r.cat)}`) ?? 0)) })).filter((r) => r.net > 0);
+}
+
 /** Actual spend by department and category inside a date range. Labor uses the configured hourly rate. */
 export function actualsByDepartment(a: string, b: string) {
   const rate = getCfg("laborRateCents", 0);
@@ -44,7 +59,7 @@ export function actualsByDepartment(a: string, b: string) {
   const get = (d: string) => { const k = d || "(none)"; if (!out.has(k)) out.set(k, emptyBucket()); return out.get(k)!; };
   for (const r of sqlite.prepare("SELECT t.department d, c.category cat, SUM(c.cents) s FROM ticket_costs c JOIN tickets t ON t.id=c.ticket_id WHERE c.created>=? AND c.created<=? GROUP BY t.department, c.category").all(a, b) as { d: string; cat: string; s: number }[]) get(r.d)[catOf(r.cat)].spent += r.s;
   for (const r of sqlite.prepare("SELECT t.department d, SUM(c.minutes) m FROM comments c JOIN tickets t ON t.id=c.ticket_id WHERE c.created_at>=? AND c.created_at<=? GROUP BY t.department").all(a, b) as { d: string; m: number }[]) get(r.d).labor.spent += Math.round(((r.m ?? 0) / 60) * rate);
-  for (const r of sqlite.prepare("SELECT t.department d, SUM(p.cents) s FROM purchase_approvals p JOIN tickets t ON t.id=p.ticket WHERE p.kind='purchase' AND p.status='Approved' AND COALESCE(p.decided,p.created)>=? AND COALESCE(p.decided,p.created)<=? GROUP BY t.department").all(a, b) as { d: string; s: number }[]) get(r.d).other.committed += r.s;
+  for (const r of committedNet({ a, b })) get(r.d)[r.cat].committed += r.net;
   return out;
 }
 
@@ -57,10 +72,15 @@ export function projectSpend(projectId: number) {
     const q = ids.map(() => "?").join(",");
     for (const r of sqlite.prepare(`SELECT category cat, SUM(cents) s FROM ticket_costs WHERE ticket_id IN (${q}) GROUP BY category`).all(...ids) as { cat: string; s: number }[]) bucket[catOf(r.cat)].spent += r.s;
     bucket.labor.spent += Math.round((((sqlite.prepare(`SELECT COALESCE(SUM(minutes),0) m FROM comments WHERE ticket_id IN (${q})`).get(...ids) as { m: number }).m) / 60) * rate);
-    bucket.other.committed += (sqlite.prepare(`SELECT COALESCE(SUM(cents),0) s FROM purchase_approvals WHERE kind='purchase' AND status='Approved' AND ticket IN (${q})`).get(...ids) as { s: number }).s;
+    for (const r of committedNet(undefined, ids)) bucket[r.cat].committed += r.net;
   }
   const spent = BUDGET_CATEGORIES.reduce((n, c) => n + bucket[c].spent, 0), committed = BUDGET_CATEGORIES.reduce((n, c) => n + bucket[c].committed, 0);
   return { bucket, spent, committed };
+}
+/** Who gets budget emails: the addresses an admin saved, or every active admin when none are saved. */
+export function alertEmails(): string[] {
+  const saved = emailsSaved().split(/[,;\s]+/).filter(Boolean);
+  return saved.length ? saved : (sqlite.prepare("SELECT email FROM users WHERE role='admin' AND active=1").all() as { email: string }[]).map((r) => r.email);
 }
 const level = (planned: number, used: number) => (planned <= 0 ? "none" : used > planned ? "over" : used >= planned * 0.8 ? "warn" : "ok");
 
@@ -90,7 +110,7 @@ function deptTable(fy: number) {
 }
 
 /** Warnings shown to an approver before they approve a purchase: would it push a project or department over plan? */
-export function budgetWarnings(ticketId: number, cents: number): string[] {
+export function budgetWarnings(ticketId: number, cents: number, category = "other"): string[] {
   if (cents <= 0) return [];
   const out: string[] = [];
   for (const l of sqlite.prepare("SELECT project_id FROM project_tickets WHERE ticket_id=?").all(ticketId) as { project_id: number }[]) {
@@ -100,6 +120,8 @@ export function budgetWarnings(ticketId: number, cents: number): string[] {
   const t = sqlite.prepare("SELECT department FROM tickets WHERE id=?").get(ticketId) as { department: string } | undefined;
   if (t?.department) {
     const fy = fyOf(localDate()), row = deptTable(fy).rows.find((r) => r.department === t.department);
+    const line = row?.lines.find((l) => l.category === catOf(category));
+    if (row && line && line.planned > 0 && line.spent + line.committed + cents > line.planned) out.push(`This would put ${t.department} over its FY${fy} ${catOf(category)} line of ${usd(line.planned)} by ${usd(line.spent + line.committed + cents - line.planned)}.`);
     if (row && row.planned > 0 && row.spent + row.committed + cents > row.planned) out.push(`This would put ${t.department} over its FY${fy} budget of ${usd(row.planned)} by ${usd(row.spent + row.committed + cents - row.planned)}.`);
   }
   return out;
@@ -111,7 +133,7 @@ export function registerPlanning(app: Express, agent: RequestHandler, admin: Req
   };
   const fyParam = (q: unknown) => { const v = q === undefined || q === "" ? fyOf(localDate()) : Number(q); if (!Number.isInteger(v) || v < 2000 || v > 2100) throw err(400, "fy: Use a year like 2027"); return v; };
 
-  app.get("/api/budgets", agent, wrap((req) => ({ ...deptTable(fyParam(req.query.fy)), categories: BUDGET_CATEGORIES, departments: getSettings().departments, currentFy: fyOf(localDate()) })));
+  app.get("/api/budgets", agent, wrap((req) => ({ ...deptTable(fyParam(req.query.fy)), categories: BUDGET_CATEGORIES, departments: getSettings().departments, alertEmails: emailsSaved(), currentFy: fyOf(localDate()) })));
   app.put("/api/budgets", admin, wrap((req) => {
     const b = z.object({ fy: z.number().int().min(2000).max(2100), department: z.string().trim().min(1, "Choose a department").max(120), category: z.enum(LINES).default("all"), dollars: z.number().min(0).max(1_000_000_000) }).safeParse(req.body);
     if (!b.success) throw err(400, `${b.error.issues[0].path.join(".") || "input"}: ${b.error.issues[0].message}`);
@@ -122,11 +144,17 @@ export function registerPlanning(app: Express, agent: RequestHandler, admin: Req
     return deptTable(d.fy);
   }));
   app.put("/api/budgets/settings", admin, wrap((req) => {
-    const b = z.object({ startMonth: z.number().int().min(1).max(12) }).safeParse(req.body);
+    const b = z.object({ startMonth: z.number().int().min(1).max(12).optional(), alertEmails: z.string().max(1000).optional() }).safeParse(req.body);
     if (!b.success) throw err(400, "startMonth: Choose a month from 1 to 12");
-    setCfg("fiscalStartMonth", b.data.startMonth);
-    audit(req.user, "budget.settings", `Fiscal year starts in month ${b.data.startMonth}`, req.ip);
-    return { startMonth: b.data.startMonth, currentFy: fyOf(localDate()) };
+    if (b.data.startMonth !== undefined) { setCfg("fiscalStartMonth", b.data.startMonth); audit(req.user, "budget.settings", `Fiscal year starts in month ${b.data.startMonth}`, req.ip); }
+    if (b.data.alertEmails !== undefined) {
+      const list = b.data.alertEmails.split(/[,;\s]+/).filter(Boolean);
+      const bad = list.find((e) => !z.email().safeParse(e).success);
+      if (bad) throw err(400, `alertEmails: ${bad} is not an email address`);
+      emailsSave(list.join(", "));
+      audit(req.user, "budget.alert-emails", list.length ? list.join(", ") : "Default: all admins", req.ip);
+    }
+    return { startMonth: startMonth(), alertEmails: emailsSaved(), currentFy: fyOf(localDate()) };
   }));
   app.get("/api/projects/:id/budget", agent, wrap((req) => projectBudget(Number(req.params.id))));
   app.get("/api/export/budgets.csv", agent, (req, res) => {
@@ -142,17 +170,23 @@ export function registerPlanning(app: Express, agent: RequestHandler, admin: Req
   // Alerts once when a project or department reaches 80 percent of plan, and once when it goes over.
   every(3600000, "budget-alerts", async () => {
     const fy = fyOf(localDate());
-    const checks: { key: string; name: string; planned: number; used: number; href: string }[] = [];
-    for (const p of sqlite.prepare("SELECT id,name FROM projects WHERE budget_cents>0 AND status IN ('planning','active','on_hold')").all() as { id: number; name: string }[]) { const b = projectBudget(p.id); checks.push({ key: `p${p.id}`, name: `Project ${p.name}`, planned: b.budgetCents ?? 0, used: b.spent + b.committed, href: `/projects/${p.id}` }); }
+    const checks: { key: string; name: string; planned: number; used: number; href: string; owner?: string }[] = [];
+    for (const p of sqlite.prepare("SELECT p.id,p.name,u.email owner FROM projects p LEFT JOIN users u ON u.id=p.owner_id WHERE p.budget_cents>0 AND p.status IN ('planning','active','on_hold')").all() as { id: number; name: string; owner: string | null }[]) { const b = projectBudget(p.id); checks.push({ owner: p.owner ?? undefined, key: `p${p.id}`, name: `Project ${p.name}`, planned: b.budgetCents ?? 0, used: b.spent + b.committed, href: `/projects/${p.id}` }); }
     for (const r of deptTable(fy).rows) if (r.planned > 0) checks.push({ key: `d${fy}:${r.department}`, name: `${r.department} FY${fy}`, planned: r.planned, used: r.spent + r.committed, href: "/budgets" });
     for (const c of checks) {
       const lv = c.used > c.planned ? "100" : c.used >= c.planned * 0.8 ? "80" : null;
       if (!lv) continue;
       const order = lv === "100" ? ["80", "100"] : ["80"];
       const fresh = order.filter((l) => sqlite.prepare("INSERT OR IGNORE INTO budget_alerts(k,at) VALUES(?,?)").run(`${c.key}:${l}`, now()).changes > 0);
-      if (!fresh.length || !getSettings().teamsWebhookUrl) continue;
+      if (!fresh.length) continue;
       const text = `${c.name} has used ${usd(c.used)} of ${usd(c.planned)} (${Math.round((c.used / c.planned) * 100)} percent).`;
       const link = appLink(c.href);
+      if (mailReady()) {
+        const to = [...alertEmails(), ...(c.owner ? [c.owner] : [])];
+        const title = lv === "100" ? "Budget exceeded" : "Budget at 80 percent";
+        if (to.length) void sendMail(to, `${title}: ${c.name}`, layout(title, [text], link ? { href: link, label: "Open" } : undefined), "budget-alert");
+      }
+      if (!getSettings().teamsWebhookUrl) continue;
       await postTeamsCard([{ type: "TextBlock", text: lv === "100" ? "Budget exceeded" : "Budget at 80 percent", weight: "Bolder", color: lv === "100" ? "Attention" : "Warning" }, { type: "TextBlock", text, wrap: true }], link ? [{ type: "Action.OpenUrl", title: "Open", url: link }] : []).catch(() => {});
     }
   }, 60000);

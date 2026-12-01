@@ -157,7 +157,8 @@ try {
   // approving counts as committed and tips the project over
   await req("POST", `${pbase}/approvals/${ap.id}/decision`, tech, { status: "Approved", reason: "Needed" });
   pb = await req("GET", `/api/projects/${proj.id}/budget`, tech);
-  assert.equal(pb.committed, 700000); assert.equal(pb.level, "over"); assert.ok(pb.remaining < 0);
+  // the $100 licence already recorded in the same category is netted off the $7,000 approval
+  assert.equal(pb.committed, 690000); assert.equal(pb.level, "over"); assert.ok(pb.remaining < 0);
 
   // fiscal year maths
   await req("PUT", "/api/budgets/settings", admin, { startMonth: 1 });
@@ -172,11 +173,39 @@ try {
   await req("PUT", "/api/budgets", admin, { fy: fyNow, department: "Human Resources", category: "hardware", dollars: 0 });
   assert.equal((await req("GET", `/api/budgets?fy=${fyNow}`, tech)).rows.find((x) => x.department === "Human Resources").lines.find((l) => l.category === "hardware").planned, 0);
 
+  // purchases carry a category, and a real cost on the same ticket and category replaces the commitment
+  const svcLine = async () => (await req("GET", `/api/budgets?fy=${fyNow}`, tech)).rows.find((x) => x.department === "Human Resources").lines.find((l) => l.category === "services");
+  await req("POST", pbase + "/approvals", admin, { kind: "purchase", item: "Bad", cents: 100, category: "bogus", reviewer: techId }, 400);
+  const before = await svcLine();
+  await req("POST", pbase + "/approvals", admin, { kind: "purchase", item: "Support renewal", cents: 30000, category: "services", reviewer: techId }, 201);
+  const sr = (await req("GET", pbase, admin)).approvals.find((a) => a.item === "Support renewal");
+  assert.equal(sr.category, "services");
+  await req("POST", `${pbase}/approvals/${sr.id}/decision`, tech, { status: "Approved", reason: "ok" });
+  const mid = await svcLine();
+  assert.equal(mid.committed - before.committed, 30000, "services commitment counted in its own line");
+  await req("POST", `/api/tickets/${tk.id}/costs`, tech, { dollars: 300, note: "Renewal invoice", category: "services" });
+  const after = await svcLine();
+  assert.equal(after.committed, before.committed, "commitment released once the real cost is recorded");
+  assert.equal(after.spent - before.spent, 30000, "cost now counts as spent, not both");
+  await req("POST", `/api/tickets/${tk.id}/costs`, tech, { dollars: 50, note: "Extra", category: "services" });
+  assert.equal((await svcLine()).committed, before.committed, "extra cost never makes committed negative");
+
+  // budget alert emails
+  await req("PUT", "/api/budgets/settings", tech, { alertEmails: "x@example.org" }, 403);
+  await req("PUT", "/api/budgets/settings", admin, { alertEmails: "not-an-email" }, 400);
+  const saved = await req("PUT", "/api/budgets/settings", admin, { alertEmails: "finance@example.org, lead@example.org" });
+  assert.equal(saved.alertEmails, "finance@example.org, lead@example.org");
+  assert.equal((await req("GET", `/api/budgets?fy=${fyNow}`, tech)).alertEmails, "finance@example.org, lead@example.org");
+  assert.equal((await req("GET", `/api/budgets?fy=${fyNow}`, tech)).startMonth, 7, "saving emails keeps the fiscal start month");
+  let sent = false;
+  for (let i = 0; i < 60 && !sent; i++) { await delay(1500); sent = (await mails()).some((m) => /Budget/.test(m.message.subject) && /finance@example.org/.test(to(m)) && /lead@example.org/.test(to(m))); }
+  assert.ok(sent, "budget alert email reached the saved addresses");
+
   // 80 and 100 percent alerts reach Teams once
   let n = 0;
   for (let i = 0; i < 60 && n < 1; i++) { await delay(1500); n = (await cards()).filter((c) => /Budget/.test(c)).length; }
   assert.ok(n >= 1, "budget alert card sent");
-  console.log("PASS: gantt dates, dependencies, slip cascade, loops, portfolio timeline, budgets (fiscal year, categories, project rollup, over-budget warnings, csv, alerts)");
+  console.log("PASS: gantt dates, dependencies, slip cascade, loops, portfolio timeline, budgets (fiscal year, categories, purchase categories, netting, alert emails, project rollup, over-budget warnings, csv, alerts)");
 } finally {
   if (child && child.exitCode === null) { const d = once(child, "exit"); child.kill(); await d; }
   if (mock && mock.exitCode === null) { const d = once(mock, "exit"); mock.kill(); await d; }
