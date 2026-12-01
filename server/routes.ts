@@ -19,6 +19,7 @@ import { registerGovernance } from "./governance";
 import { registerPush, pushTo } from "./push";
 import { registerAssetLife } from "./assetlife";
 import { registerItsm } from "./itsm";
+import { registerPlanning, seedPlanningDemo } from "./planning";
 import { registerTemplates, buildFromTemplate, templateInput } from "./templates";
 import { registerRequester } from "./requester";
 import { registerMerge, lockMerged, mergeInfo, portalComments, mainTicket } from "./merge";
@@ -492,6 +493,7 @@ function runSlaWatcher() {
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
   app.set("trust proxy", process.env.TRUST_PROXY === "false" ? false : 1);
   seedIfEmpty();
+  seedPlanningDemo();
   setInterval(runSlaWatcher, 60000).unref();
   setTimeout(runSlaWatcher, 5000).unref();
 
@@ -544,6 +546,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerAssetLife(app, requireAgent);
   registerGovernance(app, requireAgent, requireAdmin);
   registerPush(app, requireAgent);
+  registerPlanning(app, requireAgent, requireAdmin);
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });
   registerRequester(app, { limiter, ipOf });
   registerEntra(app);

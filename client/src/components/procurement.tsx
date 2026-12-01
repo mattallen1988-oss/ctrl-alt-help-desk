@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { api, queryClient } from "@/lib/queryClient";
 import type { PublicUser } from "@shared/schema";
 
-type Approval={id:number;ticket:number;kind:"purchase"|"permission";item:string;cents:number;access_level:string|null;for_user:string|null;granted:string|null;grantedByName:string|null;reviewer:number|null;reviewerName:string;approver_email:string|null;approver_name:string|null;remove_on:string|null;removal_ticket:number|null;removed:string|null;removedByName:string|null;license_id:number|null;license_name:string|null;seat_id:number|null;requesterName:string;status:string;created:string;decided:string|null;reason:string};
+type Approval={budgetWarnings?:string[];id:number;ticket:number;kind:"purchase"|"permission";item:string;cents:number;access_level:string|null;for_user:string|null;granted:string|null;grantedByName:string|null;reviewer:number|null;reviewerName:string;approver_email:string|null;approver_name:string|null;remove_on:string|null;removal_ticket:number|null;removed:string|null;removedByName:string|null;license_id:number|null;license_name:string|null;seat_id:number|null;requesterName:string;status:string;created:string;decided:string|null;reason:string};
 type Issue={ref:string;name:string;qty:number;status:string;recipient_name:string;actorName:string;created:string;verifierName?:string;verified_at?:string};
 type License={id:number;name:string;seats:number;free:number};
 const tomorrow=()=>{const d=new Date();d.setDate(d.getDate()+1);return d.toLocaleDateString("en-CA");};
@@ -30,7 +30,7 @@ function issueId(){
 export function ApprovalInbox(){
   const q=useQuery<Approval[]>({queryKey:["/api/approval-inbox"],refetchInterval:15000});
   return <main className="max-w-3xl space-y-4 p-4 md:p-6"><h1 className="text-xl font-semibold">Approvals</h1><p className="text-sm text-muted-foreground">Purchase and permission requests waiting for your decision. Open the ticket to review the request.</p>
-    {q.isLoading?"Loading approvals…":q.error?<p role="alert">{q.error.message}</p>:q.data?.length?q.data.map(a=><Link key={a.id} href={`/tickets/${a.ticket}`} className="block rounded-md border p-4 hover:bg-muted"><strong className="wrap-anywhere">#{a.ticket} · {describe(a)}</strong><p className="text-sm">Requested by {a.requesterName} · {date(a.created)}</p></Link>):<p className="rounded-md border p-4 text-sm">Nothing is waiting for your approval.</p>}</main>
+    {q.isLoading?"Loading approvals…":q.error?<p role="alert">{q.error.message}</p>:q.data?.length?q.data.map(a=><Link key={a.id} href={`/tickets/${a.ticket}`} className="block rounded-md border p-4 hover:bg-muted"><strong className="wrap-anywhere">#{a.ticket} · {describe(a)}</strong><p className="text-sm">Requested by {a.requesterName} · {date(a.created)}</p>{a.budgetWarnings?.length?<p className="text-xs text-amber-800 dark:text-amber-200">Budget warning: {a.budgetWarnings[0]}</p>:null}</Link>):<p className="rounded-md border p-4 text-sm">Nothing is waiting for your approval.</p>}</main>
 }
 
 export function Procurement({ticket,email,name,agents,configured}:{ticket:number;email:string;name?:string;agents:PublicUser[];configured:boolean}){
@@ -75,6 +75,7 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
       <p className="text-xs text-muted-foreground">Requested by {a.requesterName} on {date(a.created)} · Approver: {a.reviewerName}{a.reviewer?"":" (by email link)"}{a.decided?` · Decided ${date(a.decided)}`:""}{a.granted?` · Granted by ${a.grantedByName} ${date(a.granted)}`:""}{a.removed?` · Removed by ${a.removedByName||"IT"} ${date(a.removed)}`:""}</p>
       {(a.remove_on||a.license_name)&&<p className="text-xs">{a.remove_on&&a.status!=="Removed"&&<span className="mr-2 rounded bg-amber-100 px-1.5 py-0.5 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">Temporary: remove on {a.remove_on}{a.removal_ticket?` (removal ticket #${a.removal_ticket})`:""}</span>}{a.license_name&&<span className="rounded bg-muted px-1.5 py-0.5">Snipe-IT seat: {a.license_name}{a.status==="Removed"?" (checked in)":""}</span>}</p>}
       {a.reason&&<p>{a.reason}</p>}
+      {a.budgetWarnings?.map(w=><p key={w} role="note" className="rounded border border-amber-500 bg-amber-50 px-2 py-1 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" data-testid="budget-warning">Budget: {w} You can still approve it.</p>)}
       {a.kind==="permission"&&a.status==="Approved"&&<p className="text-xs text-muted-foreground">Approved. Set up the access in the system, then mark it granted.</p>}
       <div className="mt-2 flex flex-wrap gap-2">
       {a.status==="Pending"&&a.reviewer===user?.id&&<Button size="sm" onClick={()=>{setApproval(a);setReason("");setResult("Approved");open("decision");}} data-testid={`button-review-${a.id}`}>{a.kind==="permission"?"Review permission":"Review purchase"}</Button>}

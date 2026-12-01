@@ -1,3 +1,4 @@
+import { budgetWarnings } from "./planning";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, ticketStore, userStore, commentStore, getSettings, now } from "./storage";
@@ -44,9 +45,9 @@ export function registerProcurement(app: Express, auth: RequestHandler) {
     if (!ticketStore.get(Number(req.params.id))) return res.status(404).json({message:"Ticket not found"});
     next();
   });
-  app.get("/api/approval-inbox",auth,(req,res)=>res.json(sqlite.prepare(`${requests} WHERE reviewer=? AND status='Pending' ORDER BY p.created`).all(req.user!.id)));
+  app.get("/api/approval-inbox",auth,(req,res)=>res.json((sqlite.prepare(`${requests} WHERE reviewer=? AND status='Pending' ORDER BY p.created`).all(req.user!.id) as any[]).map(a=>({...a,budgetWarnings:a.kind==="purchase"?budgetWarnings(a.ticket,a.cents):[]}))));
   app.get(base,(req,res)=>res.json({
-    approvals:sqlite.prepare(`${requests} WHERE ticket=? ORDER BY p.id DESC`).all(req.params.id),
+    approvals:(sqlite.prepare(`${requests} WHERE ticket=? ORDER BY p.id DESC`).all(req.params.id) as any[]).map(a=>({...a,budgetWarnings:a.kind==="purchase"&&a.status==="Pending"?budgetWarnings(a.ticket,a.cents):[]})),
     issues:sqlite.prepare("SELECT i.*,u.name AS actorName,v.name AS verifierName FROM consumable_issues i JOIN users u ON u.id=i.actor LEFT JOIN users v ON v.id=i.verified_by WHERE ticket=? ORDER BY created DESC").all(req.params.id)
   }));
   // Systems used in earlier permission requests, offered as suggestions

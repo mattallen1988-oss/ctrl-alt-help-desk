@@ -1,3 +1,4 @@
+import { Gantt } from "@/components/gantt";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -502,7 +503,7 @@ export function StatusPage() {
 }
 
 /** The requester's view of one ticket. `path` is either the key-based link or the signed-in My tickets path. */
-type ProjectView = { name: string; status: string; targetDate: string | null; progress: number; taskCount: number; doneCount: number; updates: { author: string; body: string; created: string }[] };
+type ProjectView = { name: string; status: string; startDate?: string | null; targetDate: string | null; progress: number; taskCount: number; doneCount: number; updates: { author: string; body: string; created: string }[] };
 function ProjectProgress({ path }: { path: string }) {
   const { data } = useQuery<ProjectView | null>({ queryKey: [`${path}/project`], refetchInterval: 60000 });
   if (!data) return null;
@@ -511,6 +512,7 @@ function ProjectProgress({ path }: { path: string }) {
       <div className="text-xs text-muted-foreground">This request became a project</div>
       <h2 className="text-base font-semibold wrap-anywhere">{data.name}</h2>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={data.progress} aria-valuemin={0} aria-valuemax={100} aria-label="Project progress"><div className="h-full bg-primary" style={{ width: `${data.progress}%` }} /></div>
+      {data.startDate && data.targetDate && data.startDate <= data.targetDate ? <div className="mt-3"><Gantt rows={[{ key: "p", label: "Project", start: data.startDate, end: data.targetDate, pct: data.progress, done: data.status === "done" }]} zoom="month" bare empty="" /></div> : null}
       <div className="mt-1 text-xs text-muted-foreground">{data.progress}% done · {data.doneCount} of {data.taskCount} tasks · {data.status.replace(/_/g, " ")}{data.targetDate ? ` · target ${data.targetDate}` : ""}</div>
       {data.updates.length ? <ul className="mt-3 space-y-2 text-sm">{data.updates.map((u, i) => <li key={i} className="rounded border p-2"><div className="text-xs text-muted-foreground">{u.author} · {fmtDate(u.created)}</div><div className="whitespace-pre-line wrap-anywhere">{u.body}</div></li>)}</ul> : null}
     </div>

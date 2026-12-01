@@ -32,6 +32,13 @@ CREATE TABLE IF NOT EXISTS contracts (
   id INTEGER PRIMARY KEY, vendor TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'contract', renews TEXT NOT NULL, cost_cents INTEGER NOT NULL DEFAULT 0,
   notice_days INTEGER NOT NULL DEFAULT 60, owner_id INTEGER, notes TEXT NOT NULL DEFAULT '', asset_tag TEXT NOT NULL DEFAULT '', alerted TEXT, created TEXT NOT NULL
 );`);
+const addCol = (table: string, column: string, ddl: string) => { if (!(sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`); };
+addCol("project_tasks", "start_date", "TEXT");
+addCol("project_tasks", "pct", "INTEGER NOT NULL DEFAULT 0");
+addCol("project_tasks", "depends_on", "INTEGER");
+addCol("projects", "start_date", "TEXT");
+addCol("projects", "budget_cents", "INTEGER");
+
 
 const err = (status: number, message: string) => Object.assign(new Error(message), { status });
 type Actor = { id: number | null; name: string };
@@ -49,14 +56,14 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
   const parse = <T extends z.ZodTypeAny>(s: T, b: unknown): z.infer<T> => { const r = s.safeParse(b); if (!r.success) throw err(400, first(r)); return r.data; };
 
   // ================================================================ projects
-  type P = { id: number; name: string; description: string; owner_id: number | null; priority: string; target_date: string | null; status: string; requester_name: string; requester_email: string; department: string; source_ticket: number | null; created: string; updated: string };
+  type P = { id: number; name: string; description: string; owner_id: number | null; priority: string; target_date: string | null; start_date: string | null; budget_cents: number | null; status: string; requester_name: string; requester_email: string; department: string; source_ticket: number | null; created: string; updated: string };
   const pView = (p: P) => {
-    const tasks = sqlite.prepare("SELECT * FROM project_tasks WHERE project_id=? ORDER BY sort,id").all(p.id) as { id: number; title: string; assignee_id: number | null; due: string | null; done: number }[];
+    const tasks = sqlite.prepare("SELECT * FROM project_tasks WHERE project_id=? ORDER BY sort,id").all(p.id) as { id: number; title: string; assignee_id: number | null; due: string | null; done: number; start_date: string | null; pct: number; depends_on: number | null }[];
     return {
-      id: p.id, name: p.name, description: p.description, ownerId: p.owner_id, ownerName: p.owner_id ? userStore.get(p.owner_id)?.name ?? null : null, priority: p.priority, targetDate: p.target_date, status: p.status,
+      id: p.id, name: p.name, description: p.description, ownerId: p.owner_id, ownerName: p.owner_id ? userStore.get(p.owner_id)?.name ?? null : null, priority: p.priority, targetDate: p.target_date, startDate: p.start_date, budgetCents: p.budget_cents, status: p.status,
       requesterName: p.requester_name, requesterEmail: p.requester_email, department: p.department, sourceTicket: p.source_ticket, created: p.created, updated: p.updated,
-      tasks: tasks.map((t) => ({ id: t.id, title: t.title, assigneeId: t.assignee_id, assigneeName: t.assignee_id ? userStore.get(t.assignee_id)?.name ?? null : null, due: t.due, done: !!t.done })),
-      progress: tasks.length ? Math.round((tasks.filter((t) => t.done).length / tasks.length) * 100) : 0,
+      tasks: tasks.map((t) => ({ id: t.id, title: t.title, assigneeId: t.assignee_id, assigneeName: t.assignee_id ? userStore.get(t.assignee_id)?.name ?? null : null, due: t.due, done: !!t.done, start: t.start_date, pct: t.done ? 100 : t.pct, dependsOn: t.depends_on })),
+      progress: tasks.length ? Math.round(tasks.reduce((n, t) => n + (t.done ? 100 : t.pct), 0) / tasks.length) : 0,
     };
   };
   const pGet = (id: number) => { const p = sqlite.prepare("SELECT * FROM projects WHERE id=?").get(id) as P | undefined; if (!p) throw err(404, "Project not found"); return p; };
@@ -85,21 +92,31 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
   const projectBody = z.object({
     name: z.string().trim().min(2, "Enter a name").max(120), description: z.string().trim().max(5000).default(""),
     ownerId: z.number().int().positive().nullable().default(null), priority: z.enum(PRIORITIES).default("normal"),
-    targetDate: dateStr.nullable().default(null), status: z.enum(["planning", "active", "on_hold", "done", "cancelled"]).default("planning"),
+    targetDate: dateStr.nullable().default(null), startDate: dateStr.nullable().optional(), budgetDollars: z.number().min(0).max(100000000).nullable().optional(), status: z.enum(["planning", "active", "on_hold", "done", "cancelled"]).default("planning"),
   });
 
   app.get("/api/projects", agent, wrap(() => (sqlite.prepare("SELECT * FROM projects ORDER BY (status IN ('done','cancelled')), COALESCE(target_date,'9999'), id DESC").all() as P[]).map((p) => { const v = pView(p); return { ...v, tasks: undefined, taskCount: v.tasks.length }; })));
+  // Portfolio timeline: every open project with its dated tasks, for the all-projects Gantt chart.
+  app.get("/api/projects/timeline", agent, wrap((req) => {
+    const dept = String(req.query.department ?? ""), owner = req.query.owner ? Number(req.query.owner) : 0;
+    return (sqlite.prepare("SELECT * FROM projects WHERE status NOT IN ('done','cancelled') ORDER BY COALESCE(start_date,target_date,'9999'), id").all() as P[])
+      .filter((p) => (!dept || p.department === dept) && (!owner || p.owner_id === owner))
+      .map((p) => { const v = pView(p); return { id: v.id, name: v.name, ownerName: v.ownerName, ownerId: v.ownerId, department: v.department, status: v.status, startDate: v.startDate, targetDate: v.targetDate, progress: v.progress,
+        tasks: v.tasks.filter((t) => t.due || t.start).map((t) => ({ id: t.id, title: t.title, start: t.start ?? t.due, end: t.due ?? t.start, done: t.done, pct: t.pct, dependsOn: t.dependsOn })) }; });
+  }));
   app.get("/api/projects/:id", agent, wrap((req) => pDetail(Number(req.params.id))));
   app.post("/api/projects", agent, wrap((req) => {
     const b = parse(projectBody, req.body); activeUser(b.ownerId);
-    const id = Number(sqlite.prepare("INSERT INTO projects(name,description,owner_id,priority,target_date,status,created,updated) VALUES(?,?,?,?,?,?,?,?)").run(b.name, b.description, b.ownerId, b.priority, b.targetDate, b.status, now(), now()).lastInsertRowid);
+    if (b.startDate && b.targetDate && b.startDate > b.targetDate) throw err(400, "startDate: The start must be before the target date");
+    const id = Number(sqlite.prepare("INSERT INTO projects(name,description,owner_id,priority,target_date,start_date,budget_cents,status,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)").run(b.name, b.description, b.ownerId, b.priority, b.targetDate, b.startDate ?? null, b.budgetDollars == null ? null : Math.round(b.budgetDollars * 100), b.status, now(), now()).lastInsertRowid);
     audit(req.user, "project.create", b.name, req.ip);
     return pDetail(id);
   }, 201));
   app.put("/api/projects/:id", agent, wrap((req) => {
     const id = Number(req.params.id); const old = pGet(id);
     const b = parse(projectBody, req.body); activeUser(b.ownerId);
-    sqlite.prepare("UPDATE projects SET name=?,description=?,owner_id=?,priority=?,target_date=?,status=?,updated=? WHERE id=?").run(b.name, b.description, b.ownerId, b.priority, b.targetDate, b.status, now(), id);
+    if (b.startDate && b.targetDate && b.startDate > b.targetDate) throw err(400, "startDate: The start must be before the target date");
+    sqlite.prepare("UPDATE projects SET name=?,description=?,owner_id=?,priority=?,target_date=?,start_date=?,budget_cents=?,status=?,updated=? WHERE id=?").run(b.name, b.description, b.ownerId, b.priority, b.targetDate, b.startDate === undefined ? old.start_date : b.startDate, b.budgetDollars === undefined ? old.budget_cents : b.budgetDollars === null ? null : Math.round(b.budgetDollars * 100), b.status, now(), id);
     if (old.status !== b.status) { const text = `Status changed to ${b.status.replace("_", " ")}`; postUpdate(id, actorOf(req).name, text, true); teamsProject(id, text); }
     return pDetail(id);
   }));
@@ -109,27 +126,74 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
     audit(req.user, "project.delete", p.name, req.ip);
     return { ok: true };
   }));
-  const taskBody = z.object({ title: z.string().trim().min(2, "Enter a task").max(200), assigneeId: z.number().int().positive().nullable().default(null), due: dateStr.nullable().default(null), done: z.boolean().default(false) });
+  const taskBody = z.object({
+    title: z.string().trim().min(2, "Enter a task").max(200), assigneeId: z.number().int().positive().nullable().default(null), due: dateStr.nullable().default(null), done: z.boolean().default(false),
+    start: dateStr.nullable().optional(), pct: z.number().int().min(0).max(100).optional(), dependsOn: z.number().int().positive().nullable().optional(),
+  });
+  type TRowDb = { id: number; project_id: number; title: string; due: string | null; start_date: string | null; depends_on: number | null; done: number; pct: number };
+  const dayN = (d: string) => Math.round(Date.parse(d + "T00:00:00Z") / 86400000);
+  const shiftDate = (d: string, n: number) => new Date((dayN(d) + n) * 86400000).toISOString().slice(0, 10);
+  // A task may not start before the task it depends on ends. Moving a task pushes its dependents later, keeping their length.
+  const cascade = (projectId: number, from: number, notes: string[], seen = new Set<number>()) => {
+    if (seen.has(from)) return; seen.add(from);
+    const pred = sqlite.prepare("SELECT * FROM project_tasks WHERE id=?").get(from) as TRowDb | undefined;
+    if (!pred?.due) return;
+    for (const d of sqlite.prepare("SELECT * FROM project_tasks WHERE project_id=? AND depends_on=? AND done=0").all(projectId, from) as TRowDb[]) {
+      const start = d.start_date ?? d.due; if (!start) continue;
+      if (dayN(start) >= dayN(pred.due)) continue;
+      const delta = dayN(pred.due) - dayN(start);
+      sqlite.prepare("UPDATE project_tasks SET start_date=?, due=? WHERE id=?").run(shiftDate(start, delta), d.due ? shiftDate(d.due, delta) : null, d.id);
+      notes.push(`${d.title} moved ${delta} day${delta === 1 ? "" : "s"} later`);
+      cascade(projectId, d.id, notes, seen);
+    }
+  };
+  const checkTask = (projectId: number, taskId: number | null, b: z.infer<typeof taskBody>) => {
+    if (b.start && b.due && b.start > b.due) throw err(400, "start: The start must be on or before the end");
+    if (b.dependsOn) {
+      if (b.dependsOn === taskId) throw err(400, "dependsOn: A task cannot depend on itself");
+      if (!sqlite.prepare("SELECT 1 FROM project_tasks WHERE id=? AND project_id=?").get(b.dependsOn, projectId)) throw err(400, "dependsOn: Choose a task in this project");
+      for (let cur: number | null = b.dependsOn, n = 0; cur && n < 300; n++) {
+        if (cur === taskId) throw err(400, "dependsOn: That would make a loop of tasks");
+        cur = (sqlite.prepare("SELECT depends_on FROM project_tasks WHERE id=?").get(cur) as { depends_on: number | null } | undefined)?.depends_on ?? null;
+      }
+    }
+  };
+  // Pull a start forward to the end of its predecessor when the user saves one that is too early.
+  const fitStart = (b: z.infer<typeof taskBody>) => {
+    if (!b.dependsOn) return { start: b.start ?? null, due: b.due };
+    const pd = (sqlite.prepare("SELECT due FROM project_tasks WHERE id=?").get(b.dependsOn) as { due: string | null }).due;
+    let { start, due } = { start: b.start ?? null, due: b.due };
+    if (pd && (start ?? due) && dayN((start ?? due)!) < dayN(pd)) { const delta = dayN(pd) - dayN((start ?? due)!); if (start) start = shiftDate(start, delta); if (due) due = shiftDate(due, delta); }
+    return { start, due };
+  };
   app.post("/api/projects/:id/tasks", agent, wrap((req) => {
     const id = Number(req.params.id); pGet(id);
-    const b = parse(taskBody, req.body); activeUser(b.assigneeId);
+    const b = parse(taskBody, req.body); activeUser(b.assigneeId); checkTask(id, null, b);
     const n = (sqlite.prepare("SELECT COUNT(*) n FROM project_tasks WHERE project_id=?").get(id) as { n: number }).n;
     if (n >= 200) throw err(400, "A project can hold 200 tasks");
-    sqlite.prepare("INSERT INTO project_tasks(project_id,title,assignee_id,due,done,sort) VALUES(?,?,?,?,?,?)").run(id, b.title, b.assigneeId, b.due, b.done ? 1 : 0, n);
+    const f = fitStart(b);
+    sqlite.prepare("INSERT INTO project_tasks(project_id,title,assignee_id,due,done,sort,start_date,pct,depends_on) VALUES(?,?,?,?,?,?,?,?,?)").run(id, b.title, b.assigneeId, f.due, b.done ? 1 : 0, n, f.start, b.done ? 100 : b.pct ?? 0, b.dependsOn ?? null);
     return pDetail(id);
   }, 201));
   app.put("/api/projects/:id/tasks/:task", agent, wrap((req) => {
     const id = Number(req.params.id); pGet(id);
-    const old = sqlite.prepare("SELECT * FROM project_tasks WHERE id=? AND project_id=?").get(Number(req.params.task), id) as { title: string; done: number } | undefined;
+    const old = sqlite.prepare("SELECT * FROM project_tasks WHERE id=? AND project_id=?").get(Number(req.params.task), id) as TRowDb | undefined;
     if (!old) throw err(404, "Task not found");
     const b = parse(taskBody, req.body); activeUser(b.assigneeId);
-    sqlite.prepare("UPDATE project_tasks SET title=?,assignee_id=?,due=?,done=? WHERE id=?").run(b.title, b.assigneeId, b.due, b.done ? 1 : 0, Number(req.params.task));
+    // Fields the caller leaves out keep their stored values, so older clients do not wipe the schedule.
+    const merged = { ...b, start: b.start === undefined ? old.start_date : b.start, dependsOn: b.dependsOn === undefined ? old.depends_on : b.dependsOn };
+    checkTask(id, old.id, merged);
+    const f = fitStart(merged);
+    sqlite.prepare("UPDATE project_tasks SET title=?,assignee_id=?,due=?,done=?,start_date=?,pct=?,depends_on=? WHERE id=?").run(b.title, b.assigneeId, f.due, b.done ? 1 : 0, f.start, b.done ? 100 : b.pct ?? old.pct, merged.dependsOn ?? null, old.id);
+    const moved: string[] = []; cascade(id, old.id, moved);
+    if (moved.length) { const text = `Schedule slipped after "${b.title}" changed: ${moved.slice(0, 5).join("; ")}`; postUpdate(id, actorOf(req).name, text, false); teamsProject(id, text); }
     if (!!old.done !== b.done) { const text = `${b.done ? "Finished" : "Reopened"}: ${b.title}`; postUpdate(id, actorOf(req).name, text, true); if (b.done) teamsProject(id, text); }
     return pDetail(id);
   }));
   app.delete("/api/projects/:id/tasks/:task", agent, wrap((req) => {
     const id = Number(req.params.id); pGet(id);
     if (!sqlite.prepare("DELETE FROM project_tasks WHERE id=? AND project_id=?").run(Number(req.params.task), id).changes) throw err(404, "Task not found");
+    sqlite.prepare("UPDATE project_tasks SET depends_on=NULL WHERE project_id=? AND depends_on=?").run(id, Number(req.params.task));
     return pDetail(id);
   }));
   app.post("/api/projects/:id/updates", agent, wrap((req) => {
@@ -188,7 +252,7 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
     const p = sqlite.prepare("SELECT * FROM projects WHERE source_ticket=?").get(t.id) as P | undefined;
     if (!p) return res.json(null);
     const v = pView(p);
-    res.json({ name: v.name, status: v.status, targetDate: v.targetDate, progress: v.progress, taskCount: v.tasks.length, doneCount: v.tasks.filter((x) => x.done).length,
+    res.json({ name: v.name, status: v.status, startDate: v.startDate ?? (v.tasks.map((t) => t.start ?? t.due).filter(Boolean).sort()[0] ?? null), targetDate: v.targetDate, progress: v.progress, taskCount: v.tasks.length, doneCount: v.tasks.filter((x) => x.done).length,
       updates: sqlite.prepare("SELECT author,body,created FROM project_updates WHERE project_id=? AND public=1 ORDER BY id DESC LIMIT 30").all(p.id) });
   });
 
@@ -337,4 +401,22 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
       if (to && mailReady()) void sendMail([to], `Renewal: ${k.vendor} ${k.name}`, layout("A renewal is coming up", [text]), "contract-renewal");
     }
   }, 40000);
+
+  // Schedule alerts: a task starting tomorrow or overdue, sent once per task per day to Teams and the assignee.
+  sqlite.exec("CREATE TABLE IF NOT EXISTS schedule_alerts (k TEXT PRIMARY KEY, at TEXT NOT NULL)");
+  every(3600000, "schedule-alerts", async () => {
+    const today = localDate(), tomorrow = addDays(today, 1);
+    const rows = sqlite.prepare("SELECT t.*, p.name pname FROM project_tasks t JOIN projects p ON p.id=t.project_id WHERE t.done=0 AND p.status IN ('planning','active')").all() as (TRowDb & { pname: string; assignee_id: number | null })[];
+    for (const t of rows) {
+      const kind = t.start_date === tomorrow ? "starts" : t.due && t.due < today ? "overdue" : null;
+      if (!kind) continue;
+      const key = `${t.id}:${kind}:${kind === "overdue" ? today : tomorrow}`;
+      if (sqlite.prepare("INSERT OR IGNORE INTO schedule_alerts(k,at) VALUES(?,?)").run(key, now()).changes === 0) continue;
+      const text = kind === "starts" ? `Starts tomorrow: ${t.title} (${t.pname})` : `Overdue since ${t.due}: ${t.title} (${t.pname})`;
+      if (getSettings().teamsWebhookUrl) await postTeamsCard([{ type: "TextBlock", text: kind === "starts" ? "Task starting soon" : "Task overdue", weight: "Bolder", color: kind === "starts" ? "Default" : "Attention" }, { type: "TextBlock", text, wrap: true }], []).catch(() => {});
+      const to = t.assignee_id ? userStore.get(t.assignee_id)?.email : undefined;
+      if (to && mailReady()) void sendMail([to], text, layout(kind === "starts" ? "A task starts tomorrow" : "A task is overdue", [text]), "schedule-alert");
+    }
+    sqlite.prepare("DELETE FROM schedule_alerts WHERE at < ?").run(new Date(Date.now() - 14 * 86400000).toISOString());
+  }, 50000);
 }

@@ -22,13 +22,13 @@ export function TicketOps({ ticket, snipeit }: { ticket: Ticket; snipeit: boolea
   const fail = (e: Error) => toast({ title: "That did not work", description: clean(e.message), variant: "destructive" });
   const project = useQuery<{ id: number; name: string; status: string } | null>({ queryKey: [`/api/tickets/${id}/project`] });
   const problems = useQuery<{ id: number; title: string; status: string }[]>({ queryKey: [`/api/tickets/${id}/problems`] });
-  const costs = useQuery<{ id: number; cents: number; note: string; byName: string }[]>({ queryKey: [`/api/tickets/${id}/costs`] });
+  const costs = useQuery<{ id: number; cents: number; note: string; byName: string; category?: string }[]>({ queryKey: [`/api/tickets/${id}/costs`] });
   const hold = useQuery<{ reason: string; heldBy: string } | null>({ queryKey: [`/api/tickets/${id}/hold`] });
   const labels = useQuery<{ id: number; name: string; type: string }[]>({ queryKey: ["/api/snipeit/status-labels"], enabled: snipeit && !!ticket.assetId });
   const [conv, setConv] = useState(false), [name, setName] = useState(ticket.subject), [due, setDue] = useState("");
   const [workflow, setWorkflow] = useState("");
   const workflows = useQuery<{ id: number; name: string; active: boolean }[]>({ queryKey: ["/api/workflows"], enabled: conv, retry: false });
-  const [dollars, setDollars] = useState(""), [note, setNote] = useState("");
+  const [dollars, setDollars] = useState(""), [note, setNote] = useState(""), [cat, setCat] = useState("other");
   const [reason, setReason] = useState(""), [holding, setHolding] = useState(false);
   const [asset, setAsset] = useState<"" | "checkout" | "checkin" | "repair" | "retire">(""), [status, setStatus] = useState(""), [anote, setAnote] = useState("");
 
@@ -37,7 +37,7 @@ export function TicketOps({ ticket, snipeit }: { ticket: Ticket; snipeit: boolea
     onSuccess: () => { setConv(false); for (const k of [`/api/tickets/${id}/project`, `/api/tickets/${id}`, "/api/tickets", "/api/projects"]) queryClient.invalidateQueries({ queryKey: [k] }); toast({ title: "Converted to a project", description: "The requester was told and this ticket is closed." }); },
     onError: fail,
   });
-  const addCost = useMutation({ mutationFn: () => api("POST", `/api/tickets/${id}/costs`, { dollars: Number(dollars), note }), onSuccess: () => { setDollars(""); setNote(""); queryClient.invalidateQueries({ queryKey: [`/api/tickets/${id}/costs`] }); }, onError: fail });
+  const addCost = useMutation({ mutationFn: () => api("POST", `/api/tickets/${id}/costs`, { dollars: Number(dollars), note, category: cat }), onSuccess: () => { setDollars(""); setNote(""); queryClient.invalidateQueries({ queryKey: [`/api/tickets/${id}/costs`] }); }, onError: fail });
   const delCost = useMutation({ mutationFn: (c: number) => api("DELETE", `/api/costs/${c}`), onSuccess: () => queryClient.invalidateQueries({ queryKey: [`/api/tickets/${id}/costs`] }), onError: fail });
   const setHold = useMutation({ mutationFn: () => api("POST", `/api/tickets/${id}/hold`, { reason }), onSuccess: () => { setHolding(false); setReason(""); queryClient.invalidateQueries({ queryKey: [`/api/tickets/${id}/hold`] }); }, onError: fail });
   const clearHold = useMutation({ mutationFn: () => api("DELETE", `/api/tickets/${id}/hold`), onSuccess: () => queryClient.invalidateQueries({ queryKey: [`/api/tickets/${id}/hold`] }), onError: fail });
@@ -64,11 +64,12 @@ export function TicketOps({ ticket, snipeit }: { ticket: Ticket; snipeit: boolea
 
       <div className={box}>
         <div className="flex items-center gap-2 font-semibold"><Receipt className="size-4" /> Costs {total ? <span className="font-normal text-muted-foreground">({usd(total)})</span> : null}</div>
-        <ul className="space-y-1">{costs.data?.map((c) => <li key={c.id} className="flex items-center gap-2"><span className="flex-1 wrap-anywhere">{usd(c.cents)} {c.note}</span>{isAdmin ? <Button size="icon" variant="ghost" className="size-7" aria-label="Remove cost" onClick={() => delCost.mutate(c.id)}><Trash2 className="size-4" /></Button> : null}</li>)}</ul>
+        <ul className="space-y-1">{costs.data?.map((c) => <li key={c.id} className="flex items-center gap-2"><span className="flex-1 wrap-anywhere">{usd(c.cents)} {c.note}{c.category && c.category !== "other" ? <span className="ml-1 text-xs text-muted-foreground">({c.category})</span> : null}</span>{isAdmin ? <Button size="icon" variant="ghost" className="size-7" aria-label="Remove cost" onClick={() => delCost.mutate(c.id)}><Trash2 className="size-4" /></Button> : null}</li>)}</ul>
         <form className="grid grid-cols-[5.5rem_1fr_auto] gap-2" onSubmit={(e) => { e.preventDefault(); addCost.mutate(); }}>
           <Input inputMode="decimal" placeholder="$" aria-label="Amount in dollars" value={dollars} onChange={(e) => setDollars(e.target.value.replace(/[^0-9.]/g, ""))} />
           <Input placeholder="What for" aria-label="Cost note" value={note} onChange={(e) => setNote(e.target.value)} />
           <Button size="sm" variant="outline" disabled={!Number(dollars) || note.trim().length < 2 || addCost.isPending}>Add</Button>
+          <select aria-label="Cost category" className="col-span-3 h-9 rounded-md border border-input bg-background px-3 text-sm" value={cat} onChange={(e) => setCat(e.target.value)}><option value="other">Category: other</option><option value="hardware">Category: hardware</option><option value="software">Category: software</option><option value="services">Category: services</option></select>
         </form>
         <p className="text-xs text-muted-foreground">Labor comes from logged minutes and the hourly rate in Settings.</p>
       </div>

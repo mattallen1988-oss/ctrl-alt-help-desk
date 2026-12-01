@@ -404,6 +404,14 @@ These tools are in the left menu under Workspace.
 - Install the app from the browser (Install app, or Add to Home Screen on iPhone). Under Account, turn on alerts for assignments, on-call pages and approval requests. Push alerts require HTTPS.
 - Teams cards for approval requests have buttons that open the ticket. Teams webhooks cannot send a click back, so you still sign in to decide.
 
+## Gantt and budgets
+
+- Project tasks have start and end dates, percent done and a "starts after" dependency. Moving a task pushes unfinished dependents later and posts a private schedule update with a Teams card. Drag bars to move or resize, or use the arrow keys.
+- The Projects page has a Timeline tab across all projects, visible to technicians and admins. Requesters see a read-only bar on their own project.
+- Budgets (menu: Budgets) are planned per department and category for a fiscal year. The year starts July 1 by default and can be changed by an admin. Spent is ticket costs plus labor at the configured hourly rate. Committed is approved purchases.
+- An over-budget purchase shows a warning on the approval and never blocks it. Teams gets a card at 80 percent and again over 100 percent.
+- Limits: finish-to-start dependencies only, no critical path, baselines or resource leveling. Approved purchases count under "other". Spent and committed can double count if the real cost is also recorded on the ticket. Forecast is a simple run rate shown after 14 days. Budget alerts go to Teams only.
+
 ## Connect Snipe-IT
 
 For consumables, grant the service account permission to view users, view consumables and check out consumables. Test with a designated test item and recipient first. The ordinary asset-note setting does not control consumable checkout notes.

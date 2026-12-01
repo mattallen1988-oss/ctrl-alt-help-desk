@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Gantt, type GRow } from "@/components/gantt";
+import { Meter, LevelPill, type Level } from "@/components/budget-bits";
 import { EmptyState, PageHeader, StatusPill, cap, fmtDate } from "@/components/common";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
@@ -32,20 +34,38 @@ const Field = ({ id, label: l, children }: { id: string; label: string; children
 const Pill = ({ children, tone = "" }: { children: React.ReactNode; tone?: string }) => <span className={`rounded border px-2 py-0.5 text-xs ${tone}`}>{children}</span>;
 
 // ------------------------------------------------------------------ projects
-type Task = { id: number; title: string; assigneeId: number | null; assigneeName: string | null; due: string | null; done: boolean };
-type Project = { id: number; name: string; description: string; ownerId: number | null; ownerName: string | null; priority: string; targetDate: string | null; status: string; requesterName: string; sourceTicket: number | null; progress: number; taskCount?: number; tasks: Task[]; tickets?: { id: number; subject: string; status: string }[]; updates?: { id: number; author: string; body: string; public: boolean; created: string }[] };
+type Task = { id: number; title: string; assigneeId: number | null; assigneeName: string | null; due: string | null; done: boolean; start: string | null; pct: number; dependsOn: number | null };
+type Project = { id: number; name: string; description: string; ownerId: number | null; ownerName: string | null; priority: string; targetDate: string | null; startDate: string | null; budgetCents: number | null; status: string; requesterName: string; sourceTicket: number | null; progress: number; taskCount?: number; tasks: Task[]; tickets?: { id: number; subject: string; status: string }[]; updates?: { id: number; author: string; body: string; public: boolean; created: string }[] };
+type ProjectBudget = { budgetCents: number | null; spent: number; committed: number; remaining: number; pct: number; level: Level };
 const PSTATUS = ["planning", "active", "on_hold", "done", "cancelled"];
+
+function TaskEditor({ t, tasks, agents, busy, onSave }: { t: Task; tasks: Task[]; agents: PublicUser[]; busy: boolean; onSave: (b: { start: string | null; due: string | null; pct: number; dependsOn: number | null; assigneeId: number | null }) => void }) {
+  const [f, setF] = useState({ start: t.start ?? "", due: t.due ?? "", pct: String(t.pct), dep: t.dependsOn ? String(t.dependsOn) : "", who: t.assigneeId ? String(t.assigneeId) : "" });
+  return (
+    <form className="mt-2 grid gap-2 border-t pt-2 sm:grid-cols-5" onSubmit={(e) => { e.preventDefault(); onSave({ start: f.start || null, due: f.due || null, pct: Math.min(100, Math.max(0, Math.round(Number(f.pct) || 0))), dependsOn: f.dep ? Number(f.dep) : null, assigneeId: f.who ? Number(f.who) : null }); }}>
+      <Field id={`ts-${t.id}`} label="Start"><Input id={`ts-${t.id}`} type="date" value={f.start} max={f.due || undefined} onChange={(e) => setF({ ...f, start: e.target.value })} /></Field>
+      <Field id={`te-${t.id}`} label="End"><Input id={`te-${t.id}`} type="date" value={f.due} min={f.start || undefined} onChange={(e) => setF({ ...f, due: e.target.value })} /></Field>
+      <Field id={`tp-${t.id}`} label="Percent done"><Input id={`tp-${t.id}`} type="number" min="0" max="100" value={f.pct} onChange={(e) => setF({ ...f, pct: e.target.value })} /></Field>
+      <Field id={`td-${t.id}`} label="Starts after"><select id={`td-${t.id}`} className={control} value={f.dep} onChange={(e) => setF({ ...f, dep: e.target.value })}><option value="">Nothing</option>{tasks.filter((x) => x.id !== t.id).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></Field>
+      <Field id={`tw-${t.id}`} label="Assigned to"><select id={`tw-${t.id}`} className={control} value={f.who} onChange={(e) => setF({ ...f, who: e.target.value })}><option value="">Nobody</option>{agents.filter((a) => a.active).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
+      <div className="sm:col-span-5"><Button size="sm" disabled={busy} data-testid={`save-task-${t.id}`}>Save schedule</Button> <span className="text-xs text-muted-foreground">A task that starts after another is moved to begin when that one ends.</span></div>
+    </form>
+  );
+}
 
 function ProjectDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const { user } = useAuth();
   const q = useQuery<Project>({ queryKey: [`/api/projects/${id}`] });
   const agents = useAgents();
   const [task, setTask] = useState(""), [update, setUpdate] = useState(""), [pub, setPub] = useState(true), [tk, setTk] = useState("");
-  const s = useSave([`/api/projects/${id}`, "/api/projects"]);
+  const s = useSave([`/api/projects/${id}`, "/api/projects", `/api/projects/${id}/budget`, "/api/projects/timeline"]);
   const p = q.data;
-  const put = useMutation({ mutationFn: (b: Partial<Project>) => api("PUT", `/api/projects/${id}`, { name: p!.name, description: p!.description, ownerId: p!.ownerId, priority: p!.priority, targetDate: p!.targetDate, status: p!.status, ...b }), ...s });
-  const addTask = useMutation({ mutationFn: () => api("POST", `/api/projects/${id}/tasks`, { title: task }), ...useSave([`/api/projects/${id}`, "/api/projects"], () => setTask("")) });
+  const put = useMutation({ mutationFn: (b: Partial<Project> & { budgetDollars?: number | null }) => api("PUT", `/api/projects/${id}`, { name: p!.name, description: p!.description, ownerId: p!.ownerId, priority: p!.priority, targetDate: p!.targetDate, status: p!.status, ...b }), ...s });
+  const addTask = useMutation({ mutationFn: () => api("POST", `/api/projects/${id}/tasks`, { title: task, start: ts || null, due: te || null }), ...useSave([`/api/projects/${id}`, "/api/projects", "/api/projects/timeline"], () => { setTask(""); setTs(""); setTe(""); }) });
   const toggle = useMutation({ mutationFn: (t: Task) => api("PUT", `/api/projects/${id}/tasks/${t.id}`, { title: t.title, assigneeId: t.assigneeId, due: t.due, done: !t.done }), ...s });
+  const sched = useMutation({ mutationFn: ({ t, ...b }: { t: Task; start?: string | null; due?: string | null; pct?: number; dependsOn?: number | null; assigneeId?: number | null }) => api("PUT", `/api/projects/${id}/tasks/${t.id}`, { title: t.title, assigneeId: t.assigneeId, due: t.due, done: t.done, ...b }), ...useSave([`/api/projects/${id}`, "/api/projects", `/api/projects/${id}/budget`, "/api/projects/timeline"]) });
+  const budget = useQuery<ProjectBudget>({ queryKey: [`/api/projects/${id}/budget`] });
+  const [ts, setTs] = useState(""), [te, setTe] = useState(""), [edit, setEdit] = useState<number | null>(null), [zoom, setZoom] = useState<"day" | "week" | "month">("week"), [bud, setBud] = useState("");
   const delTask = useMutation({ mutationFn: (t: Task) => api("DELETE", `/api/projects/${id}/tasks/${t.id}`), ...s });
   const post = useMutation({ mutationFn: () => api("POST", `/api/projects/${id}/updates`, { body: update, public: pub }), ...useSave([`/api/projects/${id}`], () => setUpdate("")) });
   const link = useMutation({ mutationFn: () => api("POST", `/api/projects/${id}/tickets`, { ticketId: Number(tk) }), ...useSave([`/api/projects/${id}`], () => setTk("")) });
@@ -53,20 +73,49 @@ function ProjectDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const del = useMutation({ mutationFn: () => api("DELETE", `/api/projects/${id}`), ...useSave(["/api/projects"], onClose) });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-auto">
+      <DialogContent className="max-h-[90vh] max-w-5xl overflow-auto">
         <DialogHeader><DialogTitle>{p?.name ?? "Project"}</DialogTitle><DialogDescription>{p ? `${p.progress}% done${p.sourceTicket ? " · from ticket #" + p.sourceTicket : ""}` : "Loading..."}</DialogDescription></DialogHeader>
         {p ? <div className="grid gap-4 text-sm">
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-5">
             <Field id="p-status" label="Status"><select id="p-status" className={control} value={p.status} onChange={(e) => put.mutate({ status: e.target.value })}>{PSTATUS.map((x) => <option key={x} value={x}>{label(x)}</option>)}</select></Field>
             <Field id="p-pri" label="Priority"><select id="p-pri" className={control} value={p.priority} onChange={(e) => put.mutate({ priority: e.target.value })}>{PRIORITIES.map((x) => <option key={x} value={x}>{cap(x)}</option>)}</select></Field>
             <Field id="p-owner" label="Owner"><select id="p-owner" className={control} value={p.ownerId ?? ""} onChange={(e) => put.mutate({ ownerId: e.target.value ? Number(e.target.value) : null })}><option value="">Nobody</option>{agents.filter((a) => a.active).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
+            <Field id="p-start" label="Start date"><Input id="p-start" type="date" value={p.startDate ?? ""} max={p.targetDate ?? undefined} onChange={(e) => put.mutate({ startDate: e.target.value || null })} /></Field>
             <Field id="p-due" label="Target date"><Input id="p-due" type="date" value={p.targetDate ?? ""} onChange={(e) => put.mutate({ targetDate: e.target.value || null })} /></Field>
           </div>
           {p.description ? <p className="whitespace-pre-line text-muted-foreground wrap-anywhere">{p.description}</p> : null}
+          <section data-testid="project-budget"><h3 className="mb-2 flex flex-wrap items-center gap-2 font-semibold">Budget {budget.data ? <LevelPill level={budget.data.level} /> : null}</h3>
+            {budget.data?.budgetCents ? <div className="space-y-1.5">
+              <Meter planned={budget.data.budgetCents} spent={budget.data.spent} committed={budget.data.committed} level={budget.data.level} />
+              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><span>Budget {usd(budget.data.budgetCents)}</span><span>Spent {usd(budget.data.spent)}</span><span>Committed {usd(budget.data.committed)}</span><span className={budget.data.remaining < 0 ? "font-medium text-red-700 dark:text-red-300" : ""}>Remaining {usd(budget.data.remaining)}</span></div>
+              <p className="text-xs text-muted-foreground">Spent is parts, services and labor logged on linked tickets. Committed is approved purchases on those tickets.</p>
+            </div> : <p className="text-xs text-muted-foreground">No budget yet. Spent so far: {usd((budget.data?.spent ?? 0) + (budget.data?.committed ?? 0))}.</p>}
+            <form className="mt-2 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); put.mutate({ budgetDollars: bud === "" ? null : Number(bud) }); setBud(""); }}>
+              <Field id="p-budget" label={p.budgetCents ? "Change budget (dollars)" : "Set a budget (dollars)"}><Input id="p-budget" type="number" min="0" step="0.01" inputMode="decimal" className="w-40" value={bud} onChange={(e) => setBud(e.target.value)} placeholder={p.budgetCents ? String(p.budgetCents / 100) : "0.00"} data-testid="input-project-budget" /></Field>
+              <Button size="sm" variant="outline" disabled={bud === "" && !p.budgetCents}>{bud === "" ? "Clear" : "Save"}</Button>
+            </form></section>
           <section><h3 className="mb-2 font-semibold">Tasks</h3>
             <div className="mb-2 h-2 overflow-hidden rounded bg-muted"><div className="h-full bg-primary" style={{ width: `${p.progress}%` }} /></div>
-            <ul className="space-y-1">{p.tasks.map((t) => <li key={t.id} className="flex items-center gap-2"><input type="checkbox" checked={t.done} onChange={() => toggle.mutate(t)} aria-label={`Done: ${t.title}`} /><span className={`flex-1 wrap-anywhere ${t.done ? "text-muted-foreground line-through" : ""}`}>{t.title}{t.assigneeName ? ` · ${t.assigneeName}` : ""}</span><Button size="icon" variant="ghost" className="size-7" aria-label="Remove task" onClick={() => delTask.mutate(t)}><Trash2 className="size-4" /></Button></li>)}</ul>
-            <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); addTask.mutate(); }}><Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Add a task" aria-label="New task" /><Button size="sm" disabled={task.trim().length < 2}>Add</Button></form></section>
+            <Tabs defaultValue="list">
+              <TabsList><TabsTrigger value="list" data-testid="tab-tasks">Tasks</TabsTrigger><TabsTrigger value="timeline" data-testid="tab-timeline">Timeline</TabsTrigger></TabsList>
+              <TabsContent value="list">
+                <ul className="space-y-1">{p.tasks.map((t) => {
+                  const late = !t.done && t.due && t.due < new Date().toLocaleDateString("en-CA");
+                  return <li key={t.id} className="rounded border px-2 py-1.5">
+                    <div className="flex items-center gap-2"><input type="checkbox" checked={t.done} onChange={() => toggle.mutate(t)} aria-label={`Done: ${t.title}`} /><button type="button" className={`flex-1 text-left wrap-anywhere ${t.done ? "text-muted-foreground line-through" : ""}`} onClick={() => setEdit(edit === t.id ? null : t.id)} aria-expanded={edit === t.id} data-testid={`task-${t.id}`}>{t.title}{t.assigneeName ? ` · ${t.assigneeName}` : ""}<span className={`ml-2 text-xs ${late ? "text-red-700 dark:text-red-300" : "text-muted-foreground"}`}>{t.start || t.due ? `${t.start ?? "?"} to ${t.due ?? "?"}${late ? " (overdue)" : ""}` : "no dates"}{t.pct && !t.done ? ` · ${t.pct}%` : ""}</span></button><Button size="icon" variant="ghost" className="size-7" aria-label="Remove task" onClick={() => delTask.mutate(t)}><Trash2 className="size-4" /></Button></div>
+                    {edit === t.id ? <TaskEditor t={t} tasks={p.tasks} agents={agents} busy={sched.isPending} onSave={(b) => sched.mutate({ t, ...b }, { onSuccess: () => setEdit(null) })} /> : null}
+                  </li>;
+                })}</ul>
+                <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); addTask.mutate(); }}><Input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Add a task" aria-label="New task" className="min-w-40 flex-1" /><Input type="date" value={ts} max={te || undefined} onChange={(e) => setTs(e.target.value)} aria-label="Task start" className="w-36" /><Input type="date" value={te} min={ts || undefined} onChange={(e) => setTe(e.target.value)} aria-label="Task end" className="w-36" /><Button size="sm" disabled={task.trim().length < 2}>Add</Button></form>
+              </TabsContent>
+              <TabsContent value="timeline">
+                <Gantt editable zoom={zoom} onZoom={setZoom}
+                  rows={p.tasks.map((t): GRow => ({ key: String(t.id), label: t.title, start: t.start ?? t.due, end: t.due ?? t.start, done: t.done, pct: t.pct, dependsOn: t.dependsOn ? String(t.dependsOn) : null }))}
+                  markers={[...(p.startDate ? [{ date: p.startDate, label: "Start" }] : []), ...(p.targetDate ? [{ date: p.targetDate, label: "Target" }] : [])]}
+                  onMove={(key, start, end) => { const t = p.tasks.find((x) => String(x.id) === key); if (t) sched.mutate({ t, start, due: end }); }} />
+                {p.tasks.some((t) => !t.start && !t.due) ? <p className="mt-2 text-xs text-muted-foreground">Tasks without dates are not drawn. Open one in the Tasks tab to add its dates.</p> : null}
+              </TabsContent>
+            </Tabs></section>
           <section><h3 className="mb-2 font-semibold">Updates</h3>
             <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); post.mutate(); }}><Textarea rows={2} value={update} onChange={(e) => setUpdate(e.target.value)} placeholder="Write a progress update" aria-label="Progress update" />
               <div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-1.5"><input type="checkbox" checked={pub} onChange={(e) => setPub(e.target.checked)} /> Show the requester</label><Button size="sm" disabled={!update.trim() || post.isPending}>Post update</Button></div></form>
@@ -78,6 +127,30 @@ function ProjectDetail({ id, onClose }: { id: number; onClose: () => void }) {
         </div> : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+type TL = { id: number; name: string; ownerId: number | null; ownerName: string | null; department: string; status: string; startDate: string | null; targetDate: string | null; progress: number; tasks: { id: number; title: string; start: string | null; end: string | null; done: boolean; pct: number; dependsOn: number | null }[] };
+function PortfolioTimeline({ onOpen }: { onOpen: (id: number) => void }) {
+  const [owner, setOwner] = useState(""), [dept, setDept] = useState(""), [tasks, setTasks] = useState(true), [zoom, setZoom] = useState<"day" | "week" | "month">("month");
+  const q = useQuery<TL[]>({ queryKey: [`/api/projects/timeline?${new URLSearchParams({ ...(owner ? { owner } : {}), ...(dept ? { department: dept } : {}) })}`] });
+  const all = useQuery<TL[]>({ queryKey: ["/api/projects/timeline"] }).data ?? [];
+  const owners = Array.from(new Map(all.filter((p) => p.ownerId).map((p) => [p.ownerId!, p.ownerName ?? ""])).entries());
+  const depts = Array.from(new Set(all.map((p) => p.department).filter(Boolean))).sort();
+  const rows: GRow[] = (q.data ?? []).flatMap((p) => {
+    const dates = p.tasks.flatMap((t) => [t.start, t.end]).filter(Boolean) as string[];
+    const start = p.startDate ?? dates.sort()[0] ?? p.targetDate, end = p.targetDate ?? dates.sort().at(-1) ?? p.startDate;
+    return [{ key: `p${p.id}`, label: p.name, start, end, pct: p.progress, group: true } as GRow, ...(tasks ? p.tasks.map((t): GRow => ({ key: `t${p.id}-${t.id}`, label: t.title, start: t.start, end: t.end, done: t.done, pct: t.pct, dependsOn: t.dependsOn ? `t${p.id}-${t.dependsOn}` : null })) : [])];
+  });
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3 text-sm">
+        <Field id="tl-owner" label="Owner"><select id="tl-owner" className={control} value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Everyone</option>{owners.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></Field>
+        {depts.length ? <Field id="tl-dept" label="Department"><select id="tl-dept" className={control} value={dept} onChange={(e) => setDept(e.target.value)}><option value="">All departments</option>{depts.map((d) => <option key={d}>{d}</option>)}</select></Field> : null}
+        <label className="flex items-center gap-1.5 pb-2"><input type="checkbox" checked={tasks} onChange={(e) => setTasks(e.target.checked)} /> Show tasks</label>
+      </div>
+      <Gantt rows={rows} zoom={zoom} onZoom={setZoom} onLabel={(k) => k.startsWith("p") && onOpen(Number(k.slice(1)))} empty="No open projects have dates yet. Give a project a start and target date, or add dates to its tasks." />
+    </div>
   );
 }
 
@@ -93,7 +166,9 @@ export function ProjectsPage() {
   return (
     <div>
       <PageHeader title="Projects" description="Bigger jobs that need tasks, updates and several tickets. Convert a ticket from its page." actions={<Button size="sm" onClick={() => setAdd(true)} data-testid="button-add-project"><Plus /> New project</Button>} />
-      <div className="space-y-2 p-4 md:p-6">
+      <div className="p-4 md:p-6"><Tabs defaultValue="list"><TabsList><TabsTrigger value="list">List</TabsTrigger><TabsTrigger value="timeline" data-testid="tab-portfolio">Timeline</TabsTrigger></TabsList>
+      <TabsContent value="timeline"><PortfolioTimeline onOpen={setOpen} /></TabsContent>
+      <TabsContent value="list" className="space-y-2">
         {q.isLoading ? <p className="text-sm text-muted-foreground">Loading...</p> : !q.data?.length ? <EmptyState icon={<FolderKanban className="size-6" />} title="No projects yet" body="Start one here, or open a ticket and choose Convert to project." /> :
           q.data.map((p) => (
             <button key={p.id} onClick={() => setOpen(p.id)} className="block w-full rounded-md border p-3 text-left hover:bg-muted" data-testid={`row-project-${p.id}`}>
@@ -102,7 +177,7 @@ export function ProjectsPage() {
               <div className="mt-2 h-1.5 overflow-hidden rounded bg-muted"><div className="h-full bg-primary" style={{ width: `${p.progress}%` }} /></div>
             </button>
           ))}
-      </div>
+      </TabsContent></Tabs></div>
       {open ? <ProjectDetail id={open} onClose={() => setOpen(null)} /> : null}
       <Dialog open={add} onOpenChange={setAdd}><DialogContent>
         <DialogHeader><DialogTitle>New project</DialogTitle><DialogDescription>Add tasks and link tickets after you create it.</DialogDescription></DialogHeader>

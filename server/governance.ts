@@ -18,10 +18,11 @@ CREATE TABLE IF NOT EXISTS ticket_costs (id INTEGER PRIMARY KEY, ticket_id INTEG
 CREATE INDEX IF NOT EXISTS ticket_costs_ticket ON ticket_costs(ticket_id);
 CREATE TABLE IF NOT EXISTS legal_holds (ticket_id INTEGER PRIMARY KEY, reason TEXT NOT NULL, held_by TEXT NOT NULL, created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS report_schedules (id INTEGER PRIMARY KEY, name TEXT NOT NULL, report TEXT NOT NULL, cadence TEXT NOT NULL, recipients TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, last_sent TEXT);`);
+if (!(sqlite.prepare("PRAGMA table_info(ticket_costs)").all() as { name: string }[]).some((c) => c.name === "category")) sqlite.exec("ALTER TABLE ticket_costs ADD COLUMN category TEXT NOT NULL DEFAULT 'other'");
 
 const err = (status: number, message: string) => Object.assign(new Error(message), { status });
-const getCfg = (k: string, d: number) => { const r = sqlite.prepare("SELECT v FROM auto_config WHERE k=?").get(k) as { v: string } | undefined; return r ? Number(JSON.parse(r.v)) : d; };
-const setCfg = (k: string, v: number) => sqlite.prepare("INSERT INTO auto_config(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, JSON.stringify(v));
+export const getCfg = (k: string, d: number) => { const r = sqlite.prepare("SELECT v FROM auto_config WHERE k=?").get(k) as { v: string } | undefined; return r ? Number(JSON.parse(r.v)) : d; };
+export const setCfg = (k: string, v: number) => sqlite.prepare("INSERT INTO auto_config(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, JSON.stringify(v));
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-01-31");
 
 /** CSV cell with protection against spreadsheet formulas in user-typed text. */
@@ -30,7 +31,7 @@ const cell = (v: unknown) => {
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-const toCsv = (head: string[], rows: unknown[][]) => [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+export const toCsv = (head: string[], rows: unknown[][]) => [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 
 function range(q: { from?: unknown; to?: unknown }, defDays = 30) {
   const to = q.to ? dateStr.parse(String(q.to)) : localDate();
@@ -147,13 +148,13 @@ export function registerGovernance(app: Express, agent: RequestHandler, admin: R
   app.get("/api/reports/sla", agent, wrap((req) => { const { from, to, a, b } = range(req.query); return { from, to, ...slaSummary(ticketRows(a, b)) }; }));
 
   // costs on tickets
-  app.get("/api/tickets/:id/costs", agent, wrap((req) => sqlite.prepare("SELECT id,cents,note,by_name AS byName,created FROM ticket_costs WHERE ticket_id=? ORDER BY id").all(Number(req.params.id))));
+  app.get("/api/tickets/:id/costs", agent, wrap((req) => sqlite.prepare("SELECT id,cents,note,by_name AS byName,created,category FROM ticket_costs WHERE ticket_id=? ORDER BY id").all(Number(req.params.id))));
   app.post("/api/tickets/:id/costs", agent, wrap((req) => {
     const t = ticketStore.raw(Number(req.params.id)); if (!t) throw err(404, "Ticket not found");
-    const b = z.object({ dollars: z.number().min(0.01).max(1_000_000), note: z.string().trim().min(2, "Say what the cost was for").max(200) }).safeParse(req.body);
+    const b = z.object({ dollars: z.number().min(0.01).max(1_000_000), note: z.string().trim().min(2, "Say what the cost was for").max(200), category: z.enum(["hardware", "software", "services", "other"]).default("other") }).safeParse(req.body);
     if (!b.success) throw err(400, `${b.error.issues[0].path.join(".")}: ${b.error.issues[0].message}`);
-    sqlite.prepare("INSERT INTO ticket_costs(ticket_id,cents,note,by_name,created) VALUES(?,?,?,?,?)").run(t.id, Math.round(b.data.dollars * 100), b.data.note, req.user!.name, now());
-    return sqlite.prepare("SELECT id,cents,note,by_name AS byName,created FROM ticket_costs WHERE ticket_id=? ORDER BY id").all(t.id);
+    sqlite.prepare("INSERT INTO ticket_costs(ticket_id,cents,note,by_name,created,category) VALUES(?,?,?,?,?,?)").run(t.id, Math.round(b.data.dollars * 100), b.data.note, req.user!.name, now(), b.data.category);
+    return sqlite.prepare("SELECT id,cents,note,by_name AS byName,created,category FROM ticket_costs WHERE ticket_id=? ORDER BY id").all(t.id);
   }));
   app.delete("/api/costs/:id", admin, wrap((req) => { if (!sqlite.prepare("DELETE FROM ticket_costs WHERE id=?").run(Number(req.params.id)).changes) throw err(404, "Cost not found"); return { ok: true }; }));
 

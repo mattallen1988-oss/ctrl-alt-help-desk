@@ -26,3 +26,6 @@ A self-hosted IT help desk for small IT teams, such as local governments, school
 - Agent sign-in with MFA, an audit log, recurring tickets, major incident mode and a weekly report.
 
 The full reference with every setting is in the repository [README](https://github.com/mattallen1988-oss/it-helpdesk#readme). These wiki pages are the quick guide.
+
+- [Automation and Governance](Automation-and-Governance)
+- [Gantt and Budgets](Gantt-and-Budgets)
