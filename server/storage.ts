@@ -228,7 +228,7 @@ function envBool(name: string, fallback: boolean) {
 
 function defaultSettings(): AppSettings {
   return {
-    appName: process.env.APP_NAME || "IT Help Desk",
+    appName: process.env.APP_NAME || "Ctrl-Alt-Help Desk",
     publicUrl: process.env.PUBLIC_URL || "",
     categories: DEFAULT_CATEGORIES,
     departments: DEFAULT_DEPARTMENTS,

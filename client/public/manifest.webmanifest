@@ -1,6 +1,6 @@
 {
-  "name": "IT Help Desk",
-  "short_name": "Help Desk",
+  "name": "Ctrl-Alt-Help Desk",
+  "short_name": "Ctrl-Alt-Help",
   "description": "Submit and follow IT tickets.",
   "start_url": "./",
   "scope": "./",

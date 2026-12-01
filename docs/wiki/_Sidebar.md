@@ -1,4 +1,4 @@
-**IT Help Desk**
+**Ctrl-Alt-Help Desk**
 
 - [Home](Home)
 - [Getting Started](Getting-Started)

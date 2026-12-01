@@ -1,4 +1,4 @@
-# IT Help Desk Wiki
+# Ctrl-Alt-Help Desk Wiki
 
 A self-hosted IT help desk for small IT teams, such as local governments, schools and small organizations. It runs on Linux or any Docker host, uses one SQLite file, and connects to Snipe-IT, Microsoft Teams and Microsoft 365.
 

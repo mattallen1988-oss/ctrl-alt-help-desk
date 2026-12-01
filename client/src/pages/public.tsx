@@ -29,7 +29,7 @@ export function PublicFrame({ children, wide }: { children: React.ReactNode; wid
     <div className="min-h-screen bg-muted/40">
       <header className="border-b bg-background">
         <div className={cn("mx-auto flex h-14 items-center justify-between px-4", wide ? "max-w-3xl" : "max-w-xl")}>
-          <Logo name={cfg?.appName || "IT Help Desk"} />
+          <Logo name={cfg?.appName || "Ctrl-Alt-Help Desk"} />
           <div className="flex items-center gap-4 text-sm">
             <Link href="/my" className="text-primary" data-testid="link-portal-my">
               My tickets
@@ -75,7 +75,7 @@ export function LoginPage() {
           }
         }}
       >
-        <Logo name={cfg?.appName || "IT Help Desk"} />
+        <Logo name={cfg?.appName || "Ctrl-Alt-Help Desk"} />
         <div>
           <h1 className="text-base font-semibold">Agent sign in</h1>
           {cfg?.entra&&<a className="my-3 block rounded border p-2 text-center text-sm text-primary" href="/api/auth/entra/start?mode=agent">Sign in with Microsoft</a>}

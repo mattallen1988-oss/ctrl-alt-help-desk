@@ -1,4 +1,4 @@
-# IT Help Desk
+# Ctrl-Alt-Help Desk
 
 A self-hosted IT ticketing system, built with local governments, schools and other small IT teams in mind. It runs on Linux (or any Docker host). It plugs into **Snipe-IT** (asset inventory) and **Microsoft Teams** (alerts and ticket creation from a channel). One Node.js process, one SQLite file, no external database.
 
@@ -419,7 +419,7 @@ These tools are in the left menu under Workspace.
 For consumables, grant the service account permission to view users, view consumables and check out consumables. Test with a designated test item and recipient first. The ordinary asset-note setting does not control consumable checkout notes.
 
 1. Sign in to Snipe-IT as a user who can view assets and users (a dedicated "helpdesk" service account is best).
-2. Click your name (top right) then **Manage API Keys**, then **Create New Token**. Name it `IT Help Desk` and copy the token. It is shown only once.
+2. Click your name (top right) then **Manage API Keys**, then **Create New Token**. Name it `Ctrl-Alt-Help Desk` and copy the token. It is shown only once.
 3. In the help desk, open **Settings > Snipe-IT**:
    - **Snipe-IT URL**: the base address, for example `https://snipeit.example.org` (no `/api/v1`).
    - **API token**: paste the token.
@@ -465,7 +465,7 @@ Microsoft retired the old Office 365 "Incoming Webhook" connectors, so this uses
 
 1. In Teams, go to the channel that should receive alerts (for example **IT > Help Desk**).
 2. Click the **...** next to the channel name, then **Workflows**.
-3. Choose the template **Send webhook alerts to a channel**. Name it `IT Help Desk`, confirm the team and channel, and click **Add workflow**.
+3. Choose the template **Send webhook alerts to a channel**. Name it `Ctrl-Alt-Help Desk`, confirm the team and channel, and click **Add workflow**.
 4. Copy the URL it shows and click **Done**.
 5. In the help desk, open **Settings > Microsoft Teams**, paste it into **Channel alerts**, pick which events post a card, and click **Save changes**.
 6. Click **Send test card** and check the channel.

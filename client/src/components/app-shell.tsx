@@ -67,7 +67,8 @@ export function Logo({ name }: { name: string }) {
     <div className="flex items-center gap-2 min-w-0">
       <svg viewBox="0 0 32 32" className="size-7 shrink-0" aria-hidden>
         <rect width="32" height="32" rx="7" className="fill-primary" />
-        <path d="M9 11h14M9 16h10M9 21h6" className="stroke-primary-foreground" strokeWidth="2.5" strokeLinecap="round" />
+        <rect x="6.5" y="6.5" width="19" height="19" rx="4" fill="none" className="stroke-primary-foreground" strokeWidth="2" />
+        <path d="M11.5 19.5L16 12.5l4.5 7" fill="none" className="stroke-primary-foreground" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       <span className="truncate text-sm font-semibold" data-testid="text-app-name">
         {name}
@@ -124,7 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex h-screen w-full">
         <Sidebar collapsible="icon">
           <SidebarHeader className="px-3 py-3">
-            <Logo name={cfg?.appName || "IT Help Desk"} />
+            <Logo name={cfg?.appName || "Ctrl-Alt-Help Desk"} />
           </SidebarHeader>
           <SidebarContent>
             <SidebarGroup>
