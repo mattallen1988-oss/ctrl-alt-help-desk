@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { api, queryClient } from "@/lib/queryClient";
 import { PageHeader, cap } from "@/components/common";
+import { TemplateFields, type TplField } from "@/components/template-fields";
 import { AssetPicker, SnipeUserSearch, type PickedAsset } from "@/components/snipe-pickers";
 
 export default function NewTicketPage() {
@@ -36,6 +37,18 @@ export default function NewTicketPage() {
     workflow: "none",
   });
   const [asset, setAsset] = useState<PickedAsset>(null);
+  type AgentTpl = { id: number; name: string; active: boolean; type: string; priority: string; category: string; team: string; fields: TplField[]; subjectField: string };
+  const { data: templates } = useQuery<AgentTpl[]>({ queryKey: ["/api/templates"] });
+  const [tplId, setTplId] = useState("none");
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const tpl = templates?.find((t) => String(t.id) === tplId && t.active);
+  const pickTemplate = (v: string) => {
+    setTplId(v);
+    setAnswers({});
+    const t = templates?.find((x) => String(x.id) === v);
+    // The template fills in routing; the agent can still change any of it
+    if (t) setForm((f) => ({ ...f, type: t.type, priority: t.priority, category: t.category, team: t.team || "auto" }));
+  };
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   const email = form.requesterEmail.trim();
@@ -47,8 +60,9 @@ export default function NewTicketPage() {
   const create = useMutation({
     mutationFn: () =>
       api<TicketWithAssignee>("POST", "/api/tickets", {
-        subject: form.subject,
+        subject: tpl ? "" : form.subject,
         description: form.description,
+        ...(tpl ? { templateId: tpl.id, answers } : {}),
         requesterName: form.requesterName,
         requesterEmail: form.requesterEmail,
         phone:form.phone,department:form.department,workShift:form.workShift,
@@ -103,7 +117,18 @@ export default function NewTicketPage() {
           </div>
           <div className="space-y-2">
             <Contacts value={{phone:form.phone,department:form.department,workShift:form.workShift}} change={c=>setForm(f=>({...f,...c}))}/>
-            <Label htmlFor="subject">Subject</Label>
+            {templates?.some((t) => t.active) ? (
+              <div className="space-y-1.5 pb-2">
+                <Label htmlFor="tpl">Start from a template</Label>
+                <select id="tpl" className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={tplId} onChange={(e) => pickTemplate(e.target.value)} data-testid="select-template">
+                  <option value="none">No template</option>
+                  {templates.filter((t) => t.active).map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            {tpl ? <TemplateFields fields={tpl.fields} answers={answers} change={setAnswers} prefix="agent-tpl" /> : <><Label htmlFor="subject">Subject</Label>
             <Input
               id="subject"
               value={form.subject}
@@ -112,10 +137,10 @@ export default function NewTicketPage() {
               required
               data-testid="input-subject"
             />
-            <Suggestions subject={form.subject}/>
+            <Suggestions subject={form.subject}/></>}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="desc">Details</Label>
+            <Label htmlFor="desc">{tpl ? "Extra notes" : "Details"}</Label>
             <Textarea
               id="desc"
               rows={7}

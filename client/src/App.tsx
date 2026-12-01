@@ -17,6 +17,8 @@ import {KnowledgePage} from "@/components/workspace-tools";
 import ReportsPage from "@/pages/reports";
 import SettingsPage from "@/pages/settings";
 import { AccountPage, AgentsPage, CannedPage } from "@/pages/admin";
+import { TemplatesPage } from "@/pages/templates";
+import { MyTicketsPage, MySignInPage, MyTicketPage } from "@/pages/my";
 import { ApprovePage, LoginPage, PortalPage, StatusPage } from "@/pages/public";
 import { AccessPage, AuditPage, MfaSetupScreen, RecurringPage } from "@/pages/operations";
 
@@ -45,6 +47,7 @@ function AgentRoutes() {
         {isAdmin ? <Route path="/settings" component={SettingsPage} /> : null}
         {isAdmin ? <Route path="/agents" component={AgentsPage} /> : null}
         {isAdmin ? <Route path="/recurring" component={RecurringPage} /> : null}
+        {isAdmin ? <Route path="/templates" component={TemplatesPage} /> : null}
         {isAdmin ? <Route path="/audit" component={AuditPage} /> : null}
         <Route component={NotFound} />
       </Switch>
@@ -61,6 +64,14 @@ function Gate() {
     return (
       <Switch>
         <Route path="/approve/:id/:token" component={ApprovePage} />
+      </Switch>
+    );
+  if (location === "/my" || location.startsWith("/my/"))
+    return (
+      <Switch>
+        <Route path="/my" component={MyTicketsPage} />
+        <Route path="/my/signin/:token" component={MySignInPage} />
+        <Route path="/my/:id" component={MyTicketPage} />
       </Switch>
     );
   if (location.startsWith("/status/"))

@@ -226,6 +226,17 @@ The Snipe-IT API token needs permission to view and check out licenses.
 
 Each alert opens only once per asset and date. Set a value to 0 to turn that check off. **Check assets now** runs it immediately.
 
+## My tickets and ticket templates
+
+**My tickets** (`/#/my`) lets requesters see every request they sent, with status, who is handling it, and a "Waiting for your reply" flag. They can reply, rate the result and add files from the same page. There are two ways to sign in, and neither needs an agent account:
+
+- **Email link.** The requester enters their work email and gets a one-time link that expires in 15 minutes. The link is only sent to addresses that already have tickets, and the page gives the same answer either way. This needs `EMAIL_SEND_ENABLED=true`, the Mail.Send permission and `PUBLIC_URL` (see the email section).
+- **Microsoft sign-in**, when Entra is configured.
+
+Once signed in, the request form is pre-filled with the name, phone, department and shift from the last ticket.
+
+**Admin > Ticket templates** defines the request types shown as cards on the portal, such as "Printer or copier problem". Each template has up to 12 short questions (short answer, long answer, pick one, yes or no, date) and sets the type, priority, category and team, so the requester never picks those. Six starter templates are included. Agents can start from the same templates on the New ticket page. Requesters can also attach up to 5 files (15 MB each) when they submit.
+
 ## Recurring tickets
 
 **Admin > Recurring tickets** creates tickets on a schedule: daily, weekdays, weekly, monthly, every 3 months or yearly. Set the subject, a checklist in the details, category, team, assignee and priority. Tickets open just after midnight on the run date (server time zone, set with `TZ` in `.env`). **Run now** opens one immediately without changing the schedule. Ideas: monthly backup restore test, quarterly radio programming check, yearly CJIS security awareness reminders.

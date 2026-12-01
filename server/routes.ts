@@ -13,6 +13,8 @@ import { mailReady, mailbox, mailLog } from "./mailer";
 import { mailCreated, mailReply, mailResolved, taggedTicket, stripQuoted } from "./requester-mail";
 import { sqlite } from "./storage";
 import { registerProcurement } from "./procurement";
+import { registerTemplates, buildFromTemplate, templateInput } from "./templates";
+import { registerRequester } from "./requester";
 import { registerMerge, lockMerged, mergeInfo, portalComments, mainTicket } from "./merge";
 import { registerWorkflows, startWorkflow, assertStartable, openTaskCount, seedDemoWorkflow } from "./workflows";
 import { z } from "zod";
@@ -518,6 +520,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   };
   registerWorkspace(app,requireAgent,requireAdmin);
+  registerTemplates(app, requireAgent, requireAdmin);
+  registerRequester(app, { limiter, ipOf });
   registerEntra(app);
   app.get("/api/integrations/status",requireAgent,(_req,res)=>res.json({entra:entraReady(),intune:intuneReady(),support:!!supportUrl()}));
 
@@ -526,7 +530,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // ----- Public config (used by login + portal) -----
   app.get("/api/public/config", (_req, res) => {
     const s = getSettings();
-    res.json({ appName: s.appName, portalEnabled: s.portalEnabled, snipeit: snipeConfigured(),entra:entraReady(), departments: s.departments });
+    res.json({ appName: s.appName, portalEnabled: s.portalEnabled, snipeit: snipeConfigured(),entra:entraReady(), departments: s.departments, emailLinks: mailReady() && !!s.publicUrl });
   });
 
   // ----- Auth -----
@@ -640,8 +644,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/tickets", requireAgent, async (req, res, next) => {
     try {
-      const body = parse(createTicketSchema, req.body, res);
+      const body = parse(createTicketSchema.extend({ subject: z.string().trim().max(200).default(""), ...templateInput }), req.body, res);
       if (!body) return;
+      if (body.templateId) {
+        // The agent keeps whatever category, priority, team and type they chose; the template supplies the text
+        const built = buildFromTemplate(body.templateId, body.answers, body.description);
+        body.description = built.description;
+        if (!body.subject) body.subject = built.subject;
+      } else if (body.subject.length < 3) return res.status(400).json({ message: "subject: Add a short subject" });
       if (body.workflowId) assertStartable(body.workflowId);
       const actor = { id: req.user!.id, name: req.user!.name };
       const { ticket } = await createTicketFlow(body, "agent", actor);
@@ -828,16 +838,20 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     try {
       if (!getSettings().portalEnabled) return res.status(403).json({ message: "The request portal is turned off" });
       if (!portalLimit(ipOf(req))) return res.status(429).json({ message: "Too many requests from this device. Try again later." });
-      const body = parse(portalTicketSchema, req.body, res);
+      const body = parse(portalTicketSchema.extend({ subject: z.string().trim().max(200).default(""), ...templateInput }), req.body, res);
       if (!body) return;
+      // A template supplies the text and the routing; without one the requester writes the subject
+      const built = body.templateId ? buildFromTemplate(body.templateId, body.answers, body.description) : null;
+      if (!built && body.subject.length < 3) return res.status(400).json({ message: "subject: Add a short subject" });
       if (body.workflowId) assertStartable(body.workflowId, { portal: true });
       const { ticket, accessKey } = await createTicketFlow(
         {
-          subject: body.subject,
-          description: body.description,
-          priority: "normal",
-          type: body.workflowId ? "request" : body.type,
-          category: "Other",
+          subject: built ? built.subject : body.subject,
+          description: built ? built.description : body.description,
+          priority: built ? built.priority : "normal",
+          type: built ? built.type : body.workflowId ? "request" : body.type,
+          category: built ? built.category : "Other",
+          ...(built?.team ? { team: built.team } : {}),
           requesterName: body.name,
           requesterEmail: body.email,
           phone:body.phone,department:body.department,workShift:body.workShift,

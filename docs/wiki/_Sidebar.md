@@ -4,6 +4,7 @@
 - [Getting Started](Getting-Started)
 - [Using the Help Desk](Using-the-Help-Desk)
 - [Approvals and Access](Approvals-and-Access)
+- [My tickets and templates](My-Tickets-and-Templates)
 - [Workflows](Workflows)
 - [Integrations](Integrations)
 - [Security and Admin](Security-and-Admin)

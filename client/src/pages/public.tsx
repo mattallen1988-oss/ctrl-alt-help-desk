@@ -15,10 +15,11 @@ import { StatusPill, fmtDate } from "@/components/common";
 import { CheckCircle2, HardDrive, LifeBuoy, Paperclip, Siren, ThumbsDown, ThumbsUp, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {Contacts,Suggestions,blankContact} from "@/components/workspace-tools";
+import { TemplateFields, type PortalTemplate } from "@/components/template-fields";
 
 type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean };
 
-function PublicFrame({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
+export function PublicFrame({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   const { data: cfg } = useQuery<PublicConfig>({ queryKey: ["/api/public/config"] });
   useEffect(() => {
     document.documentElement.classList.toggle("dark", window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
@@ -28,9 +29,14 @@ function PublicFrame({ children, wide }: { children: React.ReactNode; wide?: boo
       <header className="border-b bg-background">
         <div className={cn("mx-auto flex h-14 items-center justify-between px-4", wide ? "max-w-3xl" : "max-w-xl")}>
           <Logo name={cfg?.appName || "IT Help Desk"} />
-          <Link href="/submit" className="text-sm text-primary" data-testid="link-portal-new">
-            New request
-          </Link>
+          <div className="flex items-center gap-4 text-sm">
+            <Link href="/my" className="text-primary" data-testid="link-portal-my">
+              My tickets
+            </Link>
+            <Link href="/submit" className="text-primary" data-testid="link-portal-new">
+              New request
+            </Link>
+          </div>
         </div>
       </header>
       <main className={cn("mx-auto px-4 py-8", wide ? "max-w-3xl" : "max-w-xl")}>{children}</main>
@@ -126,6 +132,21 @@ export function PortalPage() {
   useEffect(()=>{if(profile.data){const p=profile.data;setName(p.name);setEmail(p.email);setContact(c=>({...c,phone:p.phone,department:p.department}));}},[profile.data]);
   const [description, setDescription] = useState("");
   const [workflow, setWorkflow] = useState("");
+  // Templates: the requester picks a request type first, or "Something else" for the open form
+  const { data: templates } = useQuery<PortalTemplate[]>({ queryKey: ["/api/portal/templates"] });
+  const [picked, setPicked] = useState<"none" | "free" | number>("none");
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const tpl = typeof picked === "number" ? templates?.find((t) => t.id === picked) : undefined;
+  const [files, setFiles] = useState<File[]>([]);
+  const session = useQuery<{ email: string | null; name?: string; phone?: string; department?: string; workShift?: string }>({ queryKey: ["/api/my/session"] });
+  useEffect(() => {
+    const m = session.data;
+    if (m?.email) {
+      setEmail((e) => e || m.email!);
+      setName((n) => n || m.name || "");
+      setContact((c) => ({ ...c, phone: c.phone || m.phone || "", department: c.department || m.department || "", workShift: c.workShift || m.workShift || "" }));
+    }
+  }, [session.data]);
   const { data: portalFlows } = useQuery<{ id: number; name: string; description: string }[]>({ queryKey: ["/api/portal/workflows"] });
   const flow = type === "request" ? portalFlows?.find((w) => String(w.id) === workflow) : undefined;
   const [assetId, setAssetId] = useState<number | null>(null);
@@ -144,21 +165,36 @@ export function PortalPage() {
   });
 
   const submit = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const a = myAssets?.find((x) => x.id === assetId);
-      return api<{ id: number; accessKey: string }>("POST", "/api/portal/tickets", {
+      const made = await api<{ id: number; accessKey: string }>("POST", "/api/portal/tickets", {
         ...contact,
         name,
         email,
-        type,
-        subject,
+        type: tpl ? tpl.type : type,
+        ...(tpl ? { templateId: tpl.id, answers } : { subject }),
         description,
         ...(majorId ? { majorId } : {}),
-        ...(flow ? { workflowId: flow.id } : {}),
+        ...(!tpl && flow ? { workflowId: flow.id } : {}),
         ...(a ? { assetId: a.id, assetTag: a.assetTag, assetName: a.name || a.model } : {}),
       });
+      // Files go up after the request exists; a failed file does not lose the request
+      const failed: string[] = [];
+      for (const f of files) {
+        try {
+          await rawFetch(`/api/portal/tickets/${made.id}/${made.accessKey}/attachments`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(f.name) }, body: f });
+        } catch {
+          failed.push(f.name);
+        }
+      }
+      if (failed.length) toast({ title: "Request sent, but some files did not upload", description: failed.join(", "), variant: "destructive" });
+      return made;
     },
-    onSuccess: setDone,
+    onSuccess: (d) => {
+      setDone(d);
+      setFiles([]);
+      queryClient.invalidateQueries({ queryKey: ["/api/my/tickets"] });
+    },
     onError: (e: Error) => toast({ title: "Could not submit", description: e.message, variant: "destructive" }),
   });
 
@@ -184,10 +220,17 @@ export function PortalPage() {
                 View status
               </Button>
             </a>
+            <Link href="/my">
+              <Button variant="outline" className="w-full" data-testid="button-see-my">
+                See all my tickets
+              </Button>
+            </Link>
             <Button
               variant="outline"
               onClick={() => {
                 setDone(null);
+                setPicked("none");
+                setAnswers({});
                 setMajorId(null);
                 setSubject("");
                 setDescription("");
@@ -207,6 +250,33 @@ export function PortalPage() {
     { v: "incident" as const, icon: Wrench, title: "Something is broken", sub: "Errors, outages, hardware problems" },
     { v: "request" as const, icon: LifeBuoy, title: "I need something", sub: "Access, software, new equipment" },
   ];
+
+  if (templates?.length && picked === "none")
+    return (
+      <PublicFrame>
+        <div className="space-y-4" data-testid="template-picker">
+          <div>
+            <h1 className="text-lg font-semibold">How can IT help?</h1>
+            <p className="text-sm text-muted-foreground">Pick the closest match. We will ask only what we need.</p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {templates.map((t) => (
+              <button key={t.id} type="button" onClick={() => setPicked(t.id)} className="flex flex-col items-start gap-1 rounded-lg border bg-background p-4 text-left hover-elevate" data-testid={`button-template-${t.id}`}>
+                <span className="text-sm font-medium">{t.name}</span>
+                {t.description ? <span className="text-xs text-muted-foreground">{t.description}</span> : null}
+              </button>
+            ))}
+            <button type="button" onClick={() => setPicked("free")} className="flex flex-col items-start gap-1 rounded-lg border border-dashed bg-background p-4 text-left hover-elevate" data-testid="button-template-free">
+              <span className="text-sm font-medium">Something else</span>
+              <span className="text-xs text-muted-foreground">Describe it in your own words</span>
+            </button>
+          </div>
+          <p className="text-center text-xs text-muted-foreground">
+            Already sent one? <Link href="/my" className="text-primary">See my tickets</Link>
+          </p>
+        </div>
+      </PublicFrame>
+    );
 
   return (
     <PublicFrame>
@@ -236,10 +306,15 @@ export function PortalPage() {
         }}
       >
         <div>
-          <h1 className="text-lg font-semibold">How can IT help?</h1>
+          <h1 className="text-lg font-semibold">{tpl ? tpl.name : "How can IT help?"}</h1>
           <p className="text-sm text-muted-foreground">A few quick fields. We will reply by email and on your status page.</p>
+          {templates?.length ? (
+            <button type="button" className="mt-1 text-xs text-primary" onClick={() => { setPicked("none"); setAnswers({}); }} data-testid="button-change-template">
+              Choose a different request type
+            </button>
+          ) : null}
         </div>
-        <div className="grid grid-cols-2 gap-2" role="radiogroup">
+        <div className={cn("grid grid-cols-2 gap-2", tpl && "hidden")} role="radiogroup">
           {choices.map((c) => (
             <button
               key={c.v}
@@ -295,7 +370,7 @@ export function PortalPage() {
         <div className="space-y-1.5">
           {cfg?.entra&&(profile.data?<Button type="button" variant="ghost" size="sm" onClick={async()=>{await api("POST","/api/auth/entra/forget");await profile.refetch();setEmail("");setName("");setContact({...blankContact});}}>Clear Microsoft profile</Button>:<a className="block text-sm text-primary underline" href="/api/auth/entra/start?mode=portal">Fill my details with Microsoft</a>)}
           <Contacts value={contact} change={setContact}/>
-          {type === "request" && portalFlows?.length ? (
+          {!tpl && type === "request" && portalFlows?.length ? (
             <div className="space-y-1.5 pb-2">
               <Label htmlFor="p-flow">Request type</Label>
               <select id="p-flow" className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={workflow} onChange={(e) => setWorkflow(e.target.value)} data-testid="select-portal-workflow">
@@ -305,20 +380,50 @@ export function PortalPage() {
               {flow?.description ? <p className="text-xs text-muted-foreground" data-testid="text-portal-workflow-hint">{flow.description}</p> : null}
             </div>
           ) : null}
-          <Label htmlFor="p-subject">{type === "incident" ? "What is wrong?" : "What do you need?"}</Label>
-          <Input
+          {tpl ? <TemplateFields fields={tpl.fields} answers={answers} change={setAnswers} /> : <Label htmlFor="p-subject">{type === "incident" ? "What is wrong?" : "What do you need?"}</Label>}
+          {tpl ? null : <Input
             id="p-subject"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
             required
             placeholder={type === "incident" ? "MDT in Engine 51 will not log in" : flow ? `${flow.name}: employee name and date` : "Access to the shared Fire drive"}
             data-testid="input-portal-subject"
-          />
-          <Suggestions portal subject={subject}/>
+          />}
+          {tpl ? null : <Suggestions portal subject={subject}/>}
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="p-desc">Details (optional)</Label>
+          <Label htmlFor="p-desc">{tpl ? "Anything else we should know? (optional)" : "Details (optional)"}</Label>
           <Textarea id="p-desc" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} data-testid="input-portal-description" />
+        </div>
+        <div className="space-y-1.5">
+          <Label className="flex cursor-pointer items-center gap-1.5 text-sm text-primary">
+            <Paperclip className="size-4" /> Attach files (optional)
+            <input
+              type="file"
+              multiple
+              className="sr-only"
+              data-testid="input-portal-attach"
+              onChange={(e) => {
+                const picked = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                const big = picked.filter((f) => f.size > 15 * 1024 * 1024);
+                if (big.length) toast({ title: "File too large", description: `${big.map((f) => f.name).join(", ")} is over 15 MB`, variant: "destructive" });
+                setFiles((cur) => [...cur, ...picked.filter((f) => f.size <= 15 * 1024 * 1024)].slice(0, 5));
+              }}
+            />
+          </Label>
+          {files.length ? (
+            <ul className="space-y-1 text-xs" data-testid="list-portal-attach">
+              {files.map((f, i) => (
+                <li key={f.name + i} className="flex items-center justify-between gap-2 rounded border px-2 py-1">
+                  <span className="truncate">{f.name} <span className="text-muted-foreground">({fileSize(f.size)})</span></span>
+                  <button type="button" className="text-primary" onClick={() => setFiles(files.filter((_, j) => j !== i))}>Remove</button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-muted-foreground">Screenshots, PDFs, Office files and text, up to 5 files of 15 MB each.</p>
+          )}
         </div>
         <Button type="submit" className="w-full" disabled={submit.isPending} data-testid="button-portal-submit">
           {submit.isPending ? "Sending..." : "Send to IT"}
@@ -392,7 +497,11 @@ function PortalUpload({ path, label }: { path: string; label: string }) {
 
 export function StatusPage() {
   const { id, key } = useParams<{ id: string; key: string }>();
-  const path = `/api/portal/tickets/${id}/${key}`;
+  return <StatusView path={`/api/portal/tickets/${id}/${key}`} />;
+}
+
+/** The requester's view of one ticket. `path` is either the key-based link or the signed-in My tickets path. */
+export function StatusView({ path, back }: { path: string; back?: { href: string; label: string } }) {
   const { toast } = useToast();
   const { data, isLoading, error } = useQuery<StatusData>({ queryKey: [path], refetchInterval: 30000 });
   const [reply, setReply] = useState("");
@@ -439,6 +548,11 @@ export function StatusPage() {
   return (
     <PublicFrame wide>
       <div className="space-y-5">
+        {back ? (
+          <Link href={back.href} className="inline-block text-sm text-primary" data-testid="link-back-my">
+            {back.label}
+          </Link>
+        ) : null}
         <div className="rounded-lg border bg-background p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
