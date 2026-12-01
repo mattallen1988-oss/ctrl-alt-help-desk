@@ -1,0 +1,9 @@
+# Internal hostname with your own certificate (for example from your Town certificate authority).
+# Put helpdesk.crt (certificate plus chain) and helpdesk.key in ./certs next to docker-compose.https.yml.
+# To let Caddy make its own private certificate instead, replace the tls line with:  tls internal
+# (staff computers must then trust the Caddy root certificate, see the Docker wiki page).
+{$HELPDESK_HOST} {
+	encode gzip
+	tls /certs/helpdesk.crt /certs/helpdesk.key
+	reverse_proxy helpdesk:5000
+}

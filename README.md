@@ -50,6 +50,53 @@ Tested on Ubuntu 22.04/24.04 and Debian 12. Any Linux host with Docker works.
 
 The database lives in `./data/helpdesk.db` on the host. Updating is `git pull` (or copy new files) followed by `docker compose up -d --build`.
 
+## Docker with automatic HTTPS and backups (full stack)
+
+This is the recommended way to run it on a server. One command starts the help desk, a Caddy web server that handles HTTPS, and a backup container that saves the database every night. Intended for Ubuntu 22.04/24.04 and Debian 12 with Docker Compose v2. See the Docker wiki page for details.
+
+Before you start:
+- A Linux server with ports 80 and 443 open to the people who will use it (and to the internet if you use a public name for automatic certificates).
+- A DNS name pointing at the server, such as helpdesk.example.gov.
+
+**Option A: public hostname, automatic certificate**
+```bash
+cd /opt/it-helpdesk
+sudo ./deploy/install.sh helpdesk.example.gov
+```
+
+**Option B: internal hostname with your own certificate**
+```bash
+cd /opt/it-helpdesk
+mkdir -p certs
+cp /path/to/your.crt certs/helpdesk.crt      # certificate plus chain
+cp /path/to/your.key certs/helpdesk.key
+sudo ./deploy/install.sh helpdesk.town.local --internal
+```
+
+The script installs Docker if needed, creates `.env` (keeping one that exists), sets `HELPDESK_HOST` and `PUBLIC_URL`, creates a random admin password if you left the default, starts the stack and prints the sign-in details. Then open the address it prints, sign in, and connect Snipe-IT and Teams under Settings.
+
+Day to day:
+```bash
+./deploy/check.sh                      # containers, HTTPS, certificate expiry, newest backup, disk space
+./deploy/update.sh                     # back up, rebuild from this folder, restart, wait until healthy
+docker compose -f docker-compose.https.yml logs -f helpdesk
+docker compose -f docker-compose.https.yml exec -T backup sh /backup-loop.sh now   # backup right now
+```
+
+Backups go to `./backups` (database `helpdesk-*.db.gz` and `attachments-*.tar.gz`), nightly at `BACKUP_HOUR` (default 2 AM server time), kept for `KEEP_DAYS` (default 30). Copy that folder to another machine or share, because a backup on the same disk does not survive a disk failure. Backups contain secrets such as Snipe-IT and email credentials, so protect the folder.
+
+To restore a backup in Docker:
+```bash
+docker compose -f docker-compose.https.yml stop helpdesk
+gunzip -c backups/helpdesk-YYYYMMDD-HHMMSS.db.gz > data/helpdesk.db
+rm -f data/helpdesk.db-wal data/helpdesk.db-shm
+tar -xzf backups/attachments-YYYYMMDD-HHMMSS.tar.gz -C data      # if you want the files back too
+sudo chown -R 1000:1000 data
+docker compose -f docker-compose.https.yml start helpdesk
+```
+
+Limits: I could not run Docker in my build environment, so the compose file and scripts were checked for syntax and the backup script was run against a sample database, but the full stack has not been started end to end. Run a restore into a spare machine once before you depend on it.
+
 ## HTTPS with a reverse proxy
 
 Teams only calls HTTPS addresses, and staff passwords should never cross the network in clear text, so put a proxy in front.

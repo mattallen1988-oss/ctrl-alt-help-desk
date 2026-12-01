@@ -1,0 +1,57 @@
+# Full stack: help desk + automatic HTTPS (Caddy) + nightly backups.
+# Start with:  docker compose -f docker-compose.https.yml up -d --build
+# Or run deploy/install.sh, which sets this up for you.
+# Needs HELPDESK_HOST, PUBLIC_URL and the admin settings in .env (see .env.example).
+services:
+  helpdesk:
+    build: .
+    image: it-helpdesk:latest
+    container_name: it-helpdesk
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      PORT: "5000"
+    expose:
+      - "5000"
+    volumes:
+      - ./data:/data
+
+  caddy:
+    image: caddy:2
+    container_name: it-helpdesk-caddy
+    restart: unless-stopped
+    depends_on:
+      helpdesk:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      HELPDESK_HOST: ${HELPDESK_HOST:?Set HELPDESK_HOST in .env, for example helpdesk.example.gov}
+    volumes:
+      # CADDYFILE picks the certificate method: deploy/Caddyfile.docker (public, automatic)
+      # or deploy/Caddyfile.docker.internal (your own certificate in ./certs)
+      - ${CADDYFILE:-./deploy/Caddyfile.docker}:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    image: alpine:3.20
+    container_name: it-helpdesk-backup
+    restart: unless-stopped
+    environment:
+      BACKUP_HOUR: ${BACKUP_HOUR:-2}
+      KEEP_DAYS: ${KEEP_DAYS:-30}
+      TZ: ${TZ:-America/New_York}
+    command: ["sh", "/backup-loop.sh"]
+    volumes:
+      - ./data:/data
+      - ./backups:/backups
+      - ./deploy/backup-loop.sh:/backup-loop.sh:ro
+
+volumes:
+  caddy_data:
+  caddy_config:

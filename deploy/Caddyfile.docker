@@ -1,0 +1,6 @@
+# Public hostname: Caddy gets and renews a Let's Encrypt certificate by itself.
+# Needs DNS pointing at this server and ports 80 and 443 reachable from the internet.
+{$HELPDESK_HOST} {
+	encode gzip
+	reverse_proxy helpdesk:5000
+}
