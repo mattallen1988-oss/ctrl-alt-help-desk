@@ -12,5 +12,12 @@ if [ -n "$HOST" ]; then
 fi
 latest=$(ls -t backups/helpdesk-*.db.gz 2>/dev/null | head -1)
 if [ -n "$latest" ]; then age=$(( ( $(date +%s) - $(stat -c %Y "$latest") ) / 3600 )); [ "$age" -lt 30 ] && ok "Newest backup is $age hours old" || bad "Newest backup is $age hours old"; else bad "No backups found in ./backups"; fi
+for f in backups/last-backup.json backups/last-restore-test.json; do
+  [ -f "$f" ] || continue
+  label="Encrypted off-server backup"; [ "$f" = backups/last-restore-test.json ] && label="Restore test"
+  if grep -q '"ok":true' "$f"; then age=$(( ( $(date +%s) - $(stat -c %Y "$f") ) / 3600 )); lim=30; [ "$f" = backups/last-restore-test.json ] && lim=200
+    [ "$age" -lt "$lim" ] && ok "$label passed $age hours ago" || bad "$label last ran $age hours ago"
+  else bad "$label failed: $(sed -n 's/.*"message":"\([^"]*\)".*/\1/p' "$f")"; fi
+done
 used=$(df --output=pcent . | tail -1 | tr -dc 0-9); [ "$used" -lt 85 ] && ok "Disk is $used% full" || bad "Disk is $used% full"
 exit $rc

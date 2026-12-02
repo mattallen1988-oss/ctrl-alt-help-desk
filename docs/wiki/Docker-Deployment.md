@@ -67,4 +67,4 @@ If you manage the server with Portainer, use `docker-compose.portainer.yml`. It 
 
 - The compose file and scripts were checked for syntax and the backup script was run against a sample database. The full stack has not been started end to end, because Docker was not available where it was built. Test a restore on a spare machine before relying on it.
 - Teams commands that create tickets need the server reachable from Microsoft's cloud over HTTPS. Alerts out to Teams work from an internal server.
-- Backups stay on the same disk until you copy them elsewhere.
+- Backups stay on the same disk until you copy them elsewhere. See [Backups and Restore Test](Backups-and-Restore-Test) for encrypted off-server copies.

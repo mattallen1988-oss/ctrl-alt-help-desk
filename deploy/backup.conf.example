@@ -1,0 +1,22 @@
+# Copy to /etc/it-helpdesk-backup.conf and edit. Protect it: sudo chmod 600 /etc/it-helpdesk-backup.conf
+# Where the live data is, and where local copies are kept
+DATA_DIR=/home/ubuntu/it-helpdesk/data
+BACKUP_DIR=/home/ubuntu/it-helpdesk/backups
+# Passphrase file (made by install-offsite-backup.sh). Keep a copy somewhere other than this server.
+BACKUP_PASSPHRASE_FILE=/etc/it-helpdesk-backup.key
+
+# Off-server destination: choose ONE.
+# Any rclone remote (S3, SFTP, SMB, OneDrive, Backblaze and more). Set up with: rclone config
+#RCLONE_REMOTE=townshare:helpdesk-backups
+# Or a Linux machine you can reach over SSH with a key
+#RSYNC_TARGET=backup@fileserver:/srv/helpdesk-backups
+#SSH_KEY=/root/.ssh/helpdesk_backup
+
+KEEP_DAYS_LOCAL=14
+KEEP_DAYS_REMOTE=90
+
+# Optional: a URL that is pinged on success and at /fail on failure (Healthchecks, Uptime Kuma push monitor)
+#HEALTHCHECK_URL=https://hc.example.org/ping/your-id
+#RESTORE_PING_URL=https://hc.example.org/ping/your-restore-id
+# Optional: receives {"text":"..."} when a backup fails
+#ALERT_WEBHOOK=
