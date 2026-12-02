@@ -59,6 +59,10 @@ In `deploy/Caddyfile.docker.internal`, replace the `tls /certs/...` line with `t
 docker compose -f docker-compose.https.yml exec caddy cat /data/caddy/pki/authorities/local/root.crt > caddy-root.crt
 ```
 
+## Portainer
+
+If you manage the server with Portainer, use `docker-compose.portainer.yml`. It does not rely on a `.env` file next to the stack. Set the values in the stack's Environment variables section instead. HTTPS is handled by Caddy with automatic certificates, so set `HELPDESK_HOST` to your hostname.
+
 ## Limits
 
 - The compose file and scripts were checked for syntax and the backup script was run against a sample database. The full stack has not been started end to end, because Docker was not available where it was built. Test a restore on a spare machine before relying on it.

@@ -7,6 +7,7 @@
 - [My tickets and templates](My-Tickets-and-Templates)
 - [Workflows](Workflows)
 - [Integrations](Integrations)
+- [Import from ITarian](Import-from-ITarian)
 - [Security and Admin](Security-and-Admin)
 - [Reports](Reports)
 
