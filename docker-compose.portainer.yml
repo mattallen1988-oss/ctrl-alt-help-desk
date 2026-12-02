@@ -1,0 +1,105 @@
+# For Portainer (and any host without a .env file next to the compose file).
+# All settings come from the stack's Environment variables (Portainer: "Environment variables" section),
+# so there is no env_file. HTTPS is handled by Caddy with automatic certificates.
+#
+# Deploy in Portainer: Stacks > Add stack > Repository
+#   Repository URL: your GitHub repository (add a personal access token if it is private)
+#   Compose path:   docker-compose.portainer.yml
+# Required variables: HELPDESK_HOST (for example helpdesk.example.gov), ADMIN_EMAIL, ADMIN_PASSWORD.
+# Everything else is optional and can also be set later under Settings in the app.
+services:
+  helpdesk:
+    build: .
+    image: it-helpdesk:latest
+    container_name: it-helpdesk
+    restart: unless-stopped
+    environment:
+      DATA_DIR: /data
+      PORT: "5000"
+      TZ: ${TZ:-America/New_York}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in the stack environment variables}
+      ADMIN_NAME: ${ADMIN_NAME:-Help Desk Admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD (10 or more characters)}
+      APP_NAME: ${APP_NAME:-Ctrl-Alt-Help Desk}
+      PUBLIC_URL: ${PUBLIC_URL:-https://${HELPDESK_HOST}}
+      PORTAL_ENABLED: ${PORTAL_ENABLED:-true}
+      SNIPEIT_URL: ${SNIPEIT_URL:-}
+      SNIPEIT_API_TOKEN: ${SNIPEIT_API_TOKEN:-}
+      SNIPEIT_WRITE_NOTES: ${SNIPEIT_WRITE_NOTES:-false}
+      TEAMS_WEBHOOK_URL: ${TEAMS_WEBHOOK_URL:-}
+      TEAMS_OUTGOING_SECRET: ${TEAMS_OUTGOING_SECRET:-}
+      EMAIL_INTAKE_ENABLED: ${EMAIL_INTAKE_ENABLED:-false}
+      EMAIL_SEND_ENABLED: ${EMAIL_SEND_ENABLED:-false}
+      EMAIL_MAILBOX: ${EMAIL_MAILBOX:-}
+      EMAIL_EXTRA_MAILBOXES: ${EMAIL_EXTRA_MAILBOXES:-}
+      EMAIL_TENANT_ID: ${EMAIL_TENANT_ID:-}
+      EMAIL_CLIENT_ID: ${EMAIL_CLIENT_ID:-}
+      EMAIL_CLIENT_SECRET: ${EMAIL_CLIENT_SECRET:-}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
+      ENTRA_REDIRECT_URI: ${ENTRA_REDIRECT_URI:-}
+      ENTRA_AGENT_BINDINGS: ${ENTRA_AGENT_BINDINGS:-}
+      INTUNE_TENANT_ID: ${INTUNE_TENANT_ID:-}
+      INTUNE_CLIENT_ID: ${INTUNE_CLIENT_ID:-}
+      INTUNE_CLIENT_SECRET: ${INTUNE_CLIENT_SECRET:-}
+      REMOTE_SUPPORT_URL: ${REMOTE_SUPPORT_URL:-}
+      HELPDESK_API_KEY: ${HELPDESK_API_KEY:-}
+    expose:
+      - "5000"
+    volumes:
+      - helpdesk_data:/data
+
+  caddy:
+    image: caddy:2
+    container_name: it-helpdesk-caddy
+    restart: unless-stopped
+    depends_on:
+      helpdesk:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    # Automatic certificate for a public name. For an internal name, add "--internal-certs" to this command
+    # (staff computers must trust the Caddy root certificate), or use docker-compose.https.yml with your own certificate.
+    command: ["caddy", "reverse-proxy", "--from", "${HELPDESK_HOST:?Set HELPDESK_HOST, for example helpdesk.example.gov}", "--to", "helpdesk:5000"]
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    image: alpine:3.20
+    container_name: it-helpdesk-backup
+    restart: unless-stopped
+    environment:
+      BACKUP_HOUR: ${BACKUP_HOUR:-2}
+      KEEP_DAYS: ${KEEP_DAYS:-30}
+      TZ: ${TZ:-America/New_York}
+    volumes:
+      - helpdesk_data:/data
+      - ${BACKUP_PATH:-/opt/it-helpdesk/backups}:/backups
+    command:
+      - sh
+      - -c
+      - |
+        apk add --no-cache sqlite >/dev/null
+        backup() {
+          stamp=$$(date +%Y%m%d-%H%M%S)
+          [ -f /data/helpdesk.db ] || { echo "No database yet"; return 0; }
+          sqlite3 /data/helpdesk.db ".backup '/backups/helpdesk-$$stamp.db'" && gzip "/backups/helpdesk-$$stamp.db"
+          [ -d /data/attachments ] && tar -czf "/backups/attachments-$$stamp.tar.gz" -C /data attachments
+          find /backups \( -name 'helpdesk-*.db.gz' -o -name 'attachments-*.tar.gz' \) -mtime +"$$KEEP_DAYS" -delete
+          echo "$$(date) backup written: helpdesk-$$stamp.db.gz"
+        }
+        last=""
+        while true; do
+          h=$$(date +%H); h=$${h#0}; h=$${h:-0}; today=$$(date +%Y%m%d)
+          if [ "$$h" = "$$BACKUP_HOUR" ] && [ "$$last" != "$$today" ]; then backup || echo "Backup failed"; last="$$today"; fi
+          sleep 300
+        done
+
+volumes:
+  helpdesk_data:
+  caddy_data:
+  caddy_config:

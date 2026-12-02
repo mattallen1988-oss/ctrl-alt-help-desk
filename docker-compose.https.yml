@@ -8,7 +8,9 @@ services:
     image: it-helpdesk:latest
     container_name: it-helpdesk
     restart: unless-stopped
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       DATA_DIR: /data
       PORT: "5000"

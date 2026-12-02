@@ -83,6 +83,8 @@ docker compose -f docker-compose.https.yml logs -f helpdesk
 docker compose -f docker-compose.https.yml exec -T backup sh /backup-loop.sh now   # backup right now
 ```
 
+**Portainer:** use `docker-compose.portainer.yml`. It has no `.env` file and no folder mounts, so it works as a Portainer repository stack. In Portainer choose Stacks, Add stack, Repository, enter the repository address (with an access token if it is private), set the compose path to `docker-compose.portainer.yml`, and add the environment variables `HELPDESK_HOST`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` (the rest are optional). Data is kept in Docker volumes, and backups go to `/opt/it-helpdesk/backups` on the host (change with `BACKUP_PATH`). The error "env file .env not found" means a compose file that needs `.env` was used in Portainer.
+
 Backups go to `./backups` (database `helpdesk-*.db.gz` and `attachments-*.tar.gz`), nightly at `BACKUP_HOUR` (default 2 AM server time), kept for `KEEP_DAYS` (default 30). Copy that folder to another machine or share, because a backup on the same disk does not survive a disk failure. Backups contain secrets such as Snipe-IT and email credentials, so protect the folder.
 
 To restore a backup in Docker:
