@@ -62,9 +62,12 @@ if [ -f "$DATA_DIR/helpdesk.db" ]; then live=$(sqlite3 "$DATA_DIR/helpdesk.db" '
 if [ "$BOOT" = 1 ]; then
   command -v docker >/dev/null || bad "--boot needs Docker"
   PORT="${BOOT_PORT:-5999}"
+  # The app runs as the "node" user (uid 1000) inside the container, so it must own the restored copy
+  chown -R 1000:1000 "$WORK/data" 2>/dev/null || true; chmod 755 "$WORK"
   CID=$(docker run -d --rm -e DATA_DIR=/data -e PORT=5000 -e NODE_ENV=production -p "127.0.0.1:$PORT:5000" -v "$WORK/data:/data" "$IMAGE") || bad "could not start $IMAGE"
   up=0; for _ in $(seq 1 40); do curl -fsS -m 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && { up=1; break; }; sleep 1; done
-  [ "$up" = 1 ] && ok "The app started on the restored data" || bad "the app did not start on the restored data"
+  if [ "$up" = 1 ]; then ok "The app started on the restored data"
+  else logs=$(docker logs --tail 5 "$CID" 2>&1 | tr '\n"\\' '   ' | cut -c1-300); docker logs --tail 15 "$CID" >&2 2>&1 || true; bad "the app did not start on the restored data. ${logs:-No container output. Check that the image $IMAGE exists (docker images)}"; fi
 fi
 printf '{"ok":true,"time":"%s","file":"%s","tickets":%s,"users":%s,"attachments":%s,"boot":%s}\n' "$(date -Is)" "$NAME" "$TICKETS" "$USERS" "$FILES" "$([ "$BOOT" = 1 ] && echo true || echo false)" > "$STATUS"
 [ -n "$PING_URL" ] && curl -fsS -m 15 -o /dev/null "$PING_URL" 2>/dev/null || true
