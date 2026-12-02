@@ -17,6 +17,7 @@ import { registerProcurement } from "./procurement";
 import { registerAutomation, applyRules, pageOnCall, supervisorNotice } from "./automation";
 import { registerKnowledge, kbTeamsReply } from "./knowledge";
 import { registerGovernance } from "./governance";
+import { registerItarianImport } from "./itarian-import";
 import { registerPush, pushTo } from "./push";
 import { registerAssetLife } from "./assetlife";
 import { registerItsm } from "./itsm";
@@ -548,6 +549,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerAutomation(app, requireAgent, requireAdmin);
   registerAssetLife(app, requireAgent);
   registerGovernance(app, requireAgent, requireAdmin);
+  registerItarianImport(app, requireAdmin);
   registerPush(app, requireAgent);
   registerPlanning(app, requireAgent, requireAdmin);
   registerQuotes(app, requireAgent, requireAdmin);

@@ -248,6 +248,20 @@ Use port 587 with `SMTP_SECURE=false` (the connection upgrades to TLS) or port 4
 
 **Limits:** Extra mailboxes (`EMAIL_EXTRA_MAILBOXES`) are Microsoft 365 only. Microsoft 365 (Exchange Online) itself no longer allows basic IMAP sign-in for most tenants, so use the Graph setup above for that. This path was tested only against local test IMAP and SMTP servers, not against a live Dovecot, Gmail or Exchange server, so check one real message end to end before relying on it.
 
+## Import tickets from ITarian (CSV)
+
+Admins can bring existing tickets over from an ITarian Service Desk CSV export. Open **Settings > Import**.
+
+1. In ITarian, open the ticket list, include closed tickets and the date range you need, and export to CSV. Include ticket number, subject, status, priority, help topic, requester, requester email, assigned staff, created date, closed date and description if the export lets you choose columns.
+2. Choose the file on the Import tab. The help desk matches columns by name (Ticket ID, Subject, Status, Priority, Help Topic, Requester, Assigned To, Created, Closed and similar). Fix any column that was matched wrongly.
+3. Review the status and priority matches, and choose a category or agent for values that had no match. Unmatched topics become Other and unmatched staff leave the ticket unassigned. The original value is kept in the description.
+4. Select **Check without importing**. It reports how many tickets would be added and writes nothing.
+5. Select **Import**. The whole file is saved in one step, so an error saves nothing.
+
+**Behavior:** Imported tickets keep their original created and closed dates, and the description starts with the original ITarian ticket number. No email, Teams card, page or push alert is sent, no automation rules run, and SLA clocks stay off so old tickets do not show as breached. Importing the same file again skips tickets already imported, matched by ticket number. Slash dates are read month first unless the file contains a day above 12. Comma, semicolon and tab separated files work. Up to 20,000 tickets per file.
+
+**Limits:** Replies, attachments and ITarian customer records are not part of a ticket list export, so they are not imported. A resolution or notes column becomes one internal note. This was tested with a sample file shaped like a typical export, not with a real ITarian export, so run the check step first and confirm the column matches.
+
 ## Email replies to requesters
 
 The help desk can email requesters from the same mailbox. Replies to those emails thread back into the ticket.

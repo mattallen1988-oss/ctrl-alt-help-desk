@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { GovernancePanel } from "@/components/governance";
 import { EmailIntakePanel } from "@/components/email-intake-panel";
+import { ImportPanel } from "@/components/import-panel";
 import { IntegrationInfo } from "@/components/workspace-tools";
 import { SupportTeamsPanel } from "@/components/support-teams";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -162,10 +163,12 @@ export default function SettingsPage() {
           <TabsTrigger value="automation" data-testid="tab-automation">Automation</TabsTrigger>
           <TabsTrigger value="requester-mail" data-testid="tab-requester-mail">Requester emails</TabsTrigger>
           <TabsTrigger value="governance" data-testid="tab-governance">Costs, retention &amp; backup</TabsTrigger>
+          <TabsTrigger value="import" data-testid="tab-import">Import</TabsTrigger>
           <TabsTrigger value="api" data-testid="tab-api">API</TabsTrigger>
         </TabsList>
         <TabsContent value="governance" className="max-w-4xl"><GovernancePanel /></TabsContent>
         <TabsContent value="email" className="max-w-4xl"><EmailIntakePanel /></TabsContent>
+        <TabsContent value="import" className="max-w-4xl"><ImportPanel /></TabsContent>
 
         <TabsContent value="security" className="max-w-4xl">
           <Row label="Require two-step sign-in" hint="Agents who sign in with a password must use an authenticator app code. Microsoft sign-in is exempt because Entra ID enforces its own MFA. Turn it on for your own account first (Account page).">
