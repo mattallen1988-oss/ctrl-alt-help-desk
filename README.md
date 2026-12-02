@@ -208,6 +208,46 @@ The optional Microsoft 365 commercial-cloud worker reads a dedicated mailbox's I
 
 Each eligible message opens a new ticket, unless its subject carries a ticket tag such as `[Ticket #42]` and it comes from that ticket's requester; then it is added to that ticket as a reply (see **Email replies to requesters** below). The first 20,000 characters of the plain-text body are imported. Up to 10 non-inline attachments per message are saved to the ticket as internal files. Sovereign-cloud endpoints are not included. To stop importing, set `EMAIL_INTAKE_ENABLED=false` and restart; re-enabling the same mailbox resumes its saved position.
 
+## Email without Microsoft 365 (IMAP and SMTP)
+
+Any mailbox that offers IMAP can open tickets, and any SMTP server can send the replies and alerts. Nothing in Microsoft 365 is needed. Setting `IMAP_HOST` selects IMAP; leaving it empty keeps the Microsoft 365 behavior above.
+
+1. Create a dedicated mailbox such as `helpdesk@example.gov` on your mail server (Dovecot, Postfix, Zimbra, Zoho, Fastmail, Google Workspace, an on-premises Exchange server with IMAP turned on, and similar).
+2. Create an app password if the provider offers one (required for Google Workspace with 2-step sign-in). Keep it on the server only.
+3. In `.env`, set:
+
+```
+EMAIL_INTAKE_ENABLED=true
+EMAIL_MAILBOX=helpdesk@example.gov
+IMAP_HOST=imap.example.gov
+IMAP_PORT=993
+IMAP_SECURE=true
+IMAP_USER=helpdesk@example.gov
+IMAP_PASSWORD=the-app-password
+IMAP_FOLDER=INBOX
+```
+
+4. To send replies and alerts through SMTP as well:
+
+```
+EMAIL_SEND_ENABLED=true
+SMTP_HOST=smtp.example.gov
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=helpdesk@example.gov
+SMTP_PASSWORD=the-app-password
+SMTP_FROM=Help Desk <helpdesk@example.gov>
+PUBLIC_URL=https://helpdesk.example.gov
+```
+
+Use port 587 with `SMTP_SECURE=false` (the connection upgrades to TLS) or port 465 with `SMTP_SECURE=true`. A relay that needs no sign-in can leave `SMTP_USER` empty. For an internal server with a self-signed certificate, set `IMAP_TLS_REJECT_UNAUTHORIZED=false` or `SMTP_TLS_REJECT_UNAUTHORIZED=false`.
+
+5. Restart (`docker compose up -d --force-recreate`), then open **Settings > Email intake**. The card should say **IMAP inbox**. Send a fresh message from another account and select **Check inbox now**.
+
+**Behavior:** The worker checks every minute and only reads. It never marks mail as read, moves it or deletes it. The first start ignores mail already in the folder. After a restart it resumes from the last message it handled, including mail that arrived during downtime. If the server renumbers the folder, it rereads mail received since activation and skips what it already handled. It skips the mailbox's own messages, automatic replies, bulk mail and bounces. Subjects tagged `[Ticket #42]` from the requester are added to that ticket, exactly as with Microsoft 365. Up to 10 attachments per message are saved to the ticket.
+
+**Limits:** Extra mailboxes (`EMAIL_EXTRA_MAILBOXES`) are Microsoft 365 only. Microsoft 365 (Exchange Online) itself no longer allows basic IMAP sign-in for most tenants, so use the Graph setup above for that. This path was tested only against local test IMAP and SMTP servers, not against a live Dovecot, Gmail or Exchange server, so check one real message end to end before relying on it.
+
 ## Email replies to requesters
 
 The help desk can email requesters from the same mailbox. Replies to those emails thread back into the ticket.

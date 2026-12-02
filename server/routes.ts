@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import {registerEntra,entraReady} from "./entra";
 import {registerWorkspace,supportUrl,intuneReady} from "./workspace-features";
 import { createEmailWorker, type MailReceipt, type MailFile } from "./email-intake";
+import { imapSelected } from "./imap-intake";
 import { registerAttachments, saveAttachment, portalAttachmentList } from "./attachments";
 import { audit, registerAudit } from "./audit";
 import { registerMfa, enforceMfa, mfaEnabled, verifyCode, mfaSetupRequired } from "./mfa";
@@ -504,7 +505,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   const email=createEmailWorker((input,receipt,files)=>emailIntake(input,receipt,files));
   email.start();
   // Extra intake mailboxes: EMAIL_EXTRA_MAILBOXES="gis@example.org:GIS,fleet@example.org:Fleet". They share the app credentials.
-  const extraMail = (process.env.EMAIL_EXTRA_MAILBOXES || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 10).map((x) => {
+  const extraMail = (imapSelected() ? "" : process.env.EMAIL_EXTRA_MAILBOXES || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 10).map((x) => {
     const i = x.lastIndexOf(":");
     const w = createEmailWorker((input, receipt, files) => emailIntake(input, receipt, files), { mailbox: i > 0 ? x.slice(0, i) : x, team: i > 0 ? x.slice(i + 1).trim() : "" });
     w.start();

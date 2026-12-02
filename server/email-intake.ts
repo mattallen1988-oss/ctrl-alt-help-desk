@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { sqlite } from "./storage";
 import { z } from "zod";
+import { createImapWorker, imapSelected } from "./imap-intake";
 
 export type MailReceipt={mailbox:string;key:string;team?:string};
 type Input={subject:string;description:string;requesterEmail:string;requesterName:string;type:string;priority:string;category:string};
@@ -29,6 +30,8 @@ function mapMessage(m:Msg,mailbox:string){
 }
 export type MailFile={name:string;bytes:Buffer};
 export function createEmailWorker(create:(input:Input,receipt:MailReceipt,files:()=>Promise<MailFile[]>)=>Promise<unknown>,opts:{mailbox?:string;team?:string}={}){
+  // IMAP_HOST selects plain IMAP; extra Microsoft mailboxes (opts.mailbox) always use Microsoft Graph
+  if(imapSelected()&&!opts.mailbox)return createImapWorker(create,{team:opts.team});
   const e=process.env, enabled=e.EMAIL_INTAKE_ENABLED==="true", mailbox=(opts.mailbox??e.EMAIL_MAILBOX??"").trim().toLowerCase();
   const tenant=e.EMAIL_TENANT_ID||"",client=e.EMAIL_CLIENT_ID||"",secret=e.EMAIL_CLIENT_SECRET||"";
   const guid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;

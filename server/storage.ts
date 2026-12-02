@@ -197,6 +197,9 @@ CREATE TABLE IF NOT EXISTS email_sync (
   mailbox TEXT PRIMARY KEY, activated TEXT NOT NULL, checkpoint TEXT NOT NULL, next_page TEXT,
   window_end TEXT, last_success TEXT
 );
+CREATE TABLE IF NOT EXISTS imap_sync (
+  scope TEXT PRIMARY KEY, activated TEXT NOT NULL, uid_validity TEXT, last_uid INTEGER NOT NULL DEFAULT 0, last_success TEXT
+);
 `);
 export const now = () => new Date().toISOString();
 

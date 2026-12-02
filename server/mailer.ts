@@ -1,6 +1,7 @@
 // Outbound email through Microsoft Graph (sendMail from the help desk mailbox).
 // Uses the same app registration as email intake; it also needs the Mail.Send application role.
 import { z } from "zod";
+import nodemailer from "nodemailer";
 import { sqlite, getSettings, now } from "./storage";
 
 sqlite.exec(`CREATE TABLE IF NOT EXISTS mail_log (
@@ -23,11 +24,38 @@ function cfg() {
   };
 }
 
+// Plain SMTP (any provider or an internal relay). Chosen when SMTP_HOST is set.
+function smtp() {
+  const e = process.env;
+  const host = (e.SMTP_HOST || "").trim();
+  const from = (e.SMTP_FROM || e.EMAIL_MAILBOX || "").trim();
+  const addr = (from.match(/<([^>]+)>/)?.[1] || from).trim().toLowerCase();
+  const secure = e.SMTP_SECURE === "true";
+  return { host, port: Number(e.SMTP_PORT) || (secure ? 465 : 587), secure, user: (e.SMTP_USER || "").trim(), pass: e.SMTP_PASSWORD || "", from, addr, strict: e.SMTP_TLS_REJECT_UNAUTHORIZED !== "false" };
+}
+export const smtpSelected = () => !!smtp().host;
+let transport: ReturnType<typeof nodemailer.createTransport> | null = null;
+function smtpTransport() {
+  if (transport) return transport;
+  const c = smtp();
+  transport = nodemailer.createTransport({
+    host: c.host, port: c.port, secure: c.secure, requireTLS: !c.secure && e_requireTls(),
+    auth: c.user ? { user: c.user, pass: c.pass } : undefined, tls: { rejectUnauthorized: c.strict },
+    connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000,
+  });
+  return transport;
+}
+const e_requireTls = () => process.env.SMTP_REQUIRE_TLS !== "false";
+
 export function mailReady() {
+  if (smtpSelected()) {
+    const c = smtp();
+    return process.env.EMAIL_SEND_ENABLED === "true" && z.email().safeParse(c.addr).success && (!c.user || !!c.pass);
+  }
   const c = cfg();
   return c.enabled && z.email().safeParse(c.mailbox).success && guid.test(c.tenant) && guid.test(c.client) && !!c.secret;
 }
-export const mailbox = () => cfg().mailbox;
+export const mailbox = () => (smtpSelected() ? smtp().addr : cfg().mailbox);
 
 async function auth() {
   if (token && Date.now() < expires) return token;
@@ -72,6 +100,18 @@ export async function sendMail(to: string[], subject: string, html: string, kind
   if (!mailReady()) {
     log("skipped", "Email sending is not configured");
     return "skipped";
+  }
+  if (smtpSelected()) {
+    try {
+      await smtpTransport().sendMail({ from: smtp().from, to: recipients, subject, html });
+      log("sent", null);
+      return "sent";
+    } catch (e: any) {
+      const m = e?.responseCode === 535 || e?.code === "EAUTH" ? "The mail server rejected the SMTP user name or password" : e?.code === "ECONNECTION" || e?.code === "ETIMEDOUT" || e?.code === "ESOCKET" ? `Cannot connect to the SMTP server ${smtp().host}:${smtp().port}` : `SMTP error: ${String(e?.message || e).slice(0, 160)}`;
+      log("failed", m);
+      console.warn("[mail]", m);
+      return "failed";
+    }
   }
   try {
     const c = cfg();
