@@ -2,7 +2,7 @@
 // and drag to move or resize a bar (or use the arrow keys on a focused bar).
 import { useMemo, useRef, useState } from "react";
 
-export type GRow = { key: string; label: string; sub?: string; start: string | null; end: string | null; done?: boolean; pct?: number; dependsOn?: string | null; group?: boolean };
+export type GRow = { key: string; label: string; sub?: string; start: string | null; end: string | null; done?: boolean; pct?: number; dependsOn?: string | null; group?: boolean; baseStart?: string | null; baseEnd?: string | null };
 export type Marker = { date: string; label: string };
 type Zoom = "day" | "week" | "month";
 
@@ -26,10 +26,10 @@ export function Gantt({ rows, markers = [], editable = false, onMove, zoom: zoom
 
   const dated = rows.filter((r) => r.start || r.end);
   const bounds = useMemo(() => {
-    const all = [...dated.flatMap((r) => [r.start ?? r.end!, r.end ?? r.start!]), ...markers.map((m) => m.date), today].map(n);
+    const all = [...dated.flatMap((r) => [r.start ?? r.end!, r.end ?? r.start!, ...(r.baseStart && r.baseEnd ? [r.baseStart, r.baseEnd] : [])]), ...markers.map((m) => m.date), today].map(n);
     const lo = Math.min(...all) - 3, hi = Math.max(...all) + 10;
     return { lo, days: Math.max(hi - lo, 28) };
-  }, [dated.map((r) => r.start + "" + r.end).join("|"), markers.map((m) => m.date).join("|")]);
+  }, [dated.map((r) => r.start + "" + r.end + (r.baseStart ?? "") + (r.baseEnd ?? "")).join("|"), markers.map((m) => m.date).join("|")]);
   const x = (d: number) => (d - bounds.lo) * dw;
   const width = bounds.days * dw;
   const idx = new Map(rows.map((r, i) => [r.key, i]));
@@ -76,7 +76,7 @@ export function Gantt({ rows, markers = [], editable = false, onMove, zoom: zoom
   return (
     <div className="rounded-md border" data-testid="gantt">
       {bare ? null : <div className="flex items-center justify-between gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
-        <span>{editable ? "Drag a bar to move it, drag an end to resize it, or focus a bar and use the arrow keys." : "Read-only timeline."}</span>
+        <span>{editable ? "Drag a bar to move it, drag an end to resize it, or focus a bar and use the arrow keys." : "Read-only timeline."}{rows.some((r) => r.baseStart) ? " The thin dark bar under a task is its baseline." : ""}</span>
         <div className="flex gap-1" role="group" aria-label="Zoom">
           {(["day", "week", "month"] as Zoom[]).map((z) => <button key={z} type="button" aria-pressed={zoom === z} onClick={() => (onZoom ? onZoom(z) : setZl(z))} className={`rounded border px-2 py-0.5 ${zoom === z ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`} data-testid={`gantt-zoom-${z}`}>{z === "day" ? "Days" : z === "week" ? "Weeks" : "Months"}</button>)}
         </div>
@@ -111,6 +111,12 @@ export function Gantt({ rows, markers = [], editable = false, onMove, zoom: zoom
               <defs><marker id="gh" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" className="fill-muted-foreground" /></marker></defs>
             </svg>
 
+            {rows.map((r, i) => {
+              if (!r.baseStart || !r.baseEnd || r.group) return null;
+              const bs = n(r.baseStart), be = n(r.baseEnd), cur = live(r);
+              const slip = cur.e - be;
+              return <div key={"base" + r.key} className="pointer-events-none absolute h-1.5 rounded-sm bg-foreground/45" style={{ left: x(bs), width: Math.max((be - bs + 1) * dw, 4), top: 32 + i * ROW + ROW - 8 }} data-testid={`gantt-base-${r.key}`} title={`Baseline ${fmt(r.baseStart)} to ${fmt(r.baseEnd)}${slip ? `, ${slip > 0 ? slip + " day(s) late" : -slip + " day(s) early"}` : ", on plan"}`} />;
+            })}
             {rows.map((r, i) => {
               if (!(r.start || r.end)) return null;
               const { s, e } = live(r);

@@ -75,3 +75,5 @@ A live demo with sample data is at https://ctrl-alt-merch.pplx.app. It has no li
 - Purchases approved before this version count as "other".
 - Forecast is a run rate, shown after 14 days.
 - Alert emails go to the saved addresses only, not to individual department heads.
+
+- Baselines: open a project, Timeline tab, and choose **Save baseline** to keep a copy of today's plan. Each task then shows a thin dark bar under it for its planned dates, and a line says how many tasks are behind plan, the worst slip in days, whether the target date moved, and how many tasks were added or removed since. **Reset baseline to now** replaces it with the current plan, and **Remove baseline** deletes it. Each project has one baseline. Saving, resetting and removing are written to the audit log and posted as internal project updates, never shown to the requester. Tasks without dates are not saved, and the project Timeline across all projects does not show baselines.

@@ -36,6 +36,7 @@ const Pill = ({ children, tone = "" }: { children: React.ReactNode; tone?: strin
 // ------------------------------------------------------------------ projects
 type Task = { id: number; title: string; assigneeId: number | null; assigneeName: string | null; due: string | null; done: boolean; start: string | null; pct: number; dependsOn: number | null };
 type Project = { id: number; name: string; description: string; ownerId: number | null; ownerName: string | null; priority: string; targetDate: string | null; startDate: string | null; budgetCents: number | null; status: string; requesterName: string; sourceTicket: number | null; progress: number; taskCount?: number; tasks: Task[]; tickets?: { id: number; subject: string; status: string }[]; updates?: { id: number; author: string; body: string; public: boolean; created: string }[] };
+type Baseline = { savedAt: string; savedBy: string; startDate: string | null; targetDate: string | null; tasks: { id: number; title: string; start: string; end: string; removed: boolean; slipDays: number | null }[]; summary: { slipped: number; maxSlipDays: number; added: number; removed: number; targetShiftDays: number } };
 type ProjectBudget = { budgetCents: number | null; spent: number; committed: number; remaining: number; pct: number; level: Level };
 const PSTATUS = ["planning", "active", "on_hold", "done", "cancelled"];
 
@@ -54,7 +55,7 @@ function TaskEditor({ t, tasks, agents, busy, onSave }: { t: Task; tasks: Task[]
 }
 
 function ProjectDetail({ id, onClose }: { id: number; onClose: () => void }) {
-  const { user } = useAuth();
+  const { user } = useAuth(); const { toast } = useToast();
   const q = useQuery<Project>({ queryKey: [`/api/projects/${id}`] });
   const agents = useAgents();
   const [task, setTask] = useState(""), [update, setUpdate] = useState(""), [pub, setPub] = useState(true), [tk, setTk] = useState("");
@@ -65,6 +66,10 @@ function ProjectDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const toggle = useMutation({ mutationFn: (t: Task) => api("PUT", `/api/projects/${id}/tasks/${t.id}`, { title: t.title, assigneeId: t.assigneeId, due: t.due, done: !t.done }), ...s });
   const sched = useMutation({ mutationFn: ({ t, ...b }: { t: Task; start?: string | null; due?: string | null; pct?: number; dependsOn?: number | null; assigneeId?: number | null }) => api("PUT", `/api/projects/${id}/tasks/${t.id}`, { title: t.title, assigneeId: t.assigneeId, due: t.due, done: t.done, ...b }), ...useSave([`/api/projects/${id}`, "/api/projects", `/api/projects/${id}/budget`, "/api/projects/timeline"]) });
   const budget = useQuery<ProjectBudget>({ queryKey: [`/api/projects/${id}/budget`] });
+  const base = useQuery<Baseline | null>({ queryKey: [`/api/projects/${id}/baseline`] });
+  const baseDone = () => { queryClient.invalidateQueries({ queryKey: [`/api/projects/${id}/baseline`] }); queryClient.invalidateQueries({ queryKey: [`/api/projects/${id}`] }); };
+  const saveBase = useMutation({ mutationFn: () => api("PUT", `/api/projects/${id}/baseline`), onSuccess: baseDone, onError: (e: Error) => toast({ title: e.message, variant: "destructive" }) });
+  const dropBase = useMutation({ mutationFn: () => api("DELETE", `/api/projects/${id}/baseline`), onSuccess: baseDone, onError: (e: Error) => toast({ title: e.message, variant: "destructive" }) });
   const [ts, setTs] = useState(""), [te, setTe] = useState(""), [edit, setEdit] = useState<number | null>(null), [zoom, setZoom] = useState<"day" | "week" | "month">("week"), [bud, setBud] = useState("");
   const delTask = useMutation({ mutationFn: (t: Task) => api("DELETE", `/api/projects/${id}/tasks/${t.id}`), ...s });
   const post = useMutation({ mutationFn: () => api("POST", `/api/projects/${id}/updates`, { body: update, public: pub }), ...useSave([`/api/projects/${id}`], () => setUpdate("")) });
@@ -110,9 +115,15 @@ function ProjectDetail({ id, onClose }: { id: number; onClose: () => void }) {
               </TabsContent>
               <TabsContent value="timeline">
                 <Gantt editable zoom={zoom} onZoom={setZoom}
-                  rows={p.tasks.map((t): GRow => ({ key: String(t.id), label: t.title, start: t.start ?? t.due, end: t.due ?? t.start, done: t.done, pct: t.pct, dependsOn: t.dependsOn ? String(t.dependsOn) : null }))}
+                  rows={p.tasks.map((t): GRow => { const bt = base.data?.tasks.find((x) => x.id === t.id); return { key: String(t.id), label: t.title, start: t.start ?? t.due, end: t.due ?? t.start, done: t.done, pct: t.pct, dependsOn: t.dependsOn ? String(t.dependsOn) : null, baseStart: bt?.start, baseEnd: bt?.end }; })}
                   markers={[...(p.startDate ? [{ date: p.startDate, label: "Start" }] : []), ...(p.targetDate ? [{ date: p.targetDate, label: "Target" }] : [])]}
                   onMove={(key, start, end) => { const t = p.tasks.find((x) => String(x.id) === key); if (t) sched.mutate({ t, start, due: end }); }} />
+                <div className="mt-2 space-y-1 text-xs" data-testid="baseline-box">
+                  {base.data ? <>
+                    <p className="text-muted-foreground">Baseline saved {fmtDate(base.data.savedAt)} by {base.data.savedBy}. {base.data.summary.slipped ? `${base.data.summary.slipped} task${base.data.summary.slipped === 1 ? "" : "s"} behind plan, worst by ${base.data.summary.maxSlipDays} day${base.data.summary.maxSlipDays === 1 ? "" : "s"}.` : "No task is behind plan."}{base.data.summary.targetShiftDays ? ` Target date moved ${Math.abs(base.data.summary.targetShiftDays)} day${Math.abs(base.data.summary.targetShiftDays) === 1 ? "" : "s"} ${base.data.summary.targetShiftDays > 0 ? "later" : "earlier"}.` : ""}{base.data.summary.added ? ` ${base.data.summary.added} task${base.data.summary.added === 1 ? "" : "s"} added since.` : ""}{base.data.summary.removed ? ` ${base.data.summary.removed} removed since.` : ""}</p>
+                    <div className="flex gap-2"><Button size="sm" variant="outline" disabled={saveBase.isPending} onClick={() => window.confirm("Replace the baseline with the current schedule? The old one is lost.") && saveBase.mutate()} data-testid="button-baseline-reset">Reset baseline to now</Button><Button size="sm" variant="outline" disabled={dropBase.isPending} onClick={() => window.confirm("Remove the baseline?") && dropBase.mutate()}>Remove baseline</Button></div>
+                  </> : <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" disabled={saveBase.isPending} onClick={() => saveBase.mutate()} data-testid="button-baseline-save">Save baseline</Button><span className="text-muted-foreground">Saves today's schedule so you can see later where tasks slipped.</span></div>}
+                </div>
                 {p.tasks.some((t) => !t.start && !t.due) ? <p className="mt-2 text-xs text-muted-foreground">Tasks without dates are not drawn. Open one in the Tasks tab to add its dates.</p> : null}
               </TabsContent>
             </Tabs></section>

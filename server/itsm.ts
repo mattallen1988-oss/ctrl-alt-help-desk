@@ -10,6 +10,7 @@ import { every, lastRun, markRun, localDate, addDays } from "./jobs";
 import { listAttachments } from "./attachments";
 
 sqlite.exec(`
+CREATE TABLE IF NOT EXISTS project_baselines (project_id INTEGER PRIMARY KEY, saved_at TEXT NOT NULL, saved_by TEXT NOT NULL, start_date TEXT, target_date TEXT, tasks TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS projects (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', owner_id INTEGER, priority TEXT NOT NULL DEFAULT 'normal',
   target_date TEXT, status TEXT NOT NULL DEFAULT 'planning', requester_name TEXT NOT NULL DEFAULT '', requester_email TEXT NOT NULL DEFAULT '',
@@ -104,6 +105,49 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
       .map((p) => { const v = pView(p); return { id: v.id, name: v.name, ownerName: v.ownerName, ownerId: v.ownerId, department: v.department, status: v.status, startDate: v.startDate, targetDate: v.targetDate, progress: v.progress,
         tasks: v.tasks.filter((t) => t.due || t.start).map((t) => ({ id: t.id, title: t.title, start: t.start ?? t.due, end: t.due ?? t.start, done: t.done, pct: t.pct, dependsOn: t.dependsOn })) }; });
   }));
+  // Baseline: a saved copy of the plan to compare against. One per project; saving again replaces it.
+  type BaseTask = { id: number; title: string; start: string; end: string };
+  const baselineView = (id: number) => {
+    const b = sqlite.prepare("SELECT * FROM project_baselines WHERE project_id=?").get(id) as { saved_at: string; saved_by: string; start_date: string | null; target_date: string | null; tasks: string } | undefined;
+    if (!b) return null;
+    const base = JSON.parse(b.tasks) as BaseTask[];
+    const cur = pView(pGet(id)).tasks;
+    const byId = new Map(cur.map((t) => [t.id, t]));
+    const tasks = base.map((bt) => {
+      const t = byId.get(bt.id);
+      const end = t ? (t.due ?? t.start) : null;
+      return { ...bt, removed: !t, slipDays: end ? dayN(end) - dayN(bt.end) : null };
+    });
+    const slips = tasks.filter((t) => t.slipDays !== null && t.slipDays > 0);
+    const added = cur.filter((t) => (t.due || t.start) && !base.some((bt) => bt.id === t.id)).length;
+    const tp = pGet(id).target_date;
+    return {
+      savedAt: b.saved_at, savedBy: b.saved_by, startDate: b.start_date, targetDate: b.target_date, tasks,
+      summary: {
+        slipped: slips.length, maxSlipDays: slips.reduce((m, t) => Math.max(m, t.slipDays!), 0), added, removed: tasks.filter((t) => t.removed).length,
+        targetShiftDays: b.target_date && tp ? dayN(tp) - dayN(b.target_date) : 0,
+      },
+    };
+  };
+  app.get("/api/projects/:id/baseline", agent, wrap((req) => { const id = Number(req.params.id); pGet(id); return baselineView(id); }));
+  app.put("/api/projects/:id/baseline", agent, wrap((req) => {
+    const id = Number(req.params.id); const p = pGet(id);
+    const tasks: BaseTask[] = pView(p).tasks.filter((t) => t.due || t.start).map((t) => ({ id: t.id, title: t.title, start: (t.start ?? t.due)!, end: (t.due ?? t.start)! }));
+    if (!tasks.length) throw err(400, "Give at least one task a start or due date before saving a baseline");
+    const had = !!sqlite.prepare("SELECT 1 FROM project_baselines WHERE project_id=?").get(id);
+    sqlite.prepare("INSERT INTO project_baselines(project_id,saved_at,saved_by,start_date,target_date,tasks) VALUES(?,?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET saved_at=excluded.saved_at, saved_by=excluded.saved_by, start_date=excluded.start_date, target_date=excluded.target_date, tasks=excluded.tasks")
+      .run(id, now(), actorOf(req).name, p.start_date, p.target_date, JSON.stringify(tasks));
+    postUpdate(id, actorOf(req).name, had ? "Baseline replaced with the current schedule" : "Baseline saved from the current schedule", false);
+    audit(req.user, had ? "project.baseline_reset" : "project.baseline_save", p.name, req.ip);
+    return baselineView(id);
+  }));
+  app.delete("/api/projects/:id/baseline", agent, wrap((req) => {
+    const id = Number(req.params.id); const p = pGet(id);
+    if (!sqlite.prepare("DELETE FROM project_baselines WHERE project_id=?").run(id).changes) throw err(404, "No baseline saved");
+    postUpdate(id, actorOf(req).name, "Baseline removed", false);
+    audit(req.user, "project.baseline_remove", p.name, req.ip);
+    return { ok: true };
+  }));
   app.get("/api/projects/:id", agent, wrap((req) => pDetail(Number(req.params.id))));
   app.post("/api/projects", agent, wrap((req) => {
     const b = parse(projectBody, req.body); activeUser(b.ownerId);
@@ -122,7 +166,7 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
   }));
   app.delete("/api/projects/:id", admin, wrap((req) => {
     const id = Number(req.params.id); const p = pGet(id);
-    sqlite.transaction(() => { for (const t of ["project_tasks", "project_updates", "project_tickets"]) sqlite.prepare(`DELETE FROM ${t} WHERE project_id=?`).run(id); sqlite.prepare("DELETE FROM projects WHERE id=?").run(id); })();
+    sqlite.transaction(() => { for (const t of ["project_tasks", "project_updates", "project_tickets", "project_baselines"]) sqlite.prepare(`DELETE FROM ${t} WHERE project_id=?`).run(id); sqlite.prepare("DELETE FROM projects WHERE id=?").run(id); })();
     audit(req.user, "project.delete", p.name, req.ip);
     return { ok: true };
   }));
