@@ -70,7 +70,7 @@ A live demo with sample data is at https://ctrl-alt-merch.pplx.app. It has no li
 
 ## Limits
 
-- Finish-to-start dependencies only. No critical path, baselines or resource leveling.
+- Finish-to-start dependencies only. No critical path or resource leveling.
 - Netting is per ticket and category. A cost recorded under a different category than the approval does not release it.
 - Purchases approved before this version count as "other".
 - Forecast is a run rate, shown after 14 days.
