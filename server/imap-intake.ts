@@ -38,7 +38,8 @@ export function createImapWorker(
   const enabled = process.env.EMAIL_INTAKE_ENABLED === "true";
   const ready = enabled && !!c.host && !!c.user && !!c.pass && z.email().safeParse(c.mailbox).success;
   const scope = `imap:${c.host}:${c.user.toLowerCase()}:${c.folder}`;
-  let running = false, error = "", retryAt = 0, failures = 0;
+  let running = false, error = "", retryAt = 0, failures = 0, stopped = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
   const clock = () => new Date().toISOString();
   const row = () => sqlite.prepare("SELECT * FROM imap_sync WHERE scope=?").get(scope) as State | undefined;
   const init = () => { sqlite.prepare("INSERT OR IGNORE INTO imap_sync(scope,activated) VALUES(?,?)").run(scope, clock()); };
@@ -54,7 +55,7 @@ export function createImapWorker(
   }
 
   async function run() {
-    if (!ready || running || Date.now() < retryAt) return;
+    if (!ready || running || stopped || Date.now() < retryAt) return;
     running = true;
     const client = new ImapFlow({ host: c.host, port: c.port, secure: c.secure, auth: { user: c.user, pass: c.pass }, logger: false, tls: { rejectUnauthorized: c.strictTls }, socketTimeout: 60_000, greetingTimeout: 20_000, connectionTimeout: 20_000 });
     client.on("error", () => {});
@@ -125,7 +126,8 @@ export function createImapWorker(
 
   return {
     team: opts.team || "", run,
-    start() { if (ready) { init(); void run(); setInterval(() => void run(), interval).unref(); } },
+    start() { if (ready) { init(); void run(); timer = setInterval(() => void run(), interval); timer.unref(); } },
+    stop() { stopped = true; if (timer) clearInterval(timer); },
     status() {
       const s = ready ? row() : undefined;
       return {

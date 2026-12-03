@@ -37,7 +37,8 @@ export function createEmailWorker(create:(input:Input,receipt:MailReceipt,files:
   const guid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
   const ready=enabled&&z.email().safeParse(mailbox).success&&guid.test(tenant)&&guid.test(client)&&!!secret;
   const scope=tenant.toLowerCase()+":"+mailbox;
-  let running=false, error="",retryAt=0,token="",expires=0,failures=0;
+  let running=false, error="",retryAt=0,token="",expires=0,failures=0,stopped=false;
+  let timer:ReturnType<typeof setInterval>|undefined;
   const row=()=>sqlite.prepare("SELECT * FROM email_sync WHERE mailbox=?").get(scope) as Sync|undefined;
   const clock=()=>new Date().toISOString();
   function init(){const t=clock();sqlite.prepare("INSERT OR IGNORE INTO email_sync(mailbox,activated,checkpoint) VALUES(?,?,?)").run(scope,t,t);}
@@ -48,7 +49,7 @@ export function createEmailWorker(create:(input:Input,receipt:MailReceipt,files:
     token=r.access_token;expires=Date.now()+Math.max(0,(Number(r.expires_in)||3600)-90)*1000;return token;
   }
   async function run(){
-    if(!ready||running||Date.now()<retryAt)return;
+    if(!ready||running||stopped||Date.now()<retryAt)return;
     running=true;
     try{
       init();const s=row()!, end=s.window_end||clock(), start=new Date(Math.max(Date.parse(s.activated),Date.parse(s.checkpoint)-300000)).toISOString();
@@ -88,7 +89,7 @@ export function createEmailWorker(create:(input:Input,receipt:MailReceipt,files:
       console.warn("[email intake]",error);
     }finally{running=false;}
   }
-  return {team:opts.team||"",run,start(){if(ready){init();void run();setInterval(()=>void run(),interval).unref();}},status(){
+  return {team:opts.team||"",run,start(){if(ready){init();void run();timer=setInterval(()=>void run(),interval);timer.unref();}},stop(){stopped=true;if(timer)clearInterval(timer);},status(){
     const s=ready?row():undefined;
     return {enabled,ready,mailbox,running,error:enabled&&!ready?"Missing or invalid EMAIL_* configuration. Check the server environment.":error,lastSuccess:s?.last_success||null,activated:s?.activated||null,retryAt:retryAt>Date.now()?new Date(retryAt).toISOString():null,
       imported:ready?(sqlite.prepare("SELECT COUNT(*) n FROM email_receipts WHERE mailbox=?").get(scope) as {n:number}).n:0};

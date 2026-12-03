@@ -46,6 +46,8 @@ function smtpTransport() {
   return transport;
 }
 const e_requireTls = () => process.env.SMTP_REQUIRE_TLS !== "false";
+/** Forget cached connections after the email settings change. */
+export function resetMailer() { try { transport?.close(); } catch { /* ignore */ } transport = null; token = ""; expires = 0; }
 
 export function mailReady() {
   if (smtpSelected()) {

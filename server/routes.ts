@@ -3,6 +3,7 @@ import type { Server } from "node:http";
 import crypto from "node:crypto";
 import {registerEntra,entraReady} from "./entra";
 import {registerWorkspace,supportUrl,intuneReady} from "./workspace-features";
+import { loadMailConfig, registerMailConfig } from "./mail-config";
 import { createEmailWorker, type MailReceipt, type MailFile } from "./email-intake";
 import { imapSelected } from "./imap-intake";
 import { registerAttachments, saveAttachment, portalAttachmentList } from "./attachments";
@@ -503,15 +504,25 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.use("/api", authenticate);
   app.use("/api", enforceMfa);
-  const email=createEmailWorker((input,receipt,files)=>emailIntake(input,receipt,files));
-  email.start();
+  loadMailConfig();
   // Extra intake mailboxes: EMAIL_EXTRA_MAILBOXES="gis@example.org:GIS,fleet@example.org:Fleet". They share the app credentials.
-  const extraMail = (imapSelected() ? "" : process.env.EMAIL_EXTRA_MAILBOXES || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 10).map((x) => {
-    const i = x.lastIndexOf(":");
-    const w = createEmailWorker((input, receipt, files) => emailIntake(input, receipt, files), { mailbox: i > 0 ? x.slice(0, i) : x, team: i > 0 ? x.slice(i + 1).trim() : "" });
-    w.start();
-    return w;
-  });
+  // The workers are rebuilt when an admin saves email settings in the app.
+  let email: ReturnType<typeof createEmailWorker>;
+  let extraMail: ReturnType<typeof createEmailWorker>[] = [];
+  const startMail = () => {
+    email?.stop?.();
+    extraMail.forEach((w) => w.stop?.());
+    email = createEmailWorker((input, receipt, files) => emailIntake(input, receipt, files));
+    email.start();
+    extraMail = (imapSelected() ? "" : process.env.EMAIL_EXTRA_MAILBOXES || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 10).map((x) => {
+      const i = x.lastIndexOf(":");
+      const w = createEmailWorker((input, receipt, files) => emailIntake(input, receipt, files), { mailbox: i > 0 ? x.slice(0, i) : x, team: i > 0 ? x.slice(i + 1).trim() : "" });
+      w.start();
+      return w;
+    });
+  };
+  startMail();
+  registerMailConfig(app, requireAdmin, { restart: startMail });
   app.get("/api/settings/email-intake",requireAdmin,(_req,res)=>res.json({ ...email.status(), extra: extraMail.map((w) => ({ ...w.status(), team: w.team })) }));
   app.post("/api/settings/email-intake/check",requireAdmin,async(_req,res)=>{
     await Promise.all([email.run(), ...extraMail.map((w) => w.run())]);res.json({ ...email.status(), extra: extraMail.map((w) => ({ ...w.status(), team: w.team })) });

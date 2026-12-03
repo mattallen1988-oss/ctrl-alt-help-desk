@@ -17,6 +17,7 @@ Each integration is optional. Settings are under **Settings** in the admin menu,
 ## Email
 
 - **Email to ticket:** a Microsoft 365 mailbox is read through Microsoft Graph, and each message opens a ticket. Replies from the requester attach to the same ticket.
+- **Email settings in the app:** admins can enter the mail service, address, login name and app password under Settings, Email intake, then use Test connection and Save. No restart or `.env` edit is needed, and saved settings override `.env`. The password is stored encrypted. Use a dedicated mailbox.
 - **Email without Microsoft 365:** set `IMAP_HOST` (and `IMAP_USER`, `IMAP_PASSWORD`, `EMAIL_MAILBOX`, `EMAIL_INTAKE_ENABLED=true`) to read any IMAP mailbox instead. The help desk only reads the mailbox, never moves or deletes mail, and ignores mail already there at first start. Extra mailboxes work only with Microsoft 365. Exchange Online mostly blocks basic IMAP sign-in, so use the Graph setup for it.
 - **Sending without Microsoft 365:** set `SMTP_HOST`, `SMTP_PORT` (587 with `SMTP_SECURE=false`, or 465 with `true`), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` and `EMAIL_SEND_ENABLED=true`. IMAP and SMTP were tested only against local test servers, so send one real message end to end before relying on them.
 - **Replies to requesters:** set `EMAIL_SEND_ENABLED=true`, give the app the Graph **Mail.Send** application permission scoped to the help desk mailbox, and set `PUBLIC_URL` so links in emails work.

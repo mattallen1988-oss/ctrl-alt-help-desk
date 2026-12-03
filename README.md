@@ -282,6 +282,18 @@ The backup scripts in `deploy/` make one encrypted archive (database and attachm
 
 **Limits:** Tested with a stand-in for rclone and Docker, not a real cloud or SSH server, so run steps 5 and 6 once and look at the result before relying on it. The SSH (`RSYNC_TARGET`) path was not run at all here. Lose the passphrase and the backups are unreadable. A backup contains secrets, so keep the destination private.
 
+## Email settings in the app
+
+Admins can enter the email settings in the app instead of editing `.env`. Open Settings, then Email intake.
+
+1. Choose the mail service (iCloud Mail, Gmail, Other IMAP and SMTP, or Microsoft 365 Graph). The server names and ports fill in for iCloud and Gmail.
+2. Enter the help desk address, the login name and an app password.
+3. Turn on "Open tickets from incoming email" and, if wanted, "Send replies and alerts by email".
+4. Choose Test connection. If the login name is rejected, the test tries the name part and the full address and fills in the one that works.
+5. Choose Save. The new settings take effect at once, with no restart. "Send test email to me" confirms sending.
+
+Saved settings override the matching `.env` values. "Use server settings" removes them and goes back to `.env`. The password is encrypted with a key in `DATA_DIR/mail.key` (or `MAIL_SECRET_KEY` if set) and is never shown again. After a restore onto a new server, enter the password again. Use a dedicated mailbox, because every new message in the watched folder becomes a ticket. Extra Microsoft 365 mailboxes still use `EMAIL_EXTRA_MAILBOXES`.
+
 ## Email replies to requesters
 
 The help desk can email requesters from the same mailbox. Replies to those emails thread back into the ticket.
