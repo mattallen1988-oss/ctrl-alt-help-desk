@@ -25,6 +25,7 @@ import { BudgetsPage } from "@/pages/budgets";
 import { VendorsPage } from "@/pages/vendors";
 import { PublicSafetyPage } from "@/pages/public-safety";
 import { ProjectsPage, ChangesPage, ProblemsPage, ContractsPage } from "@/pages/itsm";
+import { WallboardPage } from "@/pages/wallboard";
 import { AccessPage, AuditPage, MfaSetupScreen, RecurringPage } from "@/pages/operations";
 
 function AgentRoutes() {
@@ -97,6 +98,7 @@ function Gate() {
   if (loading) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">Loading...</div>;
   if (!user) return <LoginPage />;
   if (mfaSetupRequired) return <MfaSetupScreen />;
+  if (location === "/wallboard" || location.startsWith("/wallboard?")) return <WallboardPage />;
   return <AgentRoutes />;
 }
 

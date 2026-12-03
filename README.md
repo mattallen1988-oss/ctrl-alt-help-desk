@@ -294,6 +294,16 @@ Admins can enter the email settings in the app instead of editing `.env`. Open S
 
 Saved settings override the matching `.env` values. "Use server settings" removes them and goes back to `.env`. The password is encrypted with a key in `DATA_DIR/mail.key` (or `MAIL_SECRET_KEY` if set) and is never shown again. After a restore onto a new server, enter the password again. Use a dedicated mailbox, because every new message in the watched folder becomes a ticket. Extra Microsoft 365 mailboxes still use `EMAIL_EXTRA_MAILBOXES`.
 
+## Wallboard
+
+A full-screen, read-only summary for a wall display. Sign in as an agent, then open the Monitor icon in the top bar, or go to `https://your-host/#/wallboard`.
+
+- Tiles show open, unassigned, critical or high, SLA breached, SLA at risk, opened today, resolved today and the oldest open ticket.
+- "Needs attention" lists up to 10 tickets, with major incidents first, then breached SLAs, then critical, soon-to-breach, high and unassigned tickets.
+- The page refreshes every 20 seconds. If the data stops updating it turns red and says "Out of date".
+- Requester names, emails and phone numbers are never sent to the wallboard. Tickets with a CJIS flag show "Restricted ticket" instead of their subject. Add `?subjects=0` to the address, as in `#/wallboard?subjects=0`, to hide every subject on a screen that visitors can see.
+- The display needs a signed-in agent session. Use a dedicated agent account with the Agent role for the screen, and sign out of it if the screen is moved. If the session expires, the page returns to the sign-in screen.
+
 ## Email replies to requesters
 
 The help desk can email requesters from the same mailbox. Replies to those emails thread back into the ticket.

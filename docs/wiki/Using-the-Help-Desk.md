@@ -51,3 +51,7 @@ Share `https://your-helpdesk/#/submit` on your intranet or in Teams. Staff choos
 ## Merging duplicates
 
 Select two or more tickets in the queue, or open a ticket and choose **Merge**. Pick the main ticket. The conversation, time and approvals move over, the duplicate closes, and each requester keeps a private status link.
+
+## Wallboard
+
+Open the Monitor icon in the top bar (or `#/wallboard`) for a full-screen, read-only summary for a wall display. It shows ticket counts, SLA risk, the tickets that need attention, and open tickets by team and by agent, and refreshes every 20 seconds. Requester details are never shown, CJIS-flagged tickets show "Restricted ticket", and `#/wallboard?subjects=0` hides all subjects. The screen needs a signed-in agent session, so use a dedicated account.

@@ -47,7 +47,7 @@ import {
   AlertTriangle,
   FileText,
   Zap,
-  PiggyBank, Store, Siren,
+  PiggyBank, Store, Siren, Monitor,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Initials } from "./common";
@@ -234,6 +234,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2">
             <SidebarTrigger data-testid="button-sidebar-toggle" />
             <div className="flex items-center gap-1">
+              <Button variant="ghost" size="icon" asChild aria-label="Open wallboard" title="Wallboard" data-testid="button-wallboard"><a href="#/wallboard" target="_blank" rel="noreferrer"><Monitor /></a></Button>
               <Button variant="ghost" size="icon" onClick={toggle} aria-label="Toggle dark mode" data-testid="button-theme">
                 {dark ? <Sun /> : <Moon />}
               </Button>

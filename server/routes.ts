@@ -3,6 +3,7 @@ import type { Server } from "node:http";
 import crypto from "node:crypto";
 import {registerEntra,entraReady} from "./entra";
 import {registerWorkspace,supportUrl,intuneReady} from "./workspace-features";
+import { registerWallboard } from "./wallboard";
 import { loadMailConfig, registerMailConfig } from "./mail-config";
 import { createEmailWorker, type MailReceipt, type MailFile } from "./email-intake";
 import { imapSelected } from "./imap-intake";
@@ -565,6 +566,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerPlanning(app, requireAgent, requireAdmin);
   registerQuotes(app, requireAgent, requireAdmin);
   registerPublicSafety(app, requireAgent, requireAdmin);
+  registerWallboard(app, requireAgent);
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });
   registerRequester(app, { limiter, ipOf });
   registerEntra(app);
