@@ -296,7 +296,7 @@ Saved settings override the matching `.env` values. "Use server settings" remove
 
 ## Wallboard
 
-A full-screen, read-only summary for a wall display. Sign in as an agent, then open the Monitor icon in the top bar, or go to `https://your-host/#/wallboard`.
+A full-screen, read-only summary for a wall display. Sign in as an agent, then open the Monitor icon in the top bar, go to Settings, Wallboard and choose Open wallboard in a new tab, or go to `https://your-host/#/wallboard`.
 
 - Tiles show open, unassigned, critical or high, SLA breached, SLA at risk, opened today, resolved today and the oldest open ticket.
 - "Needs attention" lists up to 10 tickets, with major incidents first, then breached SLAs, then critical, soon-to-breach, high and unassigned tickets.

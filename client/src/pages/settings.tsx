@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { api, queryClient } from "@/lib/queryClient";
 import { PageHeader, cap } from "@/components/common";
-import { Copy, KeyRound, Send, PlugZap } from "lucide-react";
+import { Copy, KeyRound, Send, PlugZap, Monitor } from "lucide-react";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -163,12 +163,31 @@ export default function SettingsPage() {
           <TabsTrigger value="automation" data-testid="tab-automation">Automation</TabsTrigger>
           <TabsTrigger value="requester-mail" data-testid="tab-requester-mail">Requester emails</TabsTrigger>
           <TabsTrigger value="governance" data-testid="tab-governance">Costs, retention &amp; backup</TabsTrigger>
+          <TabsTrigger value="wallboard" data-testid="tab-wallboard">Wallboard</TabsTrigger>
           <TabsTrigger value="import" data-testid="tab-import">Import</TabsTrigger>
           <TabsTrigger value="api" data-testid="tab-api">API</TabsTrigger>
         </TabsList>
         <TabsContent value="governance" className="max-w-4xl"><GovernancePanel /></TabsContent>
         <TabsContent value="email" className="max-w-4xl"><EmailIntakePanel /></TabsContent>
         <TabsContent value="import" className="max-w-4xl"><ImportPanel /></TabsContent>
+        <TabsContent value="wallboard" className="max-w-4xl">
+          <div className="space-y-4 py-4">
+            <p className="text-sm text-muted-foreground">
+              A full-screen, read-only summary for a wall display. It shows ticket counts, SLA risk and the tickets that need attention, and refreshes every 20 seconds. Requester names, emails and phone numbers are never shown, and CJIS-flagged tickets show "Restricted ticket".
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild data-testid="button-open-wallboard">
+                <a href="#/wallboard" target="_blank" rel="noopener noreferrer"><Monitor className="mr-2 h-4 w-4" />Open wallboard in a new tab</a>
+              </Button>
+              <Button asChild variant="outline" data-testid="button-open-wallboard-hidden">
+                <a href="#/wallboard?subjects=0" target="_blank" rel="noopener noreferrer">Open with subjects hidden</a>
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              The screen needs a signed-in agent session. Use a dedicated agent account for the TV.
+            </p>
+          </div>
+        </TabsContent>
 
         <TabsContent value="security" className="max-w-4xl">
           <Row label="Require two-step sign-in" hint="Agents who sign in with a password must use an authenticator app code. Microsoft sign-in is exempt because Entra ID enforces its own MFA. Turn it on for your own account first (Account page).">
