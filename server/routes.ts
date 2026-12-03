@@ -146,6 +146,7 @@ function limiter(max: number, windowMs: number) {
   };
 }
 const loginLimit = limiter(10, 15 * 60000);
+const accountLimit = limiter(8, 15 * 60000);
 const portalLimit = limiter(10, 60 * 60000);
 const lookupLimit = limiter(30, 15 * 60000);
 
@@ -588,6 +589,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (!loginLimit(ipOf(req))) return res.status(429).json({ message: "Too many attempts. Try again in 15 minutes." });
     const body = parse(loginSchema.extend({ code: z.string().max(12).optional() }), req.body, res);
     if (!body) return;
+    // Also limit per account, so guesses spread across many addresses still hit a wall.
+    if (!accountLimit(body.email.toLowerCase())) return res.status(429).json({ message: "Too many attempts. Try again in 15 minutes." });
     const u = userStore.byEmail(body.email);
     if (!u || !u.active || !verifyPassword(body.password, u.passwordHash)) {
       audit({ id: u?.id ?? null, name: body.email }, "login.failed", "Wrong email or password", ipOf(req));
