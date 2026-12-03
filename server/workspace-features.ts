@@ -38,10 +38,10 @@ export function registerWorkspace(app:Express,agent:RequestHandler,admin:Request
     const email=t.requesterEmail.trim().toLowerCase();if(!email)return res.json({configured:true,devices:[]});
     try{
       const q=new URLSearchParams({"$filter":`userPrincipalName eq '${email.replace(/'/g,"''")}'`,"$select":"id,deviceName,userPrincipalName,operatingSystem,osVersion,complianceState,lastSyncDateTime,serialNumber","$top":"50"});
-      const devices=[];let url:string|null="https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?"+q;
+      const devices=[];let url:string|null=(process.env.MS_GRAPH_BASE||"https://graph.microsoft.com")+"/v1.0/deviceManagement/managedDevices?"+q;
       const token=await intuneToken();
       while(url&&devices.length<100){
-        if(new URL(url).origin!=="https://graph.microsoft.com")throw Error("Unexpected paging URL");
+        if(new URL(url).origin!==new URL(process.env.MS_GRAPH_BASE||"https://graph.microsoft.com").origin)throw Error("Unexpected paging URL");
         const r:Response=await fetch(url,{redirect:"error",headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(12000)});
         if(!r.ok)throw Error(`Graph returned HTTP ${r.status}`);
         const j:any=await r.json();
@@ -62,9 +62,10 @@ const guid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export function intuneReady(){return guid.test(process.env.INTUNE_TENANT_ID||"")&&guid.test(process.env.INTUNE_CLIENT_ID||"")&&!!process.env.INTUNE_CLIENT_SECRET;}
 export function supportUrl(){try{const u=new URL(process.env.REMOTE_SUPPORT_URL||"");return u.protocol==="https:"&&!u.username&&!u.password&&!u.search&&!u.hash?u.href:"";}catch{return "";}}
 let cached="",until=0;
+export function resetIntune(){cached="";until=0;}
 async function intuneToken(){
   if(cached&&Date.now()<until)return cached;
   const e=process.env;
-  const r=await fetch(`https://login.microsoftonline.com/${e.INTUNE_TENANT_ID}/oauth2/v2.0/token`,{method:"POST",redirect:"error",signal:AbortSignal.timeout(12000),body:new URLSearchParams({grant_type:"client_credentials",scope:"https://graph.microsoft.com/.default",client_id:e.INTUNE_CLIENT_ID!,client_secret:e.INTUNE_CLIENT_SECRET!})});
+  const r=await fetch(`${process.env.MS_LOGIN_BASE||"https://login.microsoftonline.com"}/${e.INTUNE_TENANT_ID}/oauth2/v2.0/token`,{method:"POST",redirect:"error",signal:AbortSignal.timeout(12000),body:new URLSearchParams({grant_type:"client_credentials",scope:"https://graph.microsoft.com/.default",client_id:e.INTUNE_CLIENT_ID!,client_secret:e.INTUNE_CLIENT_SECRET!})});
   if(!r.ok)throw Error("Token request failed");const j=await r.json();if(!j.access_token)throw Error("Token missing");cached=j.access_token;until=Date.now()+Math.max(0,(Number(j.expires_in)||3600)-100)*1000;return cached;
 }

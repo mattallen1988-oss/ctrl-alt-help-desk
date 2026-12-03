@@ -5,6 +5,7 @@ import {registerEntra,entraReady} from "./entra";
 import {registerWorkspace,supportUrl,intuneReady} from "./workspace-features";
 import { registerWallboard } from "./wallboard";
 import { loadMailConfig, registerMailConfig } from "./mail-config";
+import { loadIdentityConfig, registerIdentityConfig } from "./identity-config";
 import { createEmailWorker, type MailReceipt, type MailFile } from "./email-intake";
 import { imapSelected } from "./imap-intake";
 import { registerAttachments, saveAttachment, portalAttachmentList } from "./attachments";
@@ -506,6 +507,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.use("/api", authenticate);
   app.use("/api", enforceMfa);
   loadMailConfig();
+  loadIdentityConfig();
   // Extra intake mailboxes: EMAIL_EXTRA_MAILBOXES="gis@example.org:GIS,fleet@example.org:Fleet". They share the app credentials.
   // The workers are rebuilt when an admin saves email settings in the app.
   let email: ReturnType<typeof createEmailWorker>;
@@ -570,6 +572,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });
   registerRequester(app, { limiter, ipOf });
   registerEntra(app);
+  registerIdentityConfig(app, requireAdmin);
   app.get("/api/integrations/status",requireAgent,(_req,res)=>res.json({entra:entraReady(),intune:intuneReady(),support:!!supportUrl()}));
 
   app.get("/api/health", (_req, res) => res.json({ ok: true }));

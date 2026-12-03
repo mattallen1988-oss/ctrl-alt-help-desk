@@ -36,3 +36,13 @@ Admins can load ITarian tickets from a CSV export. See [Import from ITarian](Imp
 `POST /api/v1/tickets` with your API key opens tickets from Power Automate, monitoring tools and scripts. See the README for an example.
 
 Step-by-step setup for each item is in the [README](https://github.com/mattallen1988-oss/it-helpdesk#readme).
+
+## Identity and endpoint settings in the app
+
+An admin can enter Microsoft sign-in (Entra), Intune and the remote support console address in Settings, Identity & devices. No `.env` editing is needed.
+
+- Microsoft sign-in needs the tenant ID, client ID, client secret and redirect address. The redirect address is prefilled. Test checks them with Microsoft but does not complete a user sign-in.
+- Once sign-in is filled in, paste each agent's Entra user object ID to allow Microsoft sign-in for that agent.
+- Intune needs the tenant ID, client ID and secret. Test reads managed devices and reports a missing permission or admin consent.
+- Saved settings override `.env`, apply immediately and survive restarts. Secrets are encrypted and never shown again. After a restore onto a new server, re-enter them. Use server settings goes back to `.env`.
+- These need a Microsoft admin to create the app registrations. Only tested against a mock Microsoft, not a real tenant.

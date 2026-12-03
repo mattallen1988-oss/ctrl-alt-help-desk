@@ -294,6 +294,16 @@ Admins can enter the email settings in the app instead of editing `.env`. Open S
 
 Saved settings override the matching `.env` values. "Use server settings" removes them and goes back to `.env`. The password is encrypted with a key in `DATA_DIR/mail.key` (or `MAIL_SECRET_KEY` if set) and is never shown again. After a restore onto a new server, enter the password again. Use a dedicated mailbox, because every new message in the watched folder becomes a ticket. Extra Microsoft 365 mailboxes still use `EMAIL_EXTRA_MAILBOXES`.
 
+### Identity and endpoint settings in the app
+
+An admin can enter the Microsoft sign-in (Entra), Intune and remote support console settings in **Settings > Identity & devices** instead of editing `.env`.
+
+- **Microsoft sign-in:** tenant ID, client ID, client secret and redirect address (prefilled from the address in your browser). **Test** checks the tenant, client ID and secret with Microsoft. It does not complete a user sign-in, so try a real sign-in afterwards.
+- **Agents:** once sign-in is filled in, a list of agents appears. Paste each agent's Entra user object ID to allow Microsoft sign-in for that agent. This replaces `ENTRA_AGENT_BINDINGS`.
+- **Intune:** tenant ID, client ID and secret. **Test** signs in and tries to read managed devices, and says if the permission or admin consent is missing.
+- **Remote support console:** the https address. It is validated, not contacted.
+- Saved settings override the matching `.env` values, take effect immediately, and survive restarts. Secrets are stored encrypted (same key as the saved email password, `DATA_DIR/mail.key` or `MAIL_SECRET_KEY`) and are never shown again. After a restore onto a new server, re-enter the secrets. **Use server settings** removes the saved values and goes back to `.env`.
+
 ## Wallboard
 
 A full-screen, read-only summary for a wall display. Sign in as an agent, then open the Monitor icon in the top bar, go to Settings, Wallboard and choose Open wallboard in a new tab, or go to `https://your-host/#/wallboard`.

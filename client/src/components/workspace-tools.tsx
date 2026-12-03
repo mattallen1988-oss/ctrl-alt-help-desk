@@ -67,7 +67,7 @@ export function KnowledgePage(){
 }
 type Integrations={entra:boolean;intune:boolean;support:boolean};
 export function IntegrationInfo(){
-  const q=useQuery<Integrations>({queryKey:["/api/integrations/status"]});return <section className="max-w-xl space-y-3 py-5 text-sm"><h2 className="font-semibold">Identity and endpoint integrations</h2>{q.error?<p>{q.error.message}</p>:q.data&&([["entra","Microsoft Entra SSO","Agent sign-in and requester profile autofill."],["intune","Microsoft Intune","Look up managed devices for the requester on a ticket."],["support","Remote support console","A separate, authenticated console. No unattended terminal in the help desk."]] as const).map(([k,n,d])=><div className="rounded border p-3" key={k}><strong>{n}</strong> · {q.data[k]?"Configured":"Not configured"}<p>{d}</p></div>)}<p>Set credentials on the Linux server, not in the browser. See the README for permissions and setup.</p></section>;
+  const q=useQuery<Integrations>({queryKey:["/api/integrations/status"]});return <section className="max-w-xl space-y-3 py-1 text-sm"><h2 className="font-semibold">Status</h2>{q.error?<p>{q.error.message}</p>:q.data&&([["entra","Microsoft Entra SSO","Agent sign-in and requester profile autofill."],["intune","Microsoft Intune","Look up managed devices for the requester on a ticket."],["support","Remote support console","A separate, authenticated console. No unattended terminal in the help desk."]] as const).map(([k,n,d])=><div className="rounded border p-3" key={k}><strong>{n}</strong> · {q.data[k]?"Configured":"Not configured"}<p>{d}</p></div>)}</section>;
 }
 type Device={id:string;name:string;os:string;serial:string;compliance:string;lastSync:string};
 export function DeviceSupport({id}:{id:number}){

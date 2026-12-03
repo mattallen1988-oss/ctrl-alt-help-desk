@@ -29,13 +29,13 @@ function secretKey(): Buffer {
   if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(32).toString("hex"), { mode: 0o600 });
   return crypto.createHash("sha256").update(fs.readFileSync(file, "utf8").trim()).digest();
 }
-function seal(text: string): string {
+export function seal(text: string): string {
   if (!text) return "";
   const iv = crypto.randomBytes(12), c = crypto.createCipheriv("aes-256-gcm", secretKey(), iv);
   const body = Buffer.concat([c.update(text, "utf8"), c.final()]);
   return "v1:" + Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
 }
-function unseal(blob: string): string | null {
+export function unseal(blob: string): string | null {
   if (!blob) return "";
   try {
     const raw = Buffer.from(blob.replace(/^v1:/, ""), "base64");
