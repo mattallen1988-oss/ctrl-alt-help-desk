@@ -346,6 +346,7 @@ export type AppSettings = z.infer<typeof settingsSchema>;
 export type SettingsView = Omit<AppSettings, "snipeitToken" | "teamsOutgoingSecret" | "apiKey" | "teamsWebhookUrl" | "teamChannels"> & {
   /** Team name to the host of its saved channel URL. */
   teamChannelHints: Record<string, string>;
+  secretsUnreadable: boolean;
   snipeitTokenSet: boolean;
   teamsOutgoingSecretSet: boolean;
   apiKeySet: boolean;

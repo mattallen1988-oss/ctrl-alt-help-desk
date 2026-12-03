@@ -25,6 +25,7 @@ import {
   type CannedResponse,
 } from "@shared/schema";
 import { slaStates } from "./sla";
+import { seal, unseal, isSealed, sha256 } from "./secrets";
 
 export const DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), "data");
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -36,6 +37,14 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const keep = path.join(DATA_DIR, `before-restore-${stamp}`);
     fs.mkdirSync(keep, { recursive: true });
+    // The encryption key that goes with the restored data replaces the current one (the old one is kept).
+    const stagedKey = path.join(staged, "mail.key");
+    if (fs.existsSync(stagedKey)) {
+      const cur = path.join(DATA_DIR, "mail.key");
+      if (fs.existsSync(cur)) fs.renameSync(cur, path.join(keep, "mail.key"));
+      fs.renameSync(stagedKey, cur);
+      fs.chmodSync(cur, 0o600);
+    }
     for (const f of ["helpdesk.db", "helpdesk.db-wal", "helpdesk.db-shm"]) { const p = path.join(DATA_DIR, f); if (fs.existsSync(p)) fs.renameSync(p, path.join(keep, f)); }
     const att = path.join(DATA_DIR, "attachments");
     if (fs.existsSync(att)) fs.renameSync(att, path.join(keep, "attachments"));
@@ -277,12 +286,39 @@ function defaultSettings(): AppSettings {
   };
 }
 
+// Settings that hold secrets. The API key is stored as a one-way hash; the rest are encrypted.
+const SEALED_KEYS = ["snipeitToken", "teamsOutgoingSecret", "teamsWebhookUrl", "teamChannels"];
+const HASH_PREFIX = "sha256:";
+let unreadable = false;
+export const secretsUnreadable = () => unreadable;
+function sealValue(key: string, v: unknown): unknown {
+  if (!SEALED_KEYS.includes(key)) return v;
+  const empty = v === "" || v === undefined || v === null || (typeof v === "object" && Object.keys(v as object).length === 0);
+  return empty ? v : seal(typeof v === "string" ? v : JSON.stringify(v));
+}
+function openValue(key: string, v: unknown, fallback: unknown): unknown {
+  if (!SEALED_KEYS.includes(key) || !isSealed(v)) return v;
+  const t = unseal(v);
+  if (t === null) { unreadable = true; return fallback; }
+  if (key === "teamChannels") { try { return JSON.parse(t); } catch { return fallback; } }
+  return t;
+}
+/** True when the given API key matches the saved one (hashed, or plain text from the environment). */
+export function apiKeyMatches(given: string): boolean {
+  const key = getSettings().apiKey;
+  if (!key || !given) return false;
+  const want = key.startsWith(HASH_PREFIX) ? key : HASH_PREFIX + sha256(key);
+  const have = HASH_PREFIX + sha256(given);
+  return crypto.timingSafeEqual(Buffer.from(want), Buffer.from(have));
+}
+export const hashApiKey = (key: string) => (key ? HASH_PREFIX + sha256(key) : "");
+
 export function getSettings(): AppSettings {
   const rows = db.select().from(settings).all();
   const base = defaultSettings() as Record<string, unknown>;
   for (const r of rows) {
     try {
-      base[r.key] = JSON.parse(r.value);
+      base[r.key] = openValue(r.key, JSON.parse(r.value), base[r.key]);
     } catch {
       /* ignore bad row */
     }
@@ -295,7 +331,7 @@ export function saveSettings(patch: Partial<AppSettings>) {
     "INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   );
   const tx = sqlite.transaction((entries: [string, unknown][]) => {
-    for (const [k, v] of entries) stmt.run(k, JSON.stringify(v));
+    for (const [k, v] of entries) stmt.run(k, JSON.stringify(sealValue(k, v)));
   });
   tx(Object.entries(patch).filter(([, v]) => v !== undefined));
   return getSettings();
@@ -325,20 +361,38 @@ export const userStore = {
     db.update(users).set(patch).where(eq(users.id, id)).returning().get(),
 };
 
+// Protect secrets saved by older versions: encrypt settings, hash the API key and the session tokens.
+{
+  const rows = sqlite.prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[];
+  const upd = sqlite.prepare("UPDATE settings SET value=? WHERE key=?");
+  for (const r of rows) {
+    try {
+      const v = JSON.parse(r.value);
+      if (SEALED_KEYS.includes(r.key) && !isSealed(v) && sealValue(r.key, v) !== v) upd.run(JSON.stringify(sealValue(r.key, v)), r.key);
+      if (r.key === "apiKey" && typeof v === "string" && v && !v.startsWith(HASH_PREFIX)) upd.run(JSON.stringify(hashApiKey(v)), r.key);
+    } catch { /* leave odd rows alone */ }
+  }
+  for (const r of sqlite.prepare("SELECT token FROM sessions").all() as { token: string }[]) {
+    if (!/^[a-f0-9]{64}$/.test(r.token)) sqlite.prepare("UPDATE OR REPLACE sessions SET token=? WHERE token=?").run(sha256(r.token), r.token);
+  }
+}
+
 // ---------- Sessions ----------
+// Only a hash of each session token is stored, so a copy of the database cannot be used to sign in.
 const SESSION_DAYS = 14;
 export const sessionStore = {
   create(userId: number, method: "password" | "entra" = "password") {
     const token = crypto.randomBytes(32).toString("base64url");
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString();
-    db.insert(sessions).values({ token, userId, expiresAt }).run();
-    sqlite.prepare("UPDATE sessions SET method=?, last_seen=? WHERE token=?").run(method, now(), token);
+    db.insert(sessions).values({ token: sha256(token), userId, expiresAt }).run();
+    sqlite.prepare("UPDATE sessions SET method=?, last_seen=? WHERE token=?").run(method, now(), sha256(token));
     return { token, expiresAt };
   },
   method(token: string): string {
-    return (sqlite.prepare("SELECT method FROM sessions WHERE token=?").get(token) as { method: string } | undefined)?.method ?? "password";
+    return (sqlite.prepare("SELECT method FROM sessions WHERE token=?").get(sha256(token)) as { method: string } | undefined)?.method ?? "password";
   },
-  resolve(token: string): User | undefined {
+  resolve(raw: string): User | undefined {
+    const token = sha256(raw);
     const s = sqlite.prepare("SELECT user_id AS userId, expires_at AS expiresAt, last_seen AS lastSeen FROM sessions WHERE token=?").get(token) as
       | { userId: number; expiresAt: string; lastSeen: string | null }
       | undefined;
@@ -354,7 +408,7 @@ export const sessionStore = {
     const u = userStore.get(s.userId);
     return u && u.active ? u : undefined;
   },
-  destroy: (token: string) => db.delete(sessions).where(eq(sessions.token, token)).run(),
+  destroy: (token: string) => db.delete(sessions).where(eq(sessions.token, sha256(token))).run(),
   destroyForUser: (userId: number) => db.delete(sessions).where(eq(sessions.userId, userId)).run(),
   purgeExpired: () => db.delete(sessions).where(sql`${sessions.expiresAt} < ${now()}`).run(),
 };

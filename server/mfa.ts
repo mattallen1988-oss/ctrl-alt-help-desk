@@ -1,5 +1,6 @@
 // Agent sign-in hardening: authenticator-app codes (TOTP, RFC 6238), a forced-setup policy,
 // and admin resets. Works with Microsoft Authenticator, Google Authenticator, Authy and others.
+import { seal, unseal, isSealed } from "./secrets";
 import type { Express, Request, RequestHandler, Response, NextFunction } from "express";
 import crypto from "node:crypto";
 import QRCode from "qrcode";
@@ -50,7 +51,16 @@ export function totp(secret: string, step: number) {
 const stepNow = () => Math.floor(Date.now() / 30000);
 
 type Row = { user_id: number; secret: string; enabled: number; last_step: number };
-const get = (userId: number) => sqlite.prepare("SELECT * FROM user_mfa WHERE user_id=?").get(userId) as Row | undefined;
+const get = (userId: number) => {
+  const r = sqlite.prepare("SELECT * FROM user_mfa WHERE user_id=?").get(userId) as Row | undefined;
+  if (!r) return r;
+  // The seed is stored encrypted. A seed that cannot be read counts as no code matching, so an admin resets it.
+  return { ...r, secret: isSealed(r.secret) ? unseal(r.secret) ?? "" : r.secret };
+};
+// Encrypt seeds saved by older versions.
+for (const r of sqlite.prepare("SELECT user_id, secret FROM user_mfa").all() as { user_id: number; secret: string }[]) {
+  if (!isSealed(r.secret)) sqlite.prepare("UPDATE user_mfa SET secret=? WHERE user_id=?").run(seal(r.secret), r.user_id);
+}
 export const mfaEnabled = (userId: number) => !!get(userId)?.enabled;
 
 /** Checks a 6-digit code (one step of clock drift allowed) and blocks reuse of the same code. */
@@ -91,7 +101,7 @@ export function registerMfa(app: Express, agent: RequestHandler, admin: RequestH
   app.post("/api/account/mfa/setup", agent, async (req, res) => {
     if (mfaEnabled(req.user!.id)) return res.status(409).json({ message: "Two-step sign-in is already on. Turn it off first to move it to a new device." });
     const secret = base32(crypto.randomBytes(20));
-    sqlite.prepare("INSERT INTO user_mfa(user_id,secret,enabled,created,last_step) VALUES(?,?,0,?,0) ON CONFLICT(user_id) DO UPDATE SET secret=excluded.secret, enabled=0, created=excluded.created, last_step=0").run(req.user!.id, secret, now());
+    sqlite.prepare("INSERT INTO user_mfa(user_id,secret,enabled,created,last_step) VALUES(?,?,0,?,0) ON CONFLICT(user_id) DO UPDATE SET secret=excluded.secret, enabled=0, created=excluded.created, last_step=0").run(req.user!.id, seal(secret), now());
     const issuer = getSettings().appName;
     const uri = `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(req.user!.email)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
     res.json({ secret, uri, qr: await QRCode.toDataURL(uri, { margin: 1, width: 220 }) });

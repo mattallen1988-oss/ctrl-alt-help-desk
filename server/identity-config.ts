@@ -5,7 +5,7 @@ import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, userStore } from "./storage";
 import { audit } from "./audit";
-import { seal, unseal } from "./mail-config";
+import { seal, unseal } from "./secrets";
 import { resetIntune } from "./workspace-features";
 
 sqlite.exec(`CREATE TABLE IF NOT EXISTS identity_config (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);

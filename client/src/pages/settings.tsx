@@ -150,6 +150,11 @@ export default function SettingsPage() {
           </Button>
         }
       />
+      {d.secretsUnreadable && (
+        <p className="mx-4 mt-4 rounded-md border border-destructive p-3 text-sm text-destructive md:mx-6" role="alert" data-testid="banner-secrets-unreadable">
+          Some saved secrets (such as the Snipe-IT token or Teams links) cannot be read on this server, for example after a restore without the encryption key. Enter them again and save.
+        </p>
+      )}
       <Tabs defaultValue="general" className="p-4 md:p-6">
         <TabsList className="flex h-auto flex-wrap justify-start">
           <TabsTrigger value="general" data-testid="tab-general">General</TabsTrigger>

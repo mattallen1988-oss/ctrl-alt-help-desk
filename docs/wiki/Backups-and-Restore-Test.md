@@ -18,3 +18,7 @@ The backup scripts in `deploy/` make one encrypted archive (database and attachm
 
 **Limits:** Tested with a stand-in for rclone and Docker, not a real cloud or SSH server, so run steps 5 and 6 once and look at the result before relying on it. The SSH (`RSYNC_TARGET`) path was not run at all here. Lose the passphrase and the backups are unreadable. A backup contains secrets, so keep the destination private.
 
+
+## Encryption key
+
+Backups now include `mail.key`, the key that protects saved secrets. The nightly encrypted backup carries it inside the archive. Keep the local backup folder private, since `mail-<time>.key` sits there too. If you use `MAIL_SECRET_KEY` instead of the file, save that value in your password manager.

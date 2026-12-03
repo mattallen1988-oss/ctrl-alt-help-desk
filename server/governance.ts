@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { z } from "zod";
+import { KEY_FILE } from "./secrets";
 import { sqlite, DATA_DIR, ticketStore, userStore, getSettings, now } from "./storage";
 import { sendMail, layout, mailReady, esc, appLink } from "./mailer";
 import { audit } from "./audit";
@@ -232,11 +233,15 @@ export function registerGovernance(app: Express, agent: RequestHandler, admin: R
     const cleanup = () => fs.rmSync(stage, { recursive: true, force: true });
     try {
       await sqlite.backup(path.join(stage, "helpdesk.db"));
+      // The encryption key travels with the backup so a restore on a new server can read the saved secrets.
+      const keyFile = path.join(DATA_DIR, KEY_FILE);
+      const hasKey = fs.existsSync(keyFile);
+      if (hasKey) fs.copyFileSync(keyFile, path.join(stage, KEY_FILE));
       const stamp = new Date().toISOString().slice(0, 10);
       audit(req.user, "backup.download", "", req.ip);
       res.setHeader("Content-Type", "application/gzip");
       res.setHeader("Content-Disposition", `attachment; filename="helpdesk-backup-${stamp}.tar.gz"`);
-      const args = ["-czf", "-", "-C", stage, "helpdesk.db", ...(fs.existsSync(path.join(DATA_DIR, "attachments")) ? ["-C", DATA_DIR, "attachments"] : [])];
+      const args = ["-czf", "-", "-C", stage, "helpdesk.db", ...(hasKey ? [KEY_FILE] : []), ...(fs.existsSync(path.join(DATA_DIR, "attachments")) ? ["-C", DATA_DIR, "attachments"] : [])];
       const tar = spawn("tar", args);
       tar.stdout.pipe(res);
       tar.on("error", () => { cleanup(); if (!res.headersSent) res.status(500).json({ message: "The backup tool (tar) is not available on this server" }); else res.end(); });
@@ -257,7 +262,7 @@ export function registerGovernance(app: Express, agent: RequestHandler, admin: R
       for (const line of list.stdout.split("\n").filter(Boolean)) {
         const type = line[0]; const name = line.split(/\s+/).slice(5).join(" ").replace(/^\.\//, "");
         if (!["-", "d"].includes(type)) throw err(400, "The backup contains links or special files and was rejected");
-        if (name.startsWith("/") || name.split("/").includes("..") || !(name === "helpdesk.db" || name === "attachments" || name.startsWith("attachments/"))) throw err(400, `The backup contains an unexpected entry: ${name.slice(0, 60)}`);
+        if (name.startsWith("/") || name.split("/").includes("..") || !(name === "helpdesk.db" || name === KEY_FILE || name === "attachments" || name.startsWith("attachments/"))) throw err(400, `The backup contains an unexpected entry: ${name.slice(0, 60)}`);
       }
       const out = path.join(work, "out"); fs.mkdirSync(out);
       const x = spawnSync("tar", ["-xzf", file, "-C", out, "--no-same-owner", "--no-same-permissions"], { encoding: "utf8" });

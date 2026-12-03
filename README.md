@@ -304,6 +304,16 @@ An admin can enter the Microsoft sign-in (Entra), Intune and remote support cons
 - **Remote support console:** the https address. It is validated, not contacted.
 - Saved settings override the matching `.env` values, take effect immediately, and survive restarts. Secrets are stored encrypted (same key as the saved email password, `DATA_DIR/mail.key` or `MAIL_SECRET_KEY`) and are never shown again. After a restore onto a new server, re-enter the secrets. **Use server settings** removes the saved values and goes back to `.env`.
 
+## Secrets at rest
+
+- **Session tokens** are stored only as a SHA-256 hash, so a copy of the database cannot be used to sign in. Signing out or a password reset ends the session as before.
+- **The API key** is stored as a hash. It is shown once when generated and cannot be recovered. Generate a new one if it is lost.
+- **Snipe-IT token, Teams links and secrets, Microsoft and mail secrets, and two-step sign-in seeds** are encrypted with AES-256-GCM. The key is `DATA_DIR/mail.key` (created on first start), or the value of `MAIL_SECRET_KEY` if you set one.
+- **Upgrading** protects existing plain-text values automatically on the first start. People stay signed in and the API key keeps working.
+- **Backups carry the key** (`mail.key`) so a restore onto a new server can read the saved secrets. The nightly encrypted backup includes it. The local `backup.sh` copies it as `mail-<time>.key` beside the database copy, so keep that folder private. If you set `MAIL_SECRET_KEY` instead, store that value in your password manager, because it is not in backups.
+- If the key is missing after a restore, Settings shows a warning. Enter the Snipe-IT token and Teams links again. Agents with two-step sign-in need an admin reset.
+- Limit: the key sits on the same server as the database, so this protects database copies, exports and backups taken apart from the key. It does not protect against someone with full access to the running server.
+
 ## Wallboard
 
 A full-screen, read-only summary for a wall display. Sign in as an agent, then open the Monitor icon in the top bar, go to Settings, Wallboard and choose Open wallboard in a new tab, or go to `https://your-host/#/wallboard`.

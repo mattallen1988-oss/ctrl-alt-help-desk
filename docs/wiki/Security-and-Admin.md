@@ -35,3 +35,7 @@ Run `deploy/backup.sh` from cron. It saves the database and the attachments fold
 ```bash
 cd /opt/it-helpdesk && git pull && docker compose up -d --build
 ```
+
+## Secrets at rest
+
+Session tokens and the API key are stored as one-way hashes. The Snipe-IT token, Teams links, Microsoft and mail secrets and two-step sign-in seeds are encrypted with a key in the data folder (`mail.key`) or `MAIL_SECRET_KEY`. Older plain-text values are protected automatically on the first start after an upgrade. Backups include `mail.key` so a restore can read the secrets. If the key is missing, Settings shows a warning and the secrets must be entered again. The key sits on the same server as the database, so this protects copies of the database, not a fully compromised server.

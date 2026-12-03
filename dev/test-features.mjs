@@ -2,6 +2,7 @@
 // Covers requester email, email threading, attachments, external approvals, temporary access,
 // the access register, access reviews, license seats, MFA, idle timeout, audit log, asset alerts,
 // recurring tickets, major incidents and the weekly report. No real tenant or Snipe-IT is used.
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -274,7 +275,7 @@ try {
   await req("PUT", "/api/settings", admin, { passwordLogin: "admins" });
   assert.ok((await login("tech@example.org", "tech-password-1")).token);
   await req("PUT", "/api/settings", admin, { passwordLogin: "all", idleTimeoutMinutes: 15 });
-  db.prepare("UPDATE sessions SET last_seen=? WHERE token=?").run(new Date(Date.now() - 20 * 60000).toISOString(), tech);
+  db.prepare("UPDATE sessions SET last_seen=? WHERE token=?").run(new Date(Date.now() - 20 * 60000).toISOString(), createHash("sha256").update(tech).digest("hex"));
   await req("GET", "/api/tickets", tech, undefined, 401);
   tech = (await login("tech@example.org", "tech-password-1")).token;
   await req("GET", "/api/tickets", tech);

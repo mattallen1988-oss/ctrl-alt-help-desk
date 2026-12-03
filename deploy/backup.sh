@@ -13,5 +13,7 @@ gzip "$DEST/helpdesk-$STAMP.db"
 if [ -d "$DATA_DIR/attachments" ]; then
   tar -czf "$DEST/attachments-$STAMP.tar.gz" -C "$DATA_DIR" attachments
 fi
-find "$DEST" \( -name 'helpdesk-*.db.gz' -o -name 'attachments-*.tar.gz' \) -mtime +"$KEEP_DAYS" -delete
+# The key for saved secrets (keep this folder private; it is as sensitive as the database)
+[ -f "$DATA_DIR/mail.key" ] && install -m 600 "$DATA_DIR/mail.key" "$DEST/mail-$STAMP.key"
+find "$DEST" \( -name 'helpdesk-*.db.gz' -o -name 'attachments-*.tar.gz' -o -name 'mail-*.key' \) -mtime +"$KEEP_DAYS" -delete
 echo "Backup written to $DEST/helpdesk-$STAMP.db.gz"

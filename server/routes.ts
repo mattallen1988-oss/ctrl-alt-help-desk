@@ -15,7 +15,7 @@ import { registerAccess } from "./access";
 import { registerOperations } from "./operations";
 import { mailReady, mailbox, mailLog } from "./mailer";
 import { mailCreated, mailReply, mailResolved, taggedTicket, stripQuoted } from "./requester-mail";
-import { sqlite } from "./storage";
+import { sqlite, apiKeyMatches, hashApiKey, secretsUnreadable } from "./storage";
 import { registerProcurement } from "./procurement";
 import { registerAutomation, applyRules, pageOnCall, supervisorNotice } from "./automation";
 import { registerKnowledge, kbTeamsReply } from "./knowledge";
@@ -178,6 +178,7 @@ function settingsView(s: AppSettings): SettingsView {
     teamsWebhookUrlSet: Boolean(teamsWebhookUrl),
     teamsWebhookUrlHint: hint,
     teamChannelHints,
+    secretsUnreadable: secretsUnreadable(),
   };
 }
 
@@ -1066,6 +1067,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (body[k] === "") delete body[k];
       else if (body[k] === "__clear__") body[k] = "";
     }
+    if (body.apiKey) body.apiKey = hashApiKey(body.apiKey);
     delete (body as Partial<AppSettings>).teamChannels; // saved through /api/settings/team-channels only
     if (body.teamsWebhookUrl && !/^https:\/\//i.test(body.teamsWebhookUrl)) {
       return res.status(400).json({ message: "The Teams workflow URL must start with https://" });
@@ -1099,7 +1101,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/settings/api-key", requireAdmin, (req, res) => {
     const key = `hd_${crypto.randomBytes(24).toString("base64url")}`;
-    saveSettings({ apiKey: key });
+    saveSettings({ apiKey: hashApiKey(key) });
     audit(req.user, "settings.api-key", "New API key generated", ipOf(req));
     res.json({ apiKey: key });
   });
@@ -1219,11 +1221,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   // ----- External REST API (Power Automate, scripts, monitoring) -----
   function apiKeyAuth(req: Request, res: Response, next: NextFunction) {
-    const key = getSettings().apiKey;
     const given = (req.headers["x-api-key"] as string) || bearer(req) || "";
-    if (!key || given.length !== key.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(key))) {
-      return res.status(401).json({ message: "Invalid API key" });
-    }
+    if (!apiKeyMatches(given)) return res.status(401).json({ message: "Invalid API key" });
     next();
   }
 

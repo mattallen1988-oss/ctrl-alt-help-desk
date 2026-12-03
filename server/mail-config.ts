@@ -1,15 +1,13 @@
 // Email settings that an admin can enter in the app (Settings > Email) instead of editing the server environment.
 // Saved settings override the matching environment variables. The password is encrypted at rest.
-import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import type { Express, RequestHandler } from "express";
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import { z } from "zod";
-import { sqlite, DATA_DIR } from "./storage";
+import { sqlite } from "./storage";
 import { audit } from "./audit";
 import { sendMail, layout, mailReady, resetMailer } from "./mailer";
+import { seal, unseal } from "./secrets";
 
 sqlite.exec(`CREATE TABLE IF NOT EXISTS mail_config (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 
@@ -20,30 +18,6 @@ const KEYS = [
 ] as const;
 // What the server environment said at start-up, so "Use server settings" can put it back.
 const original: Record<string, string | undefined> = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
-
-// ---- encryption of the saved password -------------------------------------------------------
-function secretKey(): Buffer {
-  const fromEnv = (process.env.MAIL_SECRET_KEY || "").trim();
-  if (fromEnv) return crypto.createHash("sha256").update(fromEnv).digest();
-  const file = path.join(DATA_DIR, "mail.key");
-  if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(32).toString("hex"), { mode: 0o600 });
-  return crypto.createHash("sha256").update(fs.readFileSync(file, "utf8").trim()).digest();
-}
-export function seal(text: string): string {
-  if (!text) return "";
-  const iv = crypto.randomBytes(12), c = crypto.createCipheriv("aes-256-gcm", secretKey(), iv);
-  const body = Buffer.concat([c.update(text, "utf8"), c.final()]);
-  return "v1:" + Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
-}
-export function unseal(blob: string): string | null {
-  if (!blob) return "";
-  try {
-    const raw = Buffer.from(blob.replace(/^v1:/, ""), "base64");
-    const d = crypto.createDecipheriv("aes-256-gcm", secretKey(), raw.subarray(0, 12));
-    d.setAuthTag(raw.subarray(12, 28));
-    return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString("utf8");
-  } catch { return null; }
-}
 
 // ---- model ------------------------------------------------------------------------------------
 const text = (n: number) => z.string().trim().max(n);

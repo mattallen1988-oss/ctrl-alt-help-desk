@@ -53,10 +53,12 @@ USERS=$(sqlite3 "$STAGE/pack/helpdesk.db" 'SELECT COUNT(*) FROM users;')
 FILES=0
 if [ -d "$DATA_DIR/attachments" ]; then cp -a "$DATA_DIR/attachments" "$STAGE/pack/attachments"; FILES=$(find "$STAGE/pack/attachments" -type f | wc -l); fi
 
+# The encryption key for saved secrets goes in the same (encrypted) archive, so a restore can read them
+[ -f "$DATA_DIR/mail.key" ] && cp "$DATA_DIR/mail.key" "$STAGE/pack/mail.key"
 # 2. One archive in the same layout the app's Restore button accepts, then encrypt it
 STAMP="$(date +%Y%m%d-%H%M%S)"
 NAME="helpdesk-$STAMP.tar.gz.gpg"
-( cd "$STAGE/pack" && tar -czf "$STAGE/plain.tar.gz" helpdesk.db $([ -d attachments ] && echo attachments) )
+( cd "$STAGE/pack" && tar -czf "$STAGE/plain.tar.gz" helpdesk.db $([ -f mail.key ] && echo mail.key) $([ -d attachments ] && echo attachments) )
 gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$PASS_FILE" --symmetric --cipher-algo AES256 -o "$BACKUP_DIR/$NAME" "$STAGE/plain.tar.gz"
 # Prove the passphrase opens it before trusting it
 gpg --batch --quiet --pinentry-mode loopback --passphrase-file "$PASS_FILE" -d "$BACKUP_DIR/$NAME" 2>/dev/null | tar -tz >/dev/null || fail "the new backup could not be decrypted again"
