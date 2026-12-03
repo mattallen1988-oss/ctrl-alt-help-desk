@@ -41,7 +41,12 @@ export function TicketOps({ ticket, snipeit }: { ticket: Ticket; snipeit: boolea
   const delCost = useMutation({ mutationFn: (c: number) => api("DELETE", `/api/costs/${c}`), onSuccess: () => queryClient.invalidateQueries({ queryKey: [`/api/tickets/${id}/costs`] }), onError: fail });
   const setHold = useMutation({ mutationFn: () => api("POST", `/api/tickets/${id}/hold`, { reason }), onSuccess: () => { setHolding(false); setReason(""); queryClient.invalidateQueries({ queryKey: [`/api/tickets/${id}/hold`] }); }, onError: fail });
   const clearHold = useMutation({ mutationFn: () => api("DELETE", `/api/tickets/${id}/hold`), onSuccess: () => queryClient.invalidateQueries({ queryKey: [`/api/tickets/${id}/hold`] }), onError: fail });
-  const kb = useMutation({ mutationFn: () => api<{ id: number }>("POST", `/api/tickets/${id}/kb-article`), onSuccess: () => toast({ title: "Draft article created", description: "Find it in the Knowledge base and publish it when it reads well." }), onError: fail });
+  const draft = useQuery<{ id: number; title: string; audience: string } | null>({ queryKey: [`/api/tickets/${id}/kb-article`] });
+  const kb = useMutation({
+    mutationFn: () => api<{ id: number; existing?: boolean }>("POST", `/api/tickets/${id}/kb-article`),
+    onSuccess: (r) => { queryClient.invalidateQueries({ queryKey: [`/api/tickets/${id}/kb-article`] }); queryClient.invalidateQueries({ queryKey: ["/api/kb"] }); queryClient.invalidateQueries({ queryKey: ["/api/kb/stats"] }); toast({ title: r.existing ? "A draft already exists for this ticket" : "Draft article created", description: "Open the Knowledge base to review it. An admin publishes it when it reads well." }); },
+    onError: fail,
+  });
   const act = useMutation({
     mutationFn: () => api<{ message: string }>("POST", `/api/tickets/${id}/asset-action`, { action: asset, statusId: status ? Number(status) : undefined, note: anote }),
     onSuccess: (r) => { toast({ title: r.message }); setAsset(""); setStatus(""); setAnote(""); queryClient.invalidateQueries({ queryKey: [`/api/tickets/${id}`] }); },
@@ -89,7 +94,9 @@ export function TicketOps({ ticket, snipeit }: { ticket: Ticket; snipeit: boolea
 
       <div className={box}>
         <div className="flex items-center gap-2 font-semibold"><BookOpen className="size-4" /> Knowledge</div>
-        <Button size="sm" variant="outline" disabled={kb.isPending} onClick={() => kb.mutate()} data-testid="button-kb-from-ticket">Create article from ticket</Button>
+        {draft.data
+          ? <p className="text-sm" data-testid="kb-draft-exists">Article drafted from this ticket: <Link href="/knowledge" className="text-primary hover:underline">{draft.data.title}</Link> ({draft.data.audience === "draft" ? "draft" : "published"}).</p>
+          : <Button size="sm" variant="outline" disabled={kb.isPending} onClick={() => kb.mutate()} data-testid="button-kb-from-ticket">Create article from ticket</Button>}
         {isAdmin && !hold.data ? <>{holding ? <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setHold.mutate(); }}><Input autoFocus placeholder="Reason for the hold" aria-label="Reason for the hold" value={reason} onChange={(e) => setReason(e.target.value)} /><Button size="sm" disabled={reason.trim().length < 3}>Hold</Button></form> : <Button size="sm" variant="ghost" onClick={() => setHolding(true)} data-testid="button-legal-hold"><Gavel /> Place legal hold</Button>}</> : null}
       </div>
 

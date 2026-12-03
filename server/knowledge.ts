@@ -8,6 +8,7 @@ import { audit } from "./audit";
 import { ticketUrl } from "./teams";
 
 sqlite.exec(`CREATE TABLE IF NOT EXISTS kb_meta (article_id INTEGER PRIMARY KEY, shown INTEGER NOT NULL DEFAULT 0, reviewed TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS kb_sources (article_id INTEGER PRIMARY KEY, ticket_id INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS kb_votes (article_id INTEGER NOT NULL, voter TEXT NOT NULL, helpful INTEGER NOT NULL, created TEXT NOT NULL, PRIMARY KEY(article_id, voter));`);
 
 export const STALE_DAYS = 180;
@@ -71,9 +72,10 @@ export function registerKnowledge(app: Express, agent: RequestHandler, admin: Re
       ensure(a.id);
       const m = sqlite.prepare("SELECT shown,reviewed FROM kb_meta WHERE article_id=?").get(a.id) as { shown: number; reviewed: string };
       const v = sqlite.prepare("SELECT COALESCE(SUM(helpful),0) up, COALESCE(SUM(1-helpful),0) down FROM kb_votes WHERE article_id=?").get(a.id) as { up: number; down: number };
+      const src = sqlite.prepare("SELECT ticket_id FROM kb_sources WHERE article_id=?").get(a.id) as { ticket_id: number } | undefined;
       const stale = Date.parse(m.reviewed) < cutoff;
       const weak = v.down >= 3 && v.down > v.up;
-      return { id: a.id, title: a.title, audience: a.audience, shown: m.shown, helpful: v.up, notHelpful: v.down, reviewed: m.reviewed, stale, needsWork: weak };
+      return { id: a.id, title: a.title, audience: a.audience, shown: m.shown, helpful: v.up, notHelpful: v.down, reviewed: m.reviewed, stale, needsWork: weak, sourceTicket: src?.ticket_id ?? null };
     }));
   });
   app.post("/api/kb/:id/reviewed", admin, (req, res) => {
@@ -83,18 +85,33 @@ export function registerKnowledge(app: Express, agent: RequestHandler, admin: Re
     res.json({ ok: true });
   });
 
-  /** Drafts an article from a ticket: the problem as the title, the last staff reply as the fix. An admin reviews and publishes it. */
+  /** The draft already made from this ticket, if there is one. */
+  const draftFor = (ticketId: number) =>
+    sqlite.prepare("SELECT a.id, a.title, a.audience FROM kb_sources s JOIN kb_articles a ON a.id=s.article_id WHERE s.ticket_id=? ORDER BY a.id DESC LIMIT 1").get(ticketId) as { id: number; title: string; audience: string } | undefined;
+
+  app.get("/api/tickets/:id/kb-article", agent, (req, res) => res.json(draftFor(Number(req.params.id)) ?? null));
+
+  /**
+   * Drafts an article from a ticket: the problem as the title, the last staff reply as the fix, and the latest internal notes
+   * under a heading that says to remove them. An admin reviews and publishes it. One ticket makes one article.
+   */
   app.post("/api/tickets/:id/kb-article", agent, (req, res) => {
     const t = ticketStore.raw(Number(req.params.id));
     if (!t) return res.status(404).json({ message: "Ticket not found" });
+    const have = draftFor(t.id);
+    if (have) return res.status(200).json({ ...have, existing: true });
     const fix = sqlite.prepare("SELECT body FROM comments WHERE ticket_id=? AND kind='reply' AND author_id IS NOT NULL ORDER BY id DESC LIMIT 1").get(t.id) as { body: string } | undefined;
+    const notes = (sqlite.prepare("SELECT body FROM comments WHERE ticket_id=? AND kind='note' AND author_id IS NOT NULL ORDER BY id DESC LIMIT 3").all(t.id) as { body: string }[]).reverse();
     const title = t.subject.replace(/^(re|fwd?):\s*/i, "").slice(0, 160).padEnd(3, ".");
     const keywords = Array.from(new Set([...terms(t.subject), ...terms(t.category)])).slice(0, 12).join(" ");
-    const text = `Problem\n${t.description.slice(0, 1500)}\n\nFix\n${fix?.body.slice(0, 3000) ?? "Describe the steps that fixed it."}`;
+    let text = `Problem\n${t.description.slice(0, 1500)}\n\nFix\n${fix?.body.slice(0, 3000) ?? "Describe the steps that fixed it."}`;
+    if (notes.length) text += `\n\nInternal notes from the ticket (remove names, addresses and anything private before publishing)\n${notes.map((n) => `- ${n.body.slice(0, 600)}`).join("\n")}`;
+    text += `\n\nDrafted from ticket #${t.id}`;
     const id = Number(sqlite.prepare("INSERT INTO kb_articles(title,keywords,body,audience) VALUES(?,?,?,'draft')").run(title, keywords, text).lastInsertRowid);
     ensure(id);
+    sqlite.prepare("INSERT INTO kb_sources(article_id,ticket_id) VALUES(?,?)").run(id, t.id);
     audit(req.user, "kb.from_ticket", `ticket #${t.id} to article ${id}`, req.ip);
-    res.status(201).json({ id, title });
+    res.status(201).json({ id, title, audience: "draft", existing: false });
   });
 
   /** One-line embed: <script src="https://help.example.org/widget.js" defer></script> */

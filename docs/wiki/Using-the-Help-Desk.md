@@ -42,6 +42,15 @@ When a ticket arrives, the help desk matches its subject and description against
 
 Admins create articles under **Workspace > Knowledge base**. Each article is a **Draft**, **Agents only**, or **Public portal and agents**. Add keywords so suggestions match well.
 
+## Articles from tickets
+
+Open a solved ticket and use **Create article from ticket** in the Knowledge box. It makes a draft that agents and the portal cannot see until an admin publishes it.
+
+- The title is the ticket subject, and the keywords come from the subject and category.
+- The body has the problem, the last reply to the requester as the fix, and the latest three internal notes under a heading that tells you to remove names, addresses and anything private before publishing. A last line records which ticket it came from.
+- One ticket makes one draft. If a draft exists, the box links to it instead of offering the button, and a second request returns the same draft.
+- In the Knowledge base, each draft shows a **From ticket** link back to the ticket.
+
 ## Request portal for staff
 
 ![Request portal](images/request-portal.png)

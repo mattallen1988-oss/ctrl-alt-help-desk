@@ -94,10 +94,18 @@ try {
 
   const tk = await req("POST", "/api/portal/tickets", null, { ...c, subject: "Badge reader beeps", description: "Reader beeps twice and stays locked" }, 201);
   await req("POST", `/api/tickets/${tk.id}/comments`, tech, { body: "Power cycle the reader for 10 seconds, then re-seat the cable.", kind: "reply" }, 201).catch(() => {});
+  await req("POST", `/api/tickets/${tk.id}/comments`, tech, { body: "Root cause was a loose cable at door 3.", kind: "note" }, 201);
+  assert.equal(await req("GET", `/api/tickets/${tk.id}/kb-article`, tech), null, "no draft before one is made");
   const art = await req("POST", `/api/tickets/${tk.id}/kb-article`, tech, {}, 201);
+  const again = await req("POST", `/api/tickets/${tk.id}/kb-article`, tech, {}, 200);
+  assert.equal(again.id, art.id); assert.equal(again.existing, true, "one ticket makes one draft");
+  assert.equal((await req("GET", `/api/tickets/${tk.id}/kb-article`, tech)).id, art.id);
+  assert.equal((await req("GET", "/api/kb/stats", tech)).find((a) => a.id === art.id).sourceTicket, tk.id, "article links back to the ticket");
   const drafts = await req("GET", "/api/kb", admin);
   const dr = drafts.find((a) => a.id === art.id);
   assert.equal(dr.audience, "draft"); assert.match(dr.body, /Problem/); assert.match(dr.body, /Reader beeps/);
+  assert.match(dr.body, /loose cable at door 3/, "internal notes are included, under a heading that says to remove private details");
+  assert.match(dr.body, /remove names, addresses/); assert.match(dr.body, new RegExp(`Drafted from ticket #${tk.id}`));
   assert.ok(!(await req("GET", "/api/kb", tech)).some((a) => a.id === art.id), "agents do not see drafts");
   await req("POST", `/api/tickets/99999/kb-article`, tech, {}, 404);
 

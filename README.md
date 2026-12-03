@@ -325,6 +325,15 @@ A window can last up to 14 days. Upcoming or running windows can be edited or ca
 
 Limits: windows apply to the whole help desk, not to one team, and no Teams message is sent when one starts. The SLA column on a ticket still counts down during a window and jumps back once it ends.
 
+## Articles from tickets
+
+Open a solved ticket and use **Create article from ticket** in the Knowledge box. It makes a draft that agents and the portal cannot see until an admin publishes it.
+
+- The title is the ticket subject, and the keywords come from the subject and category.
+- The body has the problem, the last reply to the requester as the fix, and the latest three internal notes under a heading that tells you to remove names, addresses and anything private before publishing. A last line records which ticket it came from.
+- One ticket makes one draft. If a draft exists, the box links to it instead of offering the button, and a second request returns the same draft.
+- In the Knowledge base, each draft shows a **From ticket** link back to the ticket.
+
 ## Wallboard
 
 A full-screen, read-only summary for a wall display. Sign in as an agent, then open the Monitor icon in the top bar, go to Settings, Wallboard and choose Open wallboard in a new tab, or go to `https://your-host/#/wallboard`.
