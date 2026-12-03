@@ -6,6 +6,7 @@ import {registerWorkspace,supportUrl,intuneReady} from "./workspace-features";
 import { registerWallboard } from "./wallboard";
 import { loadMailConfig, registerMailConfig } from "./mail-config";
 import { loadIdentityConfig, registerIdentityConfig } from "./identity-config";
+import { registerMaintenance, applyEndedWindows, slaPausedByMaintenance } from "./maintenance";
 import { createEmailWorker, type MailReceipt, type MailFile } from "./email-intake";
 import { imapSelected } from "./imap-intake";
 import { registerAttachments, saveAttachment, portalAttachmentList } from "./attachments";
@@ -476,6 +477,9 @@ function touchPresence(ticketId: number, u: User, typing: boolean) {
 // ---------------------------------------------------------------------------
 function runSlaWatcher() {
   const s = getSettings();
+  try { applyEndedWindows(); } catch (e) { console.warn("[maintenance]", e); }
+  // During a maintenance window that pauses SLA, no warnings or breach alerts go out.
+  if (slaPausedByMaintenance()) { sessionStore.purgeExpired(); return; }
   for (const t of ticketStore.slaCandidates()) {
     const st = slaStates(t, s.slaWarnMinutes);
     const breached = st.responseSla === "breached" || st.resolutionSla === "breached";
@@ -574,6 +578,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });
   registerRequester(app, { limiter, ipOf });
   registerEntra(app);
+  registerMaintenance(app, requireAgent, requireAdmin);
   registerIdentityConfig(app, requireAdmin);
   app.get("/api/integrations/status",requireAgent,(_req,res)=>res.json({entra:entraReady(),intune:intuneReady(),support:!!supportUrl()}));
 

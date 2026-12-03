@@ -5,6 +5,7 @@ import { Maximize, Minimize } from "lucide-react";
 type Item = { id: number; subject: string; priority: string; status: string; team: string; assignee: string | null; sla: "breached" | "soon" | "ok"; major: boolean; ageMinutes: number };
 type Data = {
   generatedAt: string; appName: string;
+  maintenance?: string[];
   counts: { open: number; unassigned: number; urgent: number; atRisk: number; breached: number; createdToday: number; resolvedToday: number; oldestHours: number };
   major: { id: number; subject: string }[]; attention: Item[]; teams: { name: string; count: number }[]; agents: { name: string; count: number }[];
 };
@@ -47,6 +48,12 @@ export function WallboardPage() {
       </header>
 
       {q.isError && !d && <p className="rounded border border-red-500 p-4 text-lg" role="alert">{q.error.message}. Sign in to the help desk as an agent, then reopen this page.</p>}
+
+      {!!d?.maintenance?.length && (
+        <div className="mb-4 rounded-lg border-2 border-amber-300 bg-amber-600 p-3 text-lg font-bold xl:text-2xl" role="status" data-testid="wallboard-maintenance">
+          Maintenance in progress: {d.maintenance.join("  |  ")}
+        </div>
+      )}
 
       {!!d?.major.length && (
         <div className="mb-4 rounded-lg border-2 border-red-400 bg-red-700 p-4 text-xl font-bold xl:text-3xl" role="alert">

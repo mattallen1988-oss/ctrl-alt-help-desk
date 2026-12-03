@@ -69,6 +69,7 @@ function AgentRoutes() {
   );
 }
 
+import { MaintenanceBanner } from "@/components/maintenance-banner";
 function Gate() {
   const [location] = useLocation();
   const { user, loading, mfaSetupRequired } = useAuth();
@@ -110,6 +111,7 @@ function App() {
         <AuthProvider>
           <Router hook={useHashLocation}>
             <Gate />
+          <MaintenanceBanner />
           </Router>
         </AuthProvider>
       </TooltipProvider>

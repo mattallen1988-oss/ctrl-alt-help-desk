@@ -314,6 +314,17 @@ An admin can enter the Microsoft sign-in (Entra), Intune and remote support cons
 - If the key is missing after a restore, Settings shows a warning. Enter the Snipe-IT token and Teams links again. Agents with two-step sign-in need an admin reset.
 - Limit: the key sits on the same server as the database, so this protects database copies, exports and backups taken apart from the key. It does not protect against someone with full access to the running server.
 
+## Maintenance windows
+
+Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.
+
+- Show a notice to staff: a yellow notice appears at the bottom of the request portal and the agent screens, from 14 days before the start until the end. The wallboard shows an amber bar while a window is running. Only the title, message and times are public.
+- Pause SLA alerts and extend targets: while the window runs, no SLA warnings or breach alerts go out. When it ends, open tickets that have not been answered or resolved get their targets pushed out by the working time the window covered, and each one gets a note saying so. Pending tickets keep their own paused clock. This happens once per window, on the next minute check, including after a restart.
+
+A window can last up to 14 days. Upcoming or running windows can be edited or cancelled. A window that has ended cannot be changed, because its targets were already moved. Creating, editing, cancelling and applying a window is written to the audit log.
+
+Limits: windows apply to the whole help desk, not to one team, and no Teams message is sent when one starts. The SLA column on a ticket still counts down during a window and jumps back once it ends.
+
 ## Wallboard
 
 A full-screen, read-only summary for a wall display. Sign in as an agent, then open the Monitor icon in the top bar, go to Settings, Wallboard and choose Open wallboard in a new tab, or go to `https://your-host/#/wallboard`.

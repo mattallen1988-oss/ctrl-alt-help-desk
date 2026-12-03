@@ -1,6 +1,7 @@
 // Wallboard: a read-only summary for a wall display. It never returns requester names, emails or ticket text.
 import type { Express, RequestHandler } from "express";
 import { sqlite, getSettings } from "./storage";
+import { activeWindowTitles } from "./maintenance";
 
 type Row = { id: number; subject: string; priority: string; status: string; team: string; assignee: string | null; created_at: string; fr_due: string | null; res_due: string | null; fr_at: string | null; major: number; cjis: number | null };
 
@@ -54,7 +55,7 @@ export function registerWallboard(app: Express, agent: RequestHandler) {
     };
     const oldest = rows.reduce((m, r) => Math.min(m, Date.parse(r.created_at)), nowMs);
     res.json({
-      generatedAt: iso(nowMs), appName: getSettings().appName,
+      generatedAt: iso(nowMs), appName: getSettings().appName, maintenance: activeWindowTitles(),
       counts: { open: c.open ?? 0, unassigned: c.unassigned ?? 0, urgent: c.urgent ?? 0, atRisk: c.atRisk ?? 0, breached: c.breached ?? 0, createdToday: c.createdToday ?? 0, resolvedToday: c.resolvedToday ?? 0, oldestHours: rows.length ? Math.floor((nowMs - oldest) / 3600000) : 0 },
       major: rows.filter((r) => r.major).map((r) => ({ id: r.id, subject: hideSubjects ? "" : r.cjis ? "Restricted ticket" : r.subject.slice(0, 90) })),
       attention, teams: tally((r) => r.team || "No team"), agents: tally((r) => r.assignee),

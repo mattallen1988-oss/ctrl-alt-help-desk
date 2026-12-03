@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { GovernancePanel } from "@/components/governance";
 import { EmailIntakePanel } from "@/components/email-intake-panel";
 import { ImportPanel } from "@/components/import-panel";
+import { MaintenancePanel } from "@/components/maintenance-panel";
 import { IdentitySettingsForm } from "@/components/identity-settings-form";
 import { IntegrationInfo } from "@/components/workspace-tools";
 import { SupportTeamsPanel } from "@/components/support-teams";
@@ -169,6 +170,7 @@ export default function SettingsPage() {
           <TabsTrigger value="automation" data-testid="tab-automation">Automation</TabsTrigger>
           <TabsTrigger value="requester-mail" data-testid="tab-requester-mail">Requester emails</TabsTrigger>
           <TabsTrigger value="governance" data-testid="tab-governance">Costs, retention &amp; backup</TabsTrigger>
+          <TabsTrigger value="maintenance" data-testid="tab-maintenance">Maintenance</TabsTrigger>
           <TabsTrigger value="wallboard" data-testid="tab-wallboard">Wallboard</TabsTrigger>
           <TabsTrigger value="import" data-testid="tab-import">Import</TabsTrigger>
           <TabsTrigger value="api" data-testid="tab-api">API</TabsTrigger>
@@ -176,6 +178,7 @@ export default function SettingsPage() {
         <TabsContent value="governance" className="max-w-4xl"><GovernancePanel /></TabsContent>
         <TabsContent value="email" className="max-w-4xl"><EmailIntakePanel /></TabsContent>
         <TabsContent value="import" className="max-w-4xl"><ImportPanel /></TabsContent>
+        <TabsContent value="maintenance" className="max-w-4xl"><MaintenancePanel /></TabsContent>
         <TabsContent value="wallboard" className="max-w-4xl">
           <div className="space-y-4 py-4">
             <p className="text-sm text-muted-foreground">

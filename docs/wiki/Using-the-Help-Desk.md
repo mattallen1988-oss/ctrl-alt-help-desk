@@ -55,3 +55,15 @@ Select two or more tickets in the queue, or open a ticket and choose **Merge**. 
 ## Wallboard
 
 Open the Monitor icon in the top bar, or Settings, Wallboard, Open wallboard in a new tab (or `#/wallboard`), for a full-screen, read-only summary for a wall display. It shows ticket counts, SLA risk, the tickets that need attention, and open tickets by team and by agent, and refreshes every 20 seconds. Requester details are never shown, CJIS-flagged tickets show "Restricted ticket", and `#/wallboard?subjects=0` hides all subjects. The screen needs a signed-in agent session, so use a dedicated account.
+
+## Maintenance windows
+
+Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.
+
+- Show a notice to staff: a yellow notice appears at the bottom of the request portal and the agent screens, from 14 days before the start until the end. The wallboard shows an amber bar while a window is running. Only the title, message and times are public.
+- Pause SLA alerts and extend targets: while the window runs, no SLA warnings or breach alerts go out. When it ends, open tickets that have not been answered or resolved get their targets pushed out by the working time the window covered, and each one gets a note saying so. Pending tickets keep their own paused clock. This happens once per window, on the next minute check, including after a restart.
+
+A window can last up to 14 days. Upcoming or running windows can be edited or cancelled. A window that has ended cannot be changed, because its targets were already moved. Creating, editing, cancelling and applying a window is written to the audit log.
+
+Limits: windows apply to the whole help desk, not to one team, and no Teams message is sent when one starts. The SLA column on a ticket still counts down during a window and jumps back once it ends.
+
