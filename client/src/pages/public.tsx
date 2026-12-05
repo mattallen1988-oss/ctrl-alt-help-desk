@@ -271,35 +271,8 @@ export function PortalPage() {
     { v: "request" as const, icon: LifeBuoy, title: "I need something", sub: "Access, software, new equipment" },
   ];
 
-  if (templates?.length && picked === "none")
-    return (
-      <PublicFrame>
-        <div className="space-y-4" data-testid="template-picker">
-          <div>
-            <h1 className="text-lg font-semibold">How can IT help?</h1>
-            <p className="text-sm text-muted-foreground">Pick the closest match. We will ask only what we need.</p>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {templates.map((t) => (
-              <button key={t.id} type="button" onClick={() => setPicked(t.id)} className="flex flex-col items-start gap-1 rounded-lg border bg-background p-4 text-left hover-elevate" data-testid={`button-template-${t.id}`}>
-                <span className="text-sm font-medium">{t.name}</span>
-                {t.description ? <span className="text-xs text-muted-foreground">{t.description}</span> : null}
-              </button>
-            ))}
-            <button type="button" onClick={() => setPicked("free")} className="flex flex-col items-start gap-1 rounded-lg border border-dashed bg-background p-4 text-left hover-elevate" data-testid="button-template-free">
-              <span className="text-sm font-medium">Something else</span>
-              <span className="text-xs text-muted-foreground">Describe it in your own words</span>
-            </button>
-          </div>
-          <p className="text-center text-xs text-muted-foreground">
-            Already sent one? <Link href="/my" className="text-primary">See my tickets</Link>
-          </p>
-        </div>
-      </PublicFrame>
-    );
-
-  return (
-    <PublicFrame>
+  const banners = (
+    <>
       {notices.data?.open.length ? (
         <div className="mb-4 space-y-2" data-testid="portal-outages">
           {notices.data.open.map((p) => (
@@ -329,6 +302,40 @@ export function PortalPage() {
           ))}
         </div>
       ) : null}
+    </>
+  );
+
+  if (templates?.length && picked === "none")
+    return (
+      <PublicFrame>
+        {banners}
+        <div className="space-y-4" data-testid="template-picker">
+          <div>
+            <h1 className="text-lg font-semibold">How can IT help?</h1>
+            <p className="text-sm text-muted-foreground">Pick the closest match. We will ask only what we need.</p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {templates.map((t) => (
+              <button key={t.id} type="button" onClick={() => setPicked(t.id)} className="flex flex-col items-start gap-1 rounded-lg border bg-background p-4 text-left hover-elevate" data-testid={`button-template-${t.id}`}>
+                <span className="text-sm font-medium">{t.name}</span>
+                {t.description ? <span className="text-xs text-muted-foreground">{t.description}</span> : null}
+              </button>
+            ))}
+            <button type="button" onClick={() => setPicked("free")} className="flex flex-col items-start gap-1 rounded-lg border border-dashed bg-background p-4 text-left hover-elevate" data-testid="button-template-free">
+              <span className="text-sm font-medium">Something else</span>
+              <span className="text-xs text-muted-foreground">Describe it in your own words</span>
+            </button>
+          </div>
+          <p className="text-center text-xs text-muted-foreground">
+            Already sent one? <Link href="/my" className="text-primary">See my tickets</Link>
+          </p>
+        </div>
+      </PublicFrame>
+    );
+
+  return (
+    <PublicFrame>
+      {banners}
       <form
         className="space-y-5 rounded-lg border bg-background p-5 sm:p-6"
         onSubmit={(e) => {
