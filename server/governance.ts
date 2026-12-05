@@ -12,6 +12,7 @@ import { sqlite, DATA_DIR, ticketStore, userStore, getSettings, now } from "./st
 import { sendMail, layout, mailReady, esc, appLink } from "./mailer";
 import { audit } from "./audit";
 import { every, lastRun, markRun, localDate } from "./jobs";
+import { managerSummary } from "./manager";
 
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS auto_config (k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -19,6 +20,7 @@ CREATE TABLE IF NOT EXISTS ticket_costs (id INTEGER PRIMARY KEY, ticket_id INTEG
 CREATE INDEX IF NOT EXISTS ticket_costs_ticket ON ticket_costs(ticket_id);
 CREATE TABLE IF NOT EXISTS legal_holds (ticket_id INTEGER PRIMARY KEY, reason TEXT NOT NULL, held_by TEXT NOT NULL, created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS report_schedules (id INTEGER PRIMARY KEY, name TEXT NOT NULL, report TEXT NOT NULL, cadence TEXT NOT NULL, recipients TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, last_sent TEXT);`);
+for (const col of ["day INTEGER", "hour INTEGER NOT NULL DEFAULT 7", "last_error TEXT", "last_attempt TEXT"]) { try { sqlite.exec(`ALTER TABLE report_schedules ADD COLUMN ${col}`); } catch { /* already there */ } }
 if (!(sqlite.prepare("PRAGMA table_info(ticket_costs)").all() as { name: string }[]).some((c) => c.name === "category")) sqlite.exec("ALTER TABLE ticket_costs ADD COLUMN category TEXT NOT NULL DEFAULT 'other'");
 
 const err = (status: number, message: string) => Object.assign(new Error(message), { status });
@@ -66,7 +68,25 @@ function slaSummary(rows: TRow[]) {
   return { tickets: rows.length, responseMet: respMet, responseTotal: resp.length, resolutionMet: resoMet, resolutionTotal: reso.length };
 }
 
-function reportEmail(report: string, from: string, to: string) {
+function reportEmail(report: string, from: string, to: string): { subject: string; lines: string[]; link?: string; label?: string } {
+  if (report === "manager") {
+    const days = Math.max(7, Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1);
+    const m = managerSummary(days), c = m.current, pv = m.previous;
+    const pc = (n: number | null) => (n === null ? "none yet" : `${n}%`);
+    return { subject: `Manager summary, last ${days} days`, lines: [
+      ...m.highlights,
+      `Open now: ${m.backlog.open} (${m.backlog.unassigned} unassigned, ${m.backlog.urgent} urgent, ${m.backlog.breached} past deadline).`,
+      `Created: ${c.created} (before: ${pv.created}). Resolved: ${c.resolved} (before: ${pv.resolved}).`,
+      `Resolved on time: ${pc(c.resolutionSla)} (before: ${pc(pv.resolutionSla)}). First response on time: ${pc(c.responseSla)}.`,
+      `Satisfaction: ${pc(c.satisfaction)} from ${c.ratings} rating${c.ratings === 1 ? "" : "s"}.`,
+      ...(m.backlog.oldest.length ? ["Oldest open tickets:", ...m.backlog.oldest.map((t) => `#${t.id} ${t.subject} (${t.priority}, ${t.assignee ?? "unassigned"}, ${t.ageDays} days)`)] : []),
+    ], link: "/manager", label: "Open manager dashboard" };
+  }
+  if (report === "overdue") {
+    const open = sqlite.prepare(`SELECT t.id,t.subject,t.priority,u.name AS assignee,t.resolution_due FROM tickets t LEFT JOIN users u ON u.id=t.assignee_id
+      WHERE t.merged_into IS NULL AND t.status NOT IN ('resolved','closed') AND t.sla_paused_at IS NULL AND t.resolution_due IS NOT NULL AND t.resolution_due<? ORDER BY t.resolution_due LIMIT 25`).all(new Date().toISOString()) as { id: number; subject: string; priority: string; assignee: string | null }[];
+    return { subject: `Overdue tickets: ${open.length}`, lines: open.length ? [`${open.length} open ticket${open.length === 1 ? " is" : "s are"} past the resolution deadline.`, ...open.map((t) => `#${t.id} ${t.subject} (${t.priority}, ${t.assignee ?? "unassigned"})`)] : ["No open tickets are past their deadline."], link: "/tickets", label: "Open tickets" };
+  }
   const { a, b } = range({ from, to });
   if (report === "costs") {
     const c = costReport(a, b);
@@ -85,8 +105,8 @@ function reportEmail(report: string, from: string, to: string) {
 async function sendSchedule(s: { id: number; name: string; report: string; recipients: string }, from: string, to: string) {
   if (!mailReady()) throw err(409, "Email sending is not turned on, so reports cannot be emailed");
   const m = reportEmail(s.report, from, to);
-  const link = appLink("/reports");
-  const r = await sendMail(JSON.parse(s.recipients), m.subject, layout(s.name, m.lines.map(esc), link ? { href: link, label: "Open reports" } : undefined, "CSV exports are on the Reports page."), "scheduled-report");
+  const link = appLink(m.link ?? "/reports");
+  const r = await sendMail(JSON.parse(s.recipients), m.subject, layout(s.name, m.lines, link ? { href: link, label: m.label ?? "Open reports" } : undefined, m.link ? "" : "CSV exports are on the Reports page."), "scheduled-report");
   if (r !== "sent") throw err(502, "The report email could not be sent");
 }
 
@@ -195,15 +215,18 @@ export function registerGovernance(app: Express, agent: RequestHandler, admin: R
   }, 50000);
 
   // scheduled reports
-  const sched = z.object({ name: z.string().trim().min(2).max(80), report: z.enum(["tickets", "sla", "costs"]), cadence: z.enum(["weekly", "monthly"]), recipients: z.array(z.string().email()).min(1).max(20), active: z.boolean().default(true) });
-  const sView = (r: { id: number; name: string; report: string; cadence: string; recipients: string; active: number; last_sent: string | null }) => ({ id: r.id, name: r.name, report: r.report, cadence: r.cadence, recipients: JSON.parse(r.recipients), active: !!r.active, lastSent: r.last_sent });
+  const sched = z.object({ name: z.string().trim().min(2).max(80), report: z.enum(["tickets", "sla", "costs", "manager", "overdue"]), cadence: z.enum(["weekly", "monthly"]), day: z.number().int().min(0).max(28).nullish(), hour: z.number().int().min(0).max(23).default(7), recipients: z.array(z.string().email()).min(1).max(20), active: z.boolean().default(true) });
+  const sView = (r: { id: number; name: string; report: string; cadence: string; recipients: string; active: number; last_sent: string | null; day: number | null; hour: number; last_error: string | null }) => ({ id: r.id, name: r.name, report: r.report, cadence: r.cadence, day: r.day ?? (r.cadence === "weekly" ? 1 : 1), hour: r.hour ?? 7, recipients: JSON.parse(r.recipients), active: !!r.active, lastSent: r.last_sent, lastError: r.last_error });
   app.get("/api/report-schedules", agent, wrap(() => (sqlite.prepare("SELECT * FROM report_schedules ORDER BY id").all() as any[]).map(sView)));
   const save = (id: number | null): RequestHandler => wrap((req) => {
     const b = sched.safeParse(req.body); if (!b.success) throw err(400, `${b.error.issues[0].path.join(".")}: ${b.error.issues[0].message}`);
     if (id && !sqlite.prepare("SELECT 1 FROM report_schedules WHERE id=?").get(id)) throw err(404, "Schedule not found");
     const v = b.data;
-    const rid = id ?? Number(sqlite.prepare("INSERT INTO report_schedules(name,report,cadence,recipients,active) VALUES(?,?,?,?,?)").run(v.name, v.report, v.cadence, JSON.stringify(v.recipients), v.active ? 1 : 0).lastInsertRowid);
-    if (id) sqlite.prepare("UPDATE report_schedules SET name=?,report=?,cadence=?,recipients=?,active=? WHERE id=?").run(v.name, v.report, v.cadence, JSON.stringify(v.recipients), v.active ? 1 : 0, id);
+    const day = v.day ?? 1;
+    if (v.cadence === "weekly" && day > 6) throw err(400, "day: pick a weekday from 0 (Sunday) to 6 (Saturday)");
+    if (v.cadence === "monthly" && day < 1) throw err(400, "day: pick a day of the month from 1 to 28");
+    const rid = id ?? Number(sqlite.prepare("INSERT INTO report_schedules(name,report,cadence,recipients,active,day,hour) VALUES(?,?,?,?,?,?,?)").run(v.name, v.report, v.cadence, JSON.stringify(v.recipients), v.active ? 1 : 0, day, v.hour).lastInsertRowid);
+    if (id) sqlite.prepare("UPDATE report_schedules SET name=?,report=?,cadence=?,recipients=?,active=?,day=?,hour=? WHERE id=?").run(v.name, v.report, v.cadence, JSON.stringify(v.recipients), v.active ? 1 : 0, day, v.hour, id);
     return sView(sqlite.prepare("SELECT * FROM report_schedules WHERE id=?").get(rid) as any);
   });
   app.post("/api/report-schedules", admin, (req, res, next) => save(null)(req, res, next));
@@ -212,18 +235,22 @@ export function registerGovernance(app: Express, agent: RequestHandler, admin: R
   app.post("/api/report-schedules/:id/send", admin, wrap(async (req) => {
     const s = sqlite.prepare("SELECT * FROM report_schedules WHERE id=?").get(Number(req.params.id)) as any; if (!s) throw err(404, "Schedule not found");
     const to = localDate(), from = localDate(new Date(Date.now() - (s.cadence === "weekly" ? 7 : 30) * 86400000));
-    await sendSchedule(s, from, to); return { ok: true };
+    try { await sendSchedule(s, from, to); } catch (e) { sqlite.prepare("UPDATE report_schedules SET last_error=? WHERE id=?").run((e as Error).message.slice(0, 200), s.id); throw e; }
+    sqlite.prepare("UPDATE report_schedules SET last_sent=?,last_error=NULL WHERE id=?").run(now(), s.id);
+    return { ok: true };
   }));
   every(900000, "report-schedules", async () => {
-    const d = new Date(); if (d.getHours() !== 7) return;
-    const today = localDate();
+    const d = new Date(), today = localDate();
     for (const s of sqlite.prepare("SELECT * FROM report_schedules WHERE active=1").all() as any[]) {
-      const due = s.cadence === "weekly" ? d.getDay() === 1 : d.getDate() === 1;
-      if (!due || s.last_sent?.startsWith(today)) continue;
+      if (d.getHours() !== (s.hour ?? 7)) continue;
+      const day = s.day ?? 1;
+      const due = s.cadence === "weekly" ? d.getDay() === day : d.getDate() === day;
+      if (!due || s.last_sent?.startsWith(today) || s.last_attempt === today) continue;
       const to = localDate(new Date(Date.now() - 86400000));
       const from = s.cadence === "weekly" ? localDate(new Date(Date.now() - 7 * 86400000)) : localDate(new Date(d.getFullYear(), d.getMonth() - 1, 1));
-      sqlite.prepare("UPDATE report_schedules SET last_sent=? WHERE id=?").run(now(), s.id);
-      try { await sendSchedule(s, from, to); } catch (e) { console.warn("[reports]", (e as Error).message); }
+      sqlite.prepare("UPDATE report_schedules SET last_attempt=? WHERE id=?").run(today, s.id);
+      try { await sendSchedule(s, from, to); sqlite.prepare("UPDATE report_schedules SET last_sent=?,last_error=NULL WHERE id=?").run(now(), s.id); }
+      catch (e) { sqlite.prepare("UPDATE report_schedules SET last_error=? WHERE id=?").run((e as Error).message.slice(0, 200), s.id); console.warn("[reports]", (e as Error).message); }
     }
   }, 55000);
 

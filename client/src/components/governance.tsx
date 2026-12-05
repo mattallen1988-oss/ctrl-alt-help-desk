@@ -20,7 +20,11 @@ const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "n/
 
 type CostReport = { rows: { department: string; tickets: number; minutes: number; labor: number; parts: number; purchases: number; total: number; perTicket: number }[]; totals: { tickets: number; total: number; perTicket: number }; laborRateCents: number };
 type Sla = { tickets: number; responseMet: number; responseTotal: number; resolutionMet: number; resolutionTotal: number };
-type Schedule = { id: number; name: string; report: string; cadence: string; recipients: string[]; active: boolean; lastSent: string | null };
+type Schedule = { id: number; name: string; report: string; cadence: string; day: number; hour: number; recipients: string[]; active: boolean; lastSent: string | null; lastError: string | null };
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const REPORTS: Record<string, string> = { tickets: "Tickets", sla: "SLA", costs: "Costs", manager: "Manager summary", overdue: "Overdue tickets" };
+const hourLabel = (h: number) => `${h % 12 || 12}:00 ${h < 12 ? "AM" : "PM"}`;
+const when = (s: Schedule) => `${s.cadence === "weekly" ? `every ${DAYS[s.day] ?? "Monday"}` : `on day ${s.day} of each month`} at ${hourLabel(s.hour)}`;
 
 export function GovernanceReports() {
   const { user } = useAuth(); const isAdmin = user?.role === "admin";
@@ -31,13 +35,15 @@ export function GovernanceReports() {
   const costs = useQuery<CostReport>({ queryKey: [`/api/reports/costs${qs}`], enabled: ok });
   const sla = useQuery<Sla>({ queryKey: [`/api/reports/sla${qs}`], enabled: ok });
   const sched = useQuery<Schedule[]>({ queryKey: ["/api/report-schedules"] });
-  const [f, setF] = useState({ name: "", report: "tickets", cadence: "weekly", recipients: "" });
+  const blank = { name: "", report: "manager", cadence: "weekly", day: 1, hour: 7, recipients: "" };
+  const [f, setF] = useState(blank);
   const inv = () => queryClient.invalidateQueries({ queryKey: ["/api/report-schedules"] });
   const fail = (e: Error) => toast({ title: "That did not work", description: clean(e.message), variant: "destructive" });
   const add = useMutation({
-    mutationFn: () => api("POST", "/api/report-schedules", { name: f.name, report: f.report, cadence: f.cadence, recipients: f.recipients.split(/[\s,;]+/).filter(Boolean) }),
-    onSuccess: () => { inv(); setF({ name: "", report: "tickets", cadence: "weekly", recipients: "" }); toast({ title: "Schedule added" }); }, onError: fail,
+    mutationFn: () => api("POST", "/api/report-schedules", { name: f.name, report: f.report, cadence: f.cadence, day: f.day, hour: f.hour, recipients: f.recipients.split(/[\s,;]+/).filter(Boolean) }),
+    onSuccess: () => { inv(); setF(blank); toast({ title: "Schedule added" }); }, onError: fail,
   });
+  const toggle = useMutation({ mutationFn: (x: Schedule) => api("PUT", `/api/report-schedules/${x.id}`, { name: x.name, report: x.report, cadence: x.cadence, day: x.day, hour: x.hour, recipients: x.recipients, active: !x.active }), onSuccess: inv, onError: fail });
   const del = useMutation({ mutationFn: (id: number) => api("DELETE", `/api/report-schedules/${id}`), onSuccess: inv, onError: fail });
   const send = useMutation({ mutationFn: (id: number) => api("POST", `/api/report-schedules/${id}/send`), onSuccess: () => { inv(); toast({ title: "Report emailed" }); }, onError: (e: Error) => fail(new Error(clean(e.message) + " (email sending must be turned on)")) });
   const download = (path: string, name: string) => rawFetch(`${path}${qs}`).then((r) => saveBlob(r, name)).catch(fail);
@@ -64,12 +70,14 @@ export function GovernanceReports() {
           <tr className="font-semibold"><td className="py-1 pr-2">All</td><td className="pr-2 text-right tabular-nums">{costs.data.totals.tickets}</td><td colSpan={3} /><td className="pr-2 text-right tabular-nums">{usd(costs.data.totals.total)}</td><td className="text-right tabular-nums">{usd(costs.data.totals.perTicket)}</td></tr></tbody></table></div> : null}
       <div className="space-y-2 border-t pt-3">
         <h3 className="flex items-center gap-2 text-sm font-semibold"><Mail className="size-4" /> Scheduled report emails</h3>
-        <p className="text-xs text-muted-foreground">Each email has a short summary and a link. Download the full CSV from this page. Email sending must be turned on.</p>
-        {sched.data?.map((s) => <div key={s.id} className="flex flex-wrap items-center gap-2 rounded border p-2 text-sm"><span className="min-w-0 flex-1 wrap-anywhere"><strong>{s.name}</strong> · {s.report} · {s.cadence} · {s.recipients.join(", ")}{s.lastSent ? ` · last sent ${s.lastSent.slice(0, 10)}` : ""}</span>{isAdmin ? <><Button size="sm" variant="outline" onClick={() => send.mutate(s.id)} disabled={send.isPending}>Send now</Button><Button size="icon" variant="ghost" className="size-8" aria-label="Delete schedule" onClick={() => del.mutate(s.id)}><Trash2 className="size-4" /></Button></> : null}</div>)}
-        {isAdmin ? <form className="grid gap-2 sm:grid-cols-[1fr_8rem_8rem_1.5fr_auto]" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
+        <p className="text-xs text-muted-foreground">Each email has a short summary and a link. The manager summary mirrors the Manager dashboard. Email sending must be turned on.</p>
+        {sched.data?.map((s) => <div key={s.id} className="flex flex-wrap items-center gap-2 rounded border p-2 text-sm"><span className="min-w-0 flex-1 wrap-anywhere"><strong>{s.name}</strong> · {REPORTS[s.report] ?? s.report} · {when(s)} · {s.recipients.join(", ")}{s.active ? "" : " · paused"}{s.lastSent ? ` · last sent ${s.lastSent.slice(0, 10)}` : ""}{s.lastError ? <span className="block text-xs text-destructive">Last attempt failed: {s.lastError}</span> : null}</span>{isAdmin ? <><Button size="sm" variant="ghost" onClick={() => toggle.mutate(s)} data-testid={`button-schedule-toggle-${s.id}`}>{s.active ? "Pause" : "Resume"}</Button><Button size="sm" variant="outline" onClick={() => send.mutate(s.id)} disabled={send.isPending}>Send now</Button><Button size="icon" variant="ghost" className="size-8" aria-label="Delete schedule" onClick={() => del.mutate(s.id)}><Trash2 className="size-4" /></Button></> : null}</div>)}
+        {isAdmin ? <form className="grid gap-2 sm:grid-cols-[1fr_9rem_7rem_8rem_7rem_1.5fr_auto]" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
           <Input required minLength={2} placeholder="Name" aria-label="Schedule name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="input-schedule-name" />
-          <select className={control} aria-label="Report" value={f.report} onChange={(e) => setF({ ...f, report: e.target.value })}><option value="tickets">Tickets</option><option value="sla">SLA</option><option value="costs">Costs</option></select>
-          <select className={control} aria-label="How often" value={f.cadence} onChange={(e) => setF({ ...f, cadence: e.target.value })}><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
+          <select className={control} aria-label="Report" value={f.report} onChange={(e) => setF({ ...f, report: e.target.value })}><option value="manager">Manager summary</option><option value="overdue">Overdue tickets</option><option value="tickets">Tickets</option><option value="sla">SLA</option><option value="costs">Costs</option></select>
+          <select className={control} aria-label="How often" value={f.cadence} onChange={(e) => setF({ ...f, cadence: e.target.value, day: 1 })}><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
+          <select className={control} aria-label="Day" value={f.day} onChange={(e) => setF({ ...f, day: Number(e.target.value) })} data-testid="select-schedule-day">{f.cadence === "weekly" ? DAYS.map((d, i) => <option key={d} value={i}>{d}</option>) : Array.from({ length: 28 }, (_, i) => <option key={i + 1} value={i + 1}>Day {i + 1}</option>)}</select>
+          <select className={control} aria-label="Time" value={f.hour} onChange={(e) => setF({ ...f, hour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select>
           <Input required placeholder="Emails, separated by commas" aria-label="Recipients" value={f.recipients} onChange={(e) => setF({ ...f, recipients: e.target.value })} />
           <Button size="sm" disabled={add.isPending}><Plus /> Add</Button>
         </form> : null}

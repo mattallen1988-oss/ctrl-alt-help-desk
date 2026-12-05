@@ -392,6 +392,17 @@ The built-in "Employee onboarding" and "Employee offboarding" workflows now coll
 
 Starting a workflow through the API without person details still works.
 
+## Scheduled report emails
+
+Admins can email reports to managers on a schedule. Open Reports, then "Scheduled report emails".
+
+1. Pick a report: Manager summary (the same highlights and figures as the Manager dashboard), Overdue tickets, Tickets, SLA, or Costs.
+2. Pick weekly or monthly, the weekday or day of the month (1 to 28), and the hour.
+3. Enter the recipient emails and select Add.
+4. Use Send now to test, and Pause or Resume to stop a schedule without deleting it.
+
+If a send fails, the reason shows on the schedule and the app tries again the next day instead of repeating all day. Email sending must be turned on in Settings.
+
 ## Maintenance windows
 
 Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.
