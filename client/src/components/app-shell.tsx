@@ -15,6 +15,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,7 +50,7 @@ import {
   AlertTriangle,
   FileText,
   Zap,
-  PiggyBank, LifeBuoy, Store, Siren, Monitor,
+  PiggyBank, LifeBuoy, Store, Siren, Monitor, Menu as MenuIcon,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Initials } from "./common";
@@ -76,6 +77,33 @@ export function Logo({ name }: { name: string }) {
         {name}
       </span>
     </div>
+  );
+}
+
+/** Phone-only bar for the things agents do most. Ticket pages show their own action bar instead. */
+function MobileTabs({ stats, location, canTickets }: { stats?: Stats; location: string; canTickets: boolean }) {
+  const { toggleSidebar } = useSidebar();
+  if (/^\/tickets\/\d+/.test(location)) return null;
+  const tabs = [
+    ...(canTickets ? [
+      { href: "/", label: "Open", icon: Inbox, count: stats?.open, on: location === "/" || location === "/queue/open", test: "open" },
+      { href: "/queue/mine", label: "Mine", icon: UserIcon, count: stats?.mine, on: location === "/queue/mine", test: "mine" },
+      { href: "/new", label: "New", icon: Plus, on: location === "/new", test: "new" },
+      { href: "/queue/breaching", label: "At risk", icon: AlarmClock, count: stats?.breaching, alert: true, on: location === "/queue/breaching", test: "breaching" },
+    ] : []),
+  ];
+  const cls = (on: boolean) => `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${on ? "font-semibold text-primary" : "text-muted-foreground"}`;
+  return (
+    <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden" data-testid="mobile-tabs">
+      {tabs.map((t) => (
+        <Link key={t.href} href={t.href} className={cls(t.on)} data-testid={`tab-${t.test}`}>
+          <t.icon className="size-5" />
+          <span>{t.label}</span>
+          {t.count ? <span className={`absolute right-1/4 top-1.5 min-w-4 rounded-full px-1 text-center text-[10px] font-semibold leading-4 ${"alert" in t && t.alert ? "bg-red-600 text-white" : "bg-primary text-primary-foreground"}`}>{t.count}</span> : null}
+        </Link>
+      ))}
+      <button type="button" onClick={toggleSidebar} className={cls(false)} data-testid="tab-menu"><MenuIcon className="size-5" /><span>Menu</span></button>
+    </nav>
   );
 }
 
@@ -257,7 +285,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               {user ? <Initials name={user.name} /> : null}
             </div>
           </header>
-          <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
+          <main className="min-h-0 flex-1 overflow-y-auto pb-16 md:pb-0">{children}</main>
+          <MobileTabs stats={stats} location={location} canTickets={can("tickets")} />
         </div>
       </div>
     </SidebarProvider>

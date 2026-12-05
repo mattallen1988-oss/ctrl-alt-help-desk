@@ -113,3 +113,12 @@ Each ticket has a Related tickets panel: open tickets (and ones resolved in the 
 The agent New ticket form warns about likely duplicates while you type. The portal and ticket forms suggest knowledge base articles from the subject and details, and people can mark them helpful or not.
 
 Help and guides in the sidebar (and Help in the portal header) opens this wiki. Admins can change or hide it in Settings > General > Help link.
+## Using it on a phone
+
+The agent screens work on a phone, and the app can be installed to the home screen (browser menu, Add to Home screen).
+
+1. A bar at the bottom has Open, Mine, New, At risk (with counts) and Menu, which opens the full list of pages.
+2. Open a ticket and the bottom bar changes to the actions you need most: Take it (assign to yourself), Call (dials the requester's phone number), Reply (jumps to the reply box and opens the keyboard) and Resolve (Reopen once it is resolved).
+3. On a phone the conversation and reply box come first. Files, major incident, CJIS, workflow and purchase tools follow below them. On a computer the layout is unchanged.
+
+![Ticket queue on a phone](images/mobile-queue.png) ![Ticket on a phone with action bar](images/mobile-ticket.png)

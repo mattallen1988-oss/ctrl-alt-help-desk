@@ -38,6 +38,10 @@ import {
   Timer,
   Settings2,
   GitMerge,
+  Phone,
+  Reply,
+  UserCheck,
+  CheckCircle2,
 } from "lucide-react";
 import { Initials, PriorityLabel, SlaChip, StatusPill, TypeLabel, cap, fillTemplate, fmtDate, fmtMinutes, timeAgo } from "@/components/common";
 import { AssetPicker, type PickedAsset } from "@/components/snipe-pickers";
@@ -266,8 +270,8 @@ export default function TicketDetailPage() {
 
       <div className="grid gap-0 lg:grid-cols-[1fr_320px]">
         {/* Conversation */}
-        <div className="min-w-0 space-y-4 p-4 md:p-6">
-          <article className="rounded-md border p-4">
+        <div className="flex min-w-0 flex-col gap-4 p-4 md:p-6">
+          <article className="order-1 rounded-md border p-4">
             <div className="mb-2 flex items-center gap-2">
               <Initials name={t.requesterName || t.requesterEmail || "?"} />
               <div className="min-w-0 text-sm">
@@ -282,6 +286,8 @@ export default function TicketDetailPage() {
             </p>
           </article>
 
+          {/* On a phone the conversation and reply box come first and the tool cards follow */}
+          <div className="order-6 space-y-4 lg:order-2">
           <Suggestions subject={t.subject}/>
           {merged ? null : <RelatedPanel key={`r${t.id}`} id={t.id} />}
           <AttachmentsCard key={`a${t.id}`} ticketId={t.id} readOnly={merged} />
@@ -293,7 +299,8 @@ export default function TicketDetailPage() {
               <Procurement key={t.id} ticket={t.id} email={t.requesterEmail} name={t.requesterName} agents={agents??[]} configured={!!cfg?.snipeit}/>
             </>
           )}
-          <ol className="space-y-3" data-testid="list-comments">
+          </div>
+          <ol className="order-3 space-y-3" data-testid="list-comments">
             {data.comments.map((c) =>
               c.kind === "system" ? (
                 <li key={c.id} className="flex items-center gap-2 pl-2 text-xs text-muted-foreground">
@@ -340,7 +347,7 @@ export default function TicketDetailPage() {
           </ol>
 
           {t.csat !== null ? (
-            <div className="flex items-start gap-2 rounded-md border p-3 text-sm" data-testid="text-csat">
+            <div className="order-4 flex items-start gap-2 rounded-md border p-3 text-sm" data-testid="text-csat">
               {t.csat === 1 ? <ThumbsUp className="size-4 text-emerald-600" /> : <ThumbsDown className="size-4 text-red-600" />}
               <div>
                 <div className="font-medium">Requester rated this {t.csat === 1 ? "good" : "poor"}</div>
@@ -351,7 +358,7 @@ export default function TicketDetailPage() {
 
           {/* Composer (merged tickets are read-only) */}
           {merged ? null : (
-          <div className={`rounded-md border ${kind === "note" ? "border-amber-300 dark:border-amber-500/40" : ""}`}>
+          <div className={`order-5 rounded-md border ${kind === "note" ? "border-amber-300 dark:border-amber-500/40" : ""}`}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
               <Tabs value={kind} onValueChange={(v) => setKind(v as "reply" | "note")}>
                 <TabsList className="h-8">
@@ -598,6 +605,23 @@ export default function TicketDetailPage() {
         </fieldset>
         </aside>
       </div>
+
+      {merged ? null : (
+        <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t bg-background p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden" data-testid="mobile-actions">
+          {t.assigneeId !== user?.id ? (
+            <Button variant="outline" className="h-11 flex-1 px-2" disabled={patch.isPending} onClick={() => patch.mutate({ assigneeId: user?.id })} data-testid="mobile-take"><UserCheck /> Take it</Button>
+          ) : null}
+          {t.phone ? (
+            <Button asChild variant="outline" className="h-11 flex-1 px-2"><a href={`tel:${t.phone.replace(/[^\d+]/g, "")}`} data-testid="mobile-call"><Phone /> Call</a></Button>
+          ) : null}
+          <Button className="h-11 flex-1 px-2" onClick={() => { textRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); textRef.current?.focus({ preventScroll: true }); }} data-testid="mobile-reply"><Reply /> Reply</Button>
+          {t.status !== "resolved" && t.status !== "closed" ? (
+            <Button variant="outline" className="h-11 flex-1 px-2" disabled={patch.isPending} onClick={() => patch.mutate({ status: "resolved" })} data-testid="mobile-resolve"><CheckCircle2 /> Resolve</Button>
+          ) : (
+            <Button variant="outline" className="h-11 flex-1 px-2" disabled={patch.isPending} onClick={() => patch.mutate({ status: "open" })} data-testid="mobile-reopen">Reopen</Button>
+          )}
+        </div>
+      )}
 
       <Dialog open={assetOpen} onOpenChange={setAssetOpen}>
         <DialogContent>

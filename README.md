@@ -413,6 +413,16 @@ Admins can email reports to managers on a schedule. Open Reports, then "Schedule
 
 If a send fails, the reason shows on the schedule and the app tries again the next day instead of repeating all day. Email sending must be turned on in Settings.
 
+## Using it on a phone
+
+The agent screens work on a phone, and the app can be installed to the home screen (browser menu, Add to Home screen).
+
+1. A bar at the bottom has Open, Mine, New, At risk (with counts) and Menu, which opens the full list of pages.
+2. Open a ticket and the bottom bar changes to the actions you need most: Take it (assign to yourself), Call (dials the requester's phone number), Reply (jumps to the reply box and opens the keyboard) and Resolve (Reopen once it is resolved).
+3. On a phone the conversation and reply box come first. Files, major incident, CJIS, workflow and purchase tools follow below them. On a computer the layout is unchanged.
+
+![Ticket queue on a phone](docs/wiki/images/mobile-queue.png) ![Ticket on a phone with action bar](docs/wiki/images/mobile-ticket.png)
+
 ## Maintenance windows
 
 Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.
