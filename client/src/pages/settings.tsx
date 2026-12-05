@@ -298,6 +298,19 @@ export default function SettingsPage() {
           <Row label="Request portal" hint="Lets staff submit tickets without an account">
             <Toggle checked={d.portalEnabled} onChange={(v) => up("portalEnabled", v)} label={d.portalEnabled ? `On at ${base}/#/submit` : "Off"} testid="switch-portal" />
           </Row>
+          <Row label="Require sign-in" hint="Staff must sign in (Microsoft or an emailed link) before sending a request. Their name and email are filled in from their last ticket.">
+            <Toggle checked={d.requireSignIn} onChange={(v) => up("requireSignIn", v)} label={d.requireSignIn ? "Sign-in required" : "Anyone with the link can send a request"} testid="switch-require-signin" />
+          </Row>
+          {d.requireSignIn ? (
+            <>
+              <Row label="Email domains allowed to sign in" hint="For emailed links, such as townofleland.org. People with past tickets and agents can always get a link. Microsoft sign-in needs no list.">
+                <Input value={d.signInDomains} onChange={(e) => up("signInDomains", e.target.value)} placeholder="example.gov" data-testid="input-signin-domains" />
+              </Row>
+              <Row label="Message for people who cannot sign in" hint="Shown under the sign-in options, for example the help desk phone number.">
+                <Input value={d.signInHelp} onChange={(e) => up("signInHelp", e.target.value)} placeholder="Cannot sign in? Call IT at 910-555-0100." data-testid="input-signin-help" />
+              </Row>
+            </>
+          ) : null}
           <Row label="Categories" hint="One per line">
             <Textarea rows={8} value={cats} onChange={(e) => setCats(e.target.value)} className="font-mono text-sm" data-testid="input-categories" />
           </Row>

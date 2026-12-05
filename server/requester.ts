@@ -54,6 +54,21 @@ function sweep() {
   sqlite.prepare("DELETE FROM requester_sessions WHERE expires<?").run(t);
 }
 
+/** Name and contact details from the person's most recent ticket, used to pre-fill the next request. */
+export function requesterProfile(email: string) {
+  const last = sqlite.prepare("SELECT id FROM tickets WHERE requester_email=? ORDER BY id DESC LIMIT 1").get(email) as { id: number } | undefined;
+  const t = last ? ticketStore.raw(last.id) : undefined;
+  return { name: t?.requesterName ?? "", phone: t?.phone ?? "", department: t?.department ?? "", workShift: t?.workShift ?? "" };
+}
+
+/** Whether an emailed sign-in link may go to this address: it has tickets, is an agent, or is on an allowed domain. */
+export function mayReceiveLink(email: string) {
+  if (sqlite.prepare("SELECT 1 FROM tickets WHERE requester_email=? LIMIT 1").get(email)) return true;
+  if (sqlite.prepare("SELECT 1 FROM users WHERE lower(email)=? AND active=1").get(email)) return true;
+  const domains = getSettings().signInDomains.split(/[\s,;]+/).map((d) => d.replace(/^@/, "").toLowerCase()).filter(Boolean);
+  return domains.includes(email.split("@")[1] ?? "");
+}
+
 type Limit = (key: string) => boolean;
 
 export function registerRequester(app: Express, deps: { limiter: (max: number, windowMs: number) => Limit; ipOf: (r: Request) => string }) {
@@ -76,9 +91,7 @@ export function registerRequester(app: Express, deps: { limiter: (max: number, w
     const email = requesterEmailOf(req);
     if (!email) return res.json({ email: null });
     // The most recent ticket supplies name and contact details so the next request needs fewer fields
-    const last = owned(email);
-    const t = last ? ticketStore.raw(last.id) : undefined;
-    res.json({ email, name: t?.requesterName ?? "", phone: t?.phone ?? "", department: t?.department ?? "", workShift: t?.workShift ?? "" });
+    res.json({ email, ...requesterProfile(email) });
   });
 
   app.post("/api/my/link", async (req, res) => {
@@ -88,7 +101,7 @@ export function registerRequester(app: Express, deps: { limiter: (max: number, w
     if (!r.success) return res.status(400).json({ message: "email: Enter a valid email" });
     if (!linkIp(ipOf(req)) || !linkEmail(r.data.email)) return res.status(429).json({ message: "Too many requests. Try again in 15 minutes." });
     // Same answer whether or not the address has tickets, and mail only goes to addresses that do
-    if (owned(r.data.email)) {
+    if (mayReceiveLink(r.data.email)) {
       const t = token();
       sqlite.prepare("INSERT INTO requester_links(hash,email,expires) VALUES(?,?,?)").run(sha(t), r.data.email, Date.now() + LINK_MINUTES * 60000);
       const link = appLink(`/my/signin/${t}`);

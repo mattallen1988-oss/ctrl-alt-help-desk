@@ -13,31 +13,31 @@ import { cn } from "@/lib/utils";
 import { Inbox, MailCheck, MessageCircleReply } from "lucide-react";
 
 type Mine = { id: number; subject: string; status: string; type: string; createdAt: string; updatedAt: string; resolvedAt: string | null; assigneeName: string | null; mergedInto: number | null; waitingOnYou: boolean };
-type Cfg = { portalEnabled: boolean; entra: boolean; emailLinks?: boolean };
+type Cfg = { portalEnabled: boolean; entra: boolean; emailLinks?: boolean; signInHelp?: string };
 type Session = { email: string | null };
 
 const isDone = (s: string) => s === "resolved" || s === "closed";
 
-function SignIn() {
+export function SignIn({ returnTo, title = "My tickets", blurb = "Sign in to see the requests you have sent and where they stand." }: { returnTo?: string; title?: string; blurb?: string }) {
   const { data: cfg } = useQuery<Cfg>({ queryKey: ["/api/public/config"] });
   const { toast } = useToast();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const send = useMutation({
     mutationFn: () => api("POST", "/api/my/link", { email }),
-    onSuccess: () => setSent(true),
+    onSuccess: () => { if (returnTo) localStorage.setItem("hd_after_signin", returnTo); setSent(true); },
     onError: (e: Error) => toast({ title: "Could not send the link", description: e.message, variant: "destructive" }),
   });
   return (
     <div className="space-y-4 rounded-lg border bg-background p-5 sm:p-6" data-testid="my-signin">
       <div>
-        <h1 className="text-lg font-semibold">My tickets</h1>
-        <p className="text-sm text-muted-foreground">Sign in to see the requests you have sent and where they stand.</p>
+        <h1 className="text-lg font-semibold">{title}</h1>
+        <p className="text-sm text-muted-foreground">{blurb}</p>
       </div>
       {sent ? (
         <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-3 text-sm" data-testid="text-link-sent">
           <MailCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" />
-          <p>If that address has tickets, we sent a sign-in link to it. The link works once and expires in 15 minutes.</p>
+          <p>If that address can sign in here, we sent a link to it. The link works once and expires in 15 minutes.</p>
         </div>
       ) : cfg?.emailLinks ? (
         <form
@@ -57,7 +57,7 @@ function SignIn() {
         </form>
       ) : null}
       {cfg?.entra ? (
-        <a href="/api/auth/entra/start?mode=my" className="block">
+        <a href={`/api/auth/entra/start?mode=my${returnTo === "/submit" ? "&to=submit" : ""}`} className="block">
           <Button variant="outline" className="w-full" data-testid="button-my-microsoft">
             Sign in with Microsoft
           </Button>
@@ -68,9 +68,12 @@ function SignIn() {
           Sign-in is not set up on this help desk yet. Use the status link in your request emails, or contact IT.
         </p>
       ) : null}
-      <p className="text-center text-xs text-muted-foreground">
-        Need help now? <Link href="/submit" className="text-primary">Send a new request</Link>
-      </p>
+      {cfg?.signInHelp ? <p className="rounded-md border bg-muted/40 p-3 text-sm" data-testid="text-signin-help">{cfg.signInHelp}</p> : null}
+      {returnTo ? null : (
+        <p className="text-center text-xs text-muted-foreground">
+          Need help now? <Link href="/submit" className="text-primary">Send a new request</Link>
+        </p>
+      )}
     </div>
   );
 }
@@ -196,7 +199,7 @@ export function MySignInPage() {
     api("POST", "/api/my/verify", { token })
       .then(() => {
         queryClient.invalidateQueries({ queryKey: ["/api/my/session"] });
-        if (live) go("/my", { replace: true });
+        if (live) { const back = localStorage.getItem("hd_after_signin"); localStorage.removeItem("hd_after_signin"); go(back === "/submit" ? "/submit" : "/my", { replace: true }); }
       })
       .catch((e: Error) => live && setErr(e.message));
     return () => {

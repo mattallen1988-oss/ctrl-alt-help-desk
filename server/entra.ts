@@ -12,7 +12,7 @@ const callback="/api/auth/entra/callback";
 const cfg=()=>({tenant:process.env.ENTRA_TENANT_ID||"",client:process.env.ENTRA_CLIENT_ID||"",secret:process.env.ENTRA_CLIENT_SECRET||"",redirect:process.env.ENTRA_REDIRECT_URI||""});
 const guid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 export function entraReady(){const {tenant,client,secret,redirect}=cfg();try{const u=new URL(redirect);return guid.test(tenant)&&guid.test(client)&&!!secret&&u.protocol==="https:"&&u.pathname===callback&&!u.search&&!u.hash&&!u.username&&!u.password;}catch{return false;}}
-const logins=new Map<string,{nonce:string;verifier:string;browser:string;agent:boolean;my?:boolean;expires:number}>();
+const logins=new Map<string,{nonce:string;verifier:string;browser:string;agent:boolean;my?:boolean;to?:string;expires:number}>();
 type Profile={name:string;email:string;department:string;phone:string};
 const profiles=new Map<string,{profile:Profile;expires:number}>();
 const timer=setInterval(()=>{for(const map of [logins,profiles])map.forEach((v,k)=>{if(v.expires<Date.now())map.delete(k);});},60000);timer.unref();
@@ -26,7 +26,7 @@ export function registerEntra(app:Express,verificationKeys:JWTVerifyGetKey=keys)
     if(!entraReady())return res.status(503).send("Microsoft sign-in is not configured.");
     if(logins.size>=2000)return res.status(429).send("Sign-in is busy. Try again shortly.");
     const state=rnd(),browser=rnd(),nonce=rnd(),verifier=rnd();
-    logins.set(state,{browser,nonce,verifier,agent:req.query.mode==="agent",my:req.query.mode==="my",expires:Date.now()+600000});
+    logins.set(state,{browser,nonce,verifier,agent:req.query.mode==="agent",my:req.query.mode==="my",to:req.query.to==="submit"?"/#/submit":"",expires:Date.now()+600000});
     res.cookie("__Host-hd_oidc",browser,{...opts,maxAge:600000});
     res.redirect(`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/authorize?`+new URLSearchParams({client_id:client,response_type:"code",redirect_uri:redirect,response_mode:"query",scope:"openid profile email User.Read",nonce,state,code_challenge_method:"S256",code_challenge:createHash("sha256").update(verifier).digest("base64url")}));
   });
@@ -54,7 +54,7 @@ export function registerEntra(app:Express,verificationKeys:JWTVerifyGetKey=keys)
       const profile={name:me.displayName||"",email:me.mail||me.userPrincipalName||"",department:me.department||"",phone:me.businessPhones?.[0]||me.mobilePhone||""};
       const key=rnd();profiles.set(key,{profile,expires:Date.now()+3600000});res.cookie("__Host-hd_profile",key,{...opts,maxAge:3600000});
       if(!s.agent&&profile.email){const rs=createRequesterSession(profile.email);setRequesterCookie(res,true,rs.token,rs.expires);}
-      res.redirect(new URL(redirect).origin+(s.agent?"/#/":s.my?"/#/my":"/#/submit"));
+      res.redirect(new URL(redirect).origin+(s.agent?"/#/":s.my?(s.to||"/#/my"):"/#/submit"));
     }catch{res.status(401).send("Microsoft sign-in or profile lookup failed. Check the tenant, app registration and delegated User.Read permission.");}
   });
 }

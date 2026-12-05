@@ -30,7 +30,7 @@ import { registerPlanning, seedPlanningDemo } from "./planning";
 import { registerQuotes } from "./quotes";
 import { registerPublicSafety } from "./publicsafety";
 import { registerTemplates, buildFromTemplate, templateInput } from "./templates";
-import { registerRequester } from "./requester";
+import { registerRequester, requesterEmailOf, requesterProfile } from "./requester";
 import { registerMerge, lockMerged, mergeInfo, portalComments, mainTicket } from "./merge";
 import { registerWorkflows, startWorkflow, assertStartable, openTaskCount, seedDemoWorkflow } from "./workflows";
 import { z } from "zod";
@@ -590,7 +590,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // ----- Public config (used by login + portal) -----
   app.get("/api/public/config", (_req, res) => {
     const s = getSettings();
-    res.json({ appName: s.appName, portalEnabled: s.portalEnabled, snipeit: snipeConfigured(),entra:entraReady(), departments: s.departments, emailLinks: mailReady() && !!s.publicUrl });
+    res.json({ appName: s.appName, portalEnabled: s.portalEnabled, snipeit: snipeConfigured(),entra:entraReady(), departments: s.departments, emailLinks: mailReady() && !!s.publicUrl, requireSignIn: s.requireSignIn, signInHelp: s.signInHelp });
   });
 
   // ----- Auth -----
@@ -890,7 +890,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const s = getSettings();
     if (!s.portalEnabled || !snipeConfigured()) return res.json([]);
     if (!lookupLimit(ipOf(req))) return res.status(429).json({ message: "Too many lookups" });
-    const email = String(req.query.email || "").trim().toLowerCase();
+    // When sign-in is required, only the signed-in person's own devices are looked up
+    const email = s.requireSignIn ? requesterEmailOf(req) ?? "" : String(req.query.email || "").trim().toLowerCase();
     if (!z.string().email().safeParse(email).success) return res.json([]);
     try {
       const assets = await snipeit.assetsForEmail(email);
@@ -904,8 +905,19 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.post("/api/portal/tickets", async (req, res, next) => {
     try {
       if (!getSettings().portalEnabled) return res.status(403).json({ message: "The request portal is turned off" });
+      let raw = req.body;
+      if (getSettings().requireSignIn) {
+        const who = requesterEmailOf(req);
+        if (!who) return res.status(401).json({ message: "Sign in to send a request" });
+        // The verified address replaces whatever was typed; blank details come from the last ticket
+        const known = requesterProfile(who) as Record<string, string>;
+        const sent = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+        const filled: Record<string, unknown> = { ...sent };
+        for (const k of ["name", "phone", "department", "workShift"]) if (typeof sent[k] !== "string" || !String(sent[k]).trim()) filled[k] = known[k];
+        raw = { ...filled, email: who };
+      }
       if (!portalLimit(ipOf(req))) return res.status(429).json({ message: "Too many requests from this device. Try again later." });
-      const body = parse(portalTicketSchema.extend({ subject: z.string().trim().max(200).default(""), ...templateInput }), req.body, res);
+      const body = parse(portalTicketSchema.extend({ subject: z.string().trim().max(200).default(""), ...templateInput }), raw, res);
       if (!body) return;
       // A template supplies the text and the routing; without one the requester writes the subject
       const built = body.templateId ? buildFromTemplate(body.templateId, body.answers, body.description) : null;
@@ -1084,6 +1096,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     delete (body as Partial<AppSettings>).teamChannels; // saved through /api/settings/team-channels only
     if (body.teamsWebhookUrl && !/^https:\/\//i.test(body.teamsWebhookUrl)) {
       return res.status(400).json({ message: "The Teams workflow URL must start with https://" });
+    }
+    // Turning this on with no way to sign in would lock everyone out of the portal
+    if (body.requireSignIn && !getSettings().requireSignIn && !entraReady() && !(mailReady() && (body.publicUrl ?? getSettings().publicUrl))) {
+      return res.status(400).json({ message: "Set up Microsoft sign-in, or email sending and the Public URL, before requiring sign-in" });
     }
     if (body.supportTeams || body.defaultTeam || body.categoryTeams) {
       const cur = getSettings();

@@ -37,3 +37,13 @@ Requesters can add up to 5 files (15 MB each) when they submit. Images, PDFs, Of
 The resolved email includes a reopen link and a "it is fixed" link. Each opens the status page with the action ready for one confirming click. Requesters can also use **Reopen this request** on any resolved ticket and add a note. Closed tickets can be reopened for 14 days. Reopening clears the rating.
 
 Teams gets a card when a requester rates a ticket Not good (with their comment) or reopens one. Turn it off in **Settings > Teams**.
+
+### Requiring sign-in to send a request
+
+Turn on **Require sign-in** in Settings, General, under Request portal. Staff then sign in (Microsoft, or an emailed one-time link) before the request form appears.
+
+- Their name, email, phone, department and shift are filled in from their last ticket. The email comes from the sign-in itself and cannot be typed over, so nobody can send a request as someone else.
+- Emailed links go to people who already have tickets, agents, and any address on the domains you list in **Email domains allowed to sign in**. Microsoft sign-in needs no list.
+- **Message for people who cannot sign in** appears under the sign-in options, for example the help desk phone number.
+- The setting will not turn on unless Microsoft sign-in, or email sending plus the Public URL, is set up. Email intake, Teams commands and the API are not affected. Status links in emails still work without signing in.
+- Device lookup on the form uses only the signed-in person's own devices.

@@ -15,10 +15,11 @@ import { Logo } from "@/components/app-shell";
 import { StatusPill, fmtDate } from "@/components/common";
 import { CheckCircle2, HardDrive, LifeBuoy, Paperclip, Siren, ThumbsDown, ThumbsUp, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SignIn } from "@/pages/my";
 import {Contacts,Suggestions,blankContact} from "@/components/workspace-tools";
 import { TemplateFields, type PortalTemplate } from "@/components/template-fields";
 
-type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean };
+type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean; requireSignIn?: boolean };
 
 export function PublicFrame({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   const { data: cfg } = useQuery<PublicConfig>({ queryKey: ["/api/public/config"] });
@@ -206,6 +207,15 @@ export function PortalPage() {
       </PublicFrame>
     );
 
+  if (cfg?.requireSignIn && session.isLoading)
+    return <PublicFrame><div className="text-sm text-muted-foreground">Loading...</div></PublicFrame>;
+  if (cfg?.requireSignIn && !session.data?.email)
+    return (
+      <PublicFrame>
+        <SignIn returnTo="/submit" title="Sign in to send a request" blurb="Sign in once and your name and contact details are filled in for you." />
+      </PublicFrame>
+    );
+
   if (done) {
     const link = `#/status/${done.id}/${done.accessKey}`;
     return (
@@ -342,7 +352,8 @@ export function PortalPage() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="p-email">Work email</Label>
-            <Input id="p-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" data-testid="input-portal-email" />
+            <Input id="p-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required readOnly={!!cfg?.requireSignIn} className={cfg?.requireSignIn ? "bg-muted/50" : undefined} autoComplete="email" data-testid="input-portal-email" />
+            {cfg?.requireSignIn ? <button type="button" className="text-xs text-primary" data-testid="button-portal-signout" onClick={async () => { await api("POST", "/api/my/logout"); setEmail(""); setName(""); setContact({ ...blankContact }); queryClient.setQueryData(["/api/my/session"], { email: null }); }}>Not you? Sign out</button> : null}
           </div>
         </div>
         {myAssets && myAssets.length > 0 ? (

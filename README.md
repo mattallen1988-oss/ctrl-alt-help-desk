@@ -433,6 +433,16 @@ Each alert opens only once per asset and date. Set a value to 0 to turn that che
 
 Once signed in, the request form is pre-filled with the name, phone, department and shift from the last ticket.
 
+### Requiring sign-in to send a request
+
+Turn on **Require sign-in** in Settings, General, under Request portal. Staff then sign in (Microsoft, or an emailed one-time link) before the request form appears.
+
+- Their name, email, phone, department and shift are filled in from their last ticket. The email comes from the sign-in itself and cannot be typed over, so nobody can send a request as someone else.
+- Emailed links go to people who already have tickets, agents, and any address on the domains you list in **Email domains allowed to sign in**. Microsoft sign-in needs no list.
+- **Message for people who cannot sign in** appears under the sign-in options, for example the help desk phone number.
+- The setting will not turn on unless Microsoft sign-in, or email sending plus the Public URL, is set up. Email intake, Teams commands and the API are not affected. Status links in emails still work without signing in.
+- Device lookup on the form uses only the signed-in person's own devices.
+
 **Admin > Ticket templates** defines the request types shown as cards on the portal, such as "Printer or copier problem". Each template has up to 12 short questions (short answer, long answer, pick one, yes or no, date) and sets the type, priority, category and team, so the requester never picks those. Six starter templates are included. Agents can start from the same templates on the New ticket page. Requesters can also attach up to 5 files (15 MB each) when they submit.
 
 ## Satisfaction follow-ups
