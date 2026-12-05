@@ -78,7 +78,7 @@ export function Logo({ name }: { name: string }) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, logout, can } = useAuth();
   const [location] = useLocation();
   const { dark, toggle } = useTheme();
   const { data: stats } = useQuery<Stats>({ queryKey: ["/api/stats"], refetchInterval: 30000 });
@@ -94,22 +94,22 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/queue/all", label: "All tickets", icon: Layers, test: "all" },
   ];
   const tools = [
-    { href: "/tasks", label: "Team tasks", icon: ListChecks, count: stats?.teamTasks },
-    { href: "/workflows", label: "Workflows", icon: GitBranch },
-    { href:"/knowledge",label:"Knowledge base",icon:Layers },
-    { href: "/projects", label: "Projects", icon: FolderKanban },
-    { href: "/changes", label: "Changes", icon: CalendarClock },
-    { href: "/problems", label: "Problems", icon: AlertTriangle },
-    { href: "/contracts", label: "Contracts", icon: FileText },
-    { href: "/budgets", label: "Budgets", icon: PiggyBank },
-    { href: "/vendors", label: "Vendors", icon: Store },
-    { href: "/public-safety", label: "Public safety", icon: Siren },
-    { href: "/automation", label: "Automation", icon: Zap },
-    { href: "/approvals", label: "Approvals", icon: CheckCheck },
-    { href: "/access", label: "Access register", icon: ShieldCheck },
-    { href: "/assets", label: "Assets", icon: HardDrive },
-    { href: "/reports", label: "Reports", icon: BarChart3 },
-    { href: "/canned", label: "Canned responses", icon: MessageSquareText },
+    { area: "workflows", href: "/tasks", label: "Team tasks", icon: ListChecks, count: stats?.teamTasks },
+    { area: "workflows", href: "/workflows", label: "Workflows", icon: GitBranch },
+    { area: "knowledge", href: "/knowledge",label:"Knowledge base",icon:Layers },
+    { area: "projects", href: "/projects", label: "Projects", icon: FolderKanban },
+    { area: "projects", href: "/changes", label: "Changes", icon: CalendarClock },
+    { area: "projects", href: "/problems", label: "Problems", icon: AlertTriangle },
+    { area: "finance", href: "/contracts", label: "Contracts", icon: FileText },
+    { area: "finance", href: "/budgets", label: "Budgets", icon: PiggyBank },
+    { area: "finance", href: "/vendors", label: "Vendors", icon: Store },
+    { area: "publicsafety", href: "/public-safety", label: "Public safety", icon: Siren },
+    { area: "automation", href: "/automation", label: "Automation", icon: Zap },
+    { area: "finance", href: "/approvals", label: "Approvals", icon: CheckCheck },
+    { area: "access", href: "/access", label: "Access register", icon: ShieldCheck },
+    { area: "assets", href: "/assets", label: "Assets", icon: HardDrive },
+    { area: "reports", href: "/reports", label: "Reports", icon: BarChart3 },
+    { area: "canned", href: "/canned", label: "Canned responses", icon: MessageSquareText },
   ];
   const admin = [
     { href: "/settings", label: "Settings", icon: Settings },
@@ -130,7 +130,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Logo name={cfg?.appName || "Ctrl-Alt-Help Desk"} />
           </SidebarHeader>
           <SidebarContent>
-            <SidebarGroup>
+            {can("tickets", 2) && <SidebarGroup>
               <SidebarGroupContent>
                 <Link href="/new">
                   <Button className="w-full justify-start group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:justify-center" size="sm" data-testid="button-new-ticket">
@@ -139,12 +139,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </Button>
                 </Link>
               </SidebarGroupContent>
-            </SidebarGroup>
+            </SidebarGroup>}
             <SidebarGroup>
               <SidebarGroupLabel>Queues</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {queues.map((q) => (
+                  {(can("tickets") ? queues : []).map((q) => (
                     <SidebarMenuItem key={q.href}>
                       <SidebarMenuButton asChild isActive={isActive(q.href)} tooltip={q.label}>
                         <Link href={q.href} data-testid={`link-queue-${q.test}`}>
@@ -169,7 +169,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <SidebarGroupLabel>Workspace</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {tools.map((t) => (
+                  {tools.filter((t) => can(t.area)).map((t) => (
                     <SidebarMenuItem key={t.href}>
                       <SidebarMenuButton asChild isActive={isActive(t.href)} tooltip={t.label}>
                         <Link href={t.href} data-testid={`link-${t.label.toLowerCase().replace(/\s+/g, "-")}`}>
@@ -234,7 +234,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2">
             <SidebarTrigger data-testid="button-sidebar-toggle" />
             <div className="flex items-center gap-1">
-              <Button variant="ghost" size="icon" asChild aria-label="Open wallboard" title="Wallboard" data-testid="button-wallboard"><a href="#/wallboard" target="_blank" rel="noreferrer"><Monitor /></a></Button>
+              {can("wallboard") && <Button variant="ghost" size="icon" asChild aria-label="Open wallboard" title="Wallboard" data-testid="button-wallboard"><a href="#/wallboard" target="_blank" rel="noreferrer"><Monitor /></a></Button>}
               <Button variant="ghost" size="icon" onClick={toggle} aria-label="Toggle dark mode" data-testid="button-theme">
                 {dark ? <Sun /> : <Moon />}
               </Button>

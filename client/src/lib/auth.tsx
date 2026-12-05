@@ -2,7 +2,10 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { api, setAuthToken, queryClient } from "./queryClient";
 import type { PublicUser } from "@shared/schema";
 
+export type AreaKey = string;
 type AuthCtx = {
+  access: Record<string, number>;
+  can: (area: string, level?: 1 | 2) => boolean;
   user: PublicUser | null;
   loading: boolean;
   login: (email: string, password: string, code?: string) => Promise<"ok" | "mfa">;
@@ -18,10 +21,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [mfaSetupRequired, setMfa] = useState(false);
   const [idle, setIdle] = useState(0);
+  const [access, setAccess] = useState<Record<string, number>>({});
 
   const refresh = () =>
-    api<{ user: PublicUser; mfaSetupRequired?: boolean; idleTimeoutMinutes?: number }>("GET", "/api/auth/me").then((r) => {
+    api<{ user: PublicUser; access?: Record<string, number>; mfaSetupRequired?: boolean; idleTimeoutMinutes?: number }>("GET", "/api/auth/me").then((r) => {
       setUser(r.user);
+      setAccess(r.access ?? {});
       setMfa(!!r.mfaSetupRequired);
       setIdle(r.idleTimeoutMinutes ?? 0);
     });
@@ -64,11 +69,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await api("POST", "/api/auth/logout").catch(() => undefined);
     setAuthToken(null);
     setUser(null);
+    setAccess({});
     setMfa(false);
     queryClient.clear();
   };
 
-  return <Ctx.Provider value={{ user, loading, login, logout, mfaSetupRequired, refresh }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ access, can: (a, l = 1) => user?.role === "admin" || (access[a] ?? 0) >= l, user, loading, login, logout, mfaSetupRequired, refresh }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

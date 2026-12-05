@@ -314,6 +314,19 @@ An admin can enter the Microsoft sign-in (Entra), Intune and remote support cons
 - If the key is missing after a restore, Settings shows a warning. Enter the Snipe-IT token and Teams links again. Agents with two-step sign-in need an admin reset.
 - Limit: the key sits on the same server as the database, so this protects database copies, exports and backups taken apart from the key. It does not protect against someone with full access to the running server.
 
+## Roles and access
+
+Each account has a role, and each role sets one of three levels for every area of the help desk: None, View or Edit. Open Settings, then Roles to see the matrix.
+
+- Areas: Tickets, Assets (Snipe-IT), Knowledge base, Workflows and team tasks, Projects, changes and problems, Budgets, quotes and contracts, Access register, Public safety, Reports, Automation, Canned responses, Wallboard.
+- Admin always has everything. Settings, Agents, Audit log, Recurring tickets and Ticket templates stay admin only for every other role.
+- Ready-made roles: Agent (full access, cannot be changed, same as before), Help desk technician, Public safety technician, Manager, Finance and Read-only. Change what they allow, or make your own with New role.
+- Pick a role for each person on the Agents page. A role that is in use cannot be deleted. The last active admin cannot be demoted.
+- Menu items for areas a person cannot reach are hidden, and the server also refuses the request, so a typed address does not get around it. Changes apply on the person's next click.
+- Role changes are written to the audit log.
+
+Limits: this controls which screens and actions a person has. It does not yet limit which tickets a person sees (team scoping is planned), and the CJIS flag is still an audit record, not a lock.
+
 ## Maintenance windows
 
 Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.

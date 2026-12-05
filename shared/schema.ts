@@ -260,12 +260,12 @@ export const createUserSchema = z.object({
   email: z.string().trim().email(),
   name: z.string().trim().min(2).max(120),
   password: z.string().min(10, "Use at least 10 characters"),
-  role: z.enum(ROLES).default("agent"),
+  role: z.string().trim().min(1).max(60).default("agent"),
 });
 
 export const updateUserSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
-  role: z.enum(ROLES).optional(),
+  role: z.string().trim().min(1).max(60).optional(),
   active: z.boolean().optional(),
   password: z.string().min(10, "Use at least 10 characters").optional(),
 });

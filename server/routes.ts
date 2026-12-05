@@ -6,6 +6,7 @@ import {registerWorkspace,supportUrl,intuneReady} from "./workspace-features";
 import { registerWallboard } from "./wallboard";
 import { loadMailConfig, registerMailConfig } from "./mail-config";
 import { loadIdentityConfig, registerIdentityConfig } from "./identity-config";
+import { registerAccessControl, enforceAccess, accessFor, roleExists } from "./access-control";
 import { registerMaintenance, applyEndedWindows, slaPausedByMaintenance } from "./maintenance";
 import { createEmailWorker, type MailReceipt, type MailFile } from "./email-intake";
 import { imapSelected } from "./imap-intake";
@@ -512,6 +513,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.use("/api", authenticate);
   app.use("/api", enforceMfa);
+  app.use("/api", enforceAccess);
+  registerAccessControl(app, requireAdmin, requireAgent);
   loadMailConfig();
   loadIdentityConfig();
   // Extra intake mailboxes: EMAIL_EXTRA_MAILBOXES="gis@example.org:GIS,fleet@example.org:Fleet". They share the app credentials.
@@ -639,7 +642,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.get("/api/auth/me", (req, res) => {
     if (!req.user) return res.status(401).json({ message: "Not signed in" });
-    res.json({ user: toPublicUser(req.user), mfaSetupRequired: mfaSetupRequired(req), idleTimeoutMinutes: getSettings().idleTimeoutMinutes });
+    res.json({ user: toPublicUser(req.user), access: accessFor(req.user.role), mfaSetupRequired: mfaSetupRequired(req), idleTimeoutMinutes: getSettings().idleTimeoutMinutes });
   });
 
   // ----- Agents (users) -----
@@ -648,6 +651,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.post("/api/users", requireAdmin, (req, res) => {
     const body = parse(createUserSchema, req.body, res);
     if (!body) return;
+    if (!roleExists(body.role)) return res.status(400).json({ message: "role: Choose one of the listed roles" });
     if (userStore.byEmail(body.email)) return res.status(409).json({ message: "That email is already in use" });
     const created = userStore.create(body);
     audit(req.user, "user.create", `${created.email} (${created.role})`, ipOf(req));
@@ -659,7 +663,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (!body) return;
     const target = userStore.get(id(req));
     if (!target) return res.status(404).json({ message: "User not found" });
-    if (target.id === req.user!.id && (body.active === false || body.role === "agent")) {
+    if (body.role !== undefined && !roleExists(body.role)) return res.status(400).json({ message: "role: Choose one of the listed roles" });
+    if (target.role === "admin" && (body.role !== undefined && body.role !== "admin" || body.active === false) && (sqlite.prepare("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1 AND id<>?").get(target.id) as { n: number }).n === 0) {
+      return res.status(400).json({ message: "There must be at least one active admin" });
+    }
+    if (target.id === req.user!.id && (body.active === false || (body.role !== undefined && body.role !== "admin"))) {
       return res.status(400).json({ message: "You cannot demote or deactivate yourself" });
     }
     const { password, ...rest } = body;

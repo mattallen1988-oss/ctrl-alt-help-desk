@@ -1,3 +1,4 @@
+import { useAuth } from "@/lib/auth";
 import { useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -63,6 +64,7 @@ export default function TicketsPage() {
     onError: (e: Error) => toast({ title: "Bulk update failed", description: e.message, variant: "destructive" }),
   });
 
+  const { can } = useAuth();
   const ids = useMemo(() => (tickets ?? []).map((t) => t.id), [tickets]);
   const allChecked = ids.length > 0 && selected.length === ids.length;
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -74,7 +76,7 @@ export default function TicketsPage() {
         title={VIEWS[view].title}
         description={VIEWS[view].description}
         actions={
-          <Link href="/new">
+          !can("tickets", 2) ? null : <Link href="/new">
             <Button size="sm" data-testid="button-new-ticket-header">
               <Plus /> New ticket
             </Button>

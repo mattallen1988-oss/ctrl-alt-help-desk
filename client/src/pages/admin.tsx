@@ -115,6 +115,7 @@ export function AgentsPage() {
   const [newPw, setNewPw] = useState("");
   const inv = () => queryClient.invalidateQueries({ queryKey: ["/api/users"] });
   const mfa = useQuery<number[]>({ queryKey: ["/api/users/mfa"] });
+  const { data: roles } = useQuery<{ key: string; label: string }[]>({ queryKey: ["/api/roles/names"] });
   const resetMfa = useMutation({
     mutationFn: (u: PublicUser) => api("POST", `/api/users/${u.id}/mfa/reset`),
     onSuccess: () => {
@@ -178,12 +179,11 @@ export function AgentsPage() {
                 </td>
                 <td className="py-2.5">
                   <Select value={u.role} disabled={u.id === user?.id} onValueChange={(v) => update.mutate({ id: u.id, patch: { role: v } })}>
-                    <SelectTrigger className="h-8 w-[110px]" data-testid={`select-role-${u.id}`}>
+                    <SelectTrigger className="h-8 w-[190px]" data-testid={`select-role-${u.id}`}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="agent">Agent</SelectItem>
-                      <SelectItem value="admin">Admin</SelectItem>
+                      {(roles ?? [{ key: "agent", label: "Agent" }, { key: "admin", label: "Admin" }]).map((r) => <SelectItem key={r.key} value={r.key}>{r.label}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </td>
@@ -236,8 +236,7 @@ export function AgentsPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="agent">Agent</SelectItem>
-                <SelectItem value="admin">Admin (can change settings)</SelectItem>
+                {(roles ?? [{ key: "agent", label: "Agent" }, { key: "admin", label: "Admin" }]).map((r) => <SelectItem key={r.key} value={r.key}>{r.key === "admin" ? "Admin (can change settings)" : r.label}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>

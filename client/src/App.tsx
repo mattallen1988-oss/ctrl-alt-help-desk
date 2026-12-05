@@ -28,35 +28,48 @@ import { ProjectsPage, ChangesPage, ProblemsPage, ContractsPage } from "@/pages/
 import { WallboardPage } from "@/pages/wallboard";
 import { AccessPage, AuditPage, MfaSetupScreen, RecurringPage } from "@/pages/operations";
 
+function Guard({ area, children }: { area: string; children: JSX.Element }) {
+  const { can } = useAuth();
+  if (can(area)) return children;
+  return (
+    <div className="mx-auto max-w-md p-10 text-center" data-testid="no-access">
+      <h1 className="text-lg font-semibold">No access</h1>
+      <p className="mt-2 text-sm text-muted-foreground">Your role does not include this part of the help desk. Ask an admin if you need it.</p>
+    </div>
+  );
+}
+const G = (area: string, C: React.ComponentType) => () => (<Guard area={area}><C /></Guard>);
+const GTickets = G("tickets", TicketsPage), GNew = G("tickets", NewTicketPage), GDetail = G("tickets", TicketDetailPage);
+
 function AgentRoutes() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   return (
     <AppShell>
       <Switch>
-        <Route path="/" component={TicketsPage} />
+        <Route path="/" component={GTickets} />
         <Route path="/login">
           <Redirect to="/" />
         </Route>
-        <Route path="/queue/:view" component={TicketsPage} />
-        <Route path="/new" component={NewTicketPage} />
-        <Route path="/tickets/:id" component={TicketDetailPage} />
-        <Route path="/assets" component={AssetsPage} />
-        <Route path="/approvals" component={ApprovalInbox} />
-        <Route path="/access" component={AccessPage} />
-        <Route path="/knowledge" component={KnowledgePage}/>
-        <Route path="/tasks" component={TeamTasksPage} />
-        <Route path="/workflows" component={WorkflowsPage} />
-        <Route path="/projects" component={ProjectsPage} />
-        <Route path="/changes" component={ChangesPage} />
-        <Route path="/problems" component={ProblemsPage} />
-        <Route path="/contracts" component={ContractsPage} />
-        <Route path="/automation" component={AutomationPage} />
-        <Route path="/budgets" component={BudgetsPage} />
-        <Route path="/vendors" component={VendorsPage} />
-        <Route path="/public-safety" component={PublicSafetyPage} />
-        <Route path="/reports" component={ReportsPage} />
-        <Route path="/canned" component={CannedPage} />
+        <Route path="/queue/:view" component={GTickets} />
+        <Route path="/new" component={GNew} />
+        <Route path="/tickets/:id" component={GDetail} />
+        <Route path="/assets" component={G("assets", AssetsPage)} />
+        <Route path="/approvals" component={G("finance", ApprovalInbox)} />
+        <Route path="/access" component={G("access", AccessPage)} />
+        <Route path="/knowledge" component={G("knowledge", KnowledgePage)}/>
+        <Route path="/tasks" component={G("workflows", TeamTasksPage)} />
+        <Route path="/workflows" component={G("workflows", WorkflowsPage)} />
+        <Route path="/projects" component={G("projects", ProjectsPage)} />
+        <Route path="/changes" component={G("projects", ChangesPage)} />
+        <Route path="/problems" component={G("projects", ProblemsPage)} />
+        <Route path="/contracts" component={G("finance", ContractsPage)} />
+        <Route path="/automation" component={G("automation", AutomationPage)} />
+        <Route path="/budgets" component={G("finance", BudgetsPage)} />
+        <Route path="/vendors" component={G("finance", VendorsPage)} />
+        <Route path="/public-safety" component={G("publicsafety", PublicSafetyPage)} />
+        <Route path="/reports" component={G("reports", ReportsPage)} />
+        <Route path="/canned" component={G("canned", CannedPage)} />
         <Route path="/account" component={AccountPage} />
         {isAdmin ? <Route path="/settings" component={SettingsPage} /> : null}
         {isAdmin ? <Route path="/agents" component={AgentsPage} /> : null}
