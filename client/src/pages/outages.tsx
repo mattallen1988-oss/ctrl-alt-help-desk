@@ -1,0 +1,82 @@
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/lib/auth";
+import { api, queryClient } from "@/lib/queryClient";
+import { PageHeader } from "@/components/common";
+
+export type OutageUpdate = { id: number; state: string; body: string; createdAt: string; author?: string };
+export type OutagePost = { id: number; title: string; impact: "degraded" | "outage"; state: string; startedAt: string; resolvedAt: string | null; createdBy?: string; updates: OutageUpdate[] };
+export const STATE_LABEL: Record<string, string> = { investigating: "Investigating", identified: "Cause found", monitoring: "Monitoring", resolved: "Resolved" };
+export const when = (s: string) => new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const select = "flex h-9 rounded-md border border-input bg-background px-3 text-sm";
+
+function Post({ p, canDelete }: { p: OutagePost; canDelete: boolean }) {
+  const { toast } = useToast();
+  const [state, setState] = useState("identified"), [body, setBody] = useState("");
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["/api/outages"] });
+  const fail = (e: Error) => toast({ title: "That did not work", description: e.message.replace(/^\d+:\s*/, ""), variant: "destructive" });
+  const post = useMutation({ mutationFn: () => api("POST", `/api/outages/${p.id}/updates`, { state, body }), onSuccess: () => { setBody(""); refresh(); }, onError: fail });
+  const del = useMutation({ mutationFn: () => api("DELETE", `/api/outages/${p.id}`), onSuccess: refresh, onError: fail });
+  return (
+    <div className="space-y-2 rounded-md border p-3 text-sm" data-testid={`outage-${p.id}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold">{p.title}</span>
+        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{p.impact === "outage" ? "Outage" : "Degraded"}</span>
+        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{STATE_LABEL[p.state]}</span>
+        <span className="text-xs text-muted-foreground">Started {when(p.startedAt)}{p.createdBy ? ` by ${p.createdBy}` : ""}</span>
+        {canDelete ? <Button size="sm" variant="ghost" className="ml-auto" onClick={() => confirm(`Delete "${p.title}" and its updates?`) && del.mutate()} data-testid={`button-delete-outage-${p.id}`}>Delete</Button> : null}
+      </div>
+      <ul className="space-y-1 border-l pl-3 text-xs">
+        {p.updates.map((u) => <li key={u.id}><span className="font-medium">{STATE_LABEL[u.state]}</span> · {when(u.createdAt)}{u.author ? ` · ${u.author}` : ""}<div className="whitespace-pre-wrap text-sm wrap-anywhere">{u.body}</div></li>)}
+      </ul>
+      {!p.resolvedAt ? (
+        <form className="flex flex-wrap items-start gap-2" onSubmit={(e) => { e.preventDefault(); post.mutate(); }}>
+          <select className={select} value={state} onChange={(e) => setState(e.target.value)} aria-label="New state" data-testid={`select-outage-state-${p.id}`}>
+            {Object.entries(STATE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <Input className="min-w-[14rem] flex-1" value={body} onChange={(e) => setBody(e.target.value)} placeholder="What changed?" aria-label="Update" data-testid={`input-outage-update-${p.id}`} />
+          <Button size="sm" disabled={post.isPending || body.trim().length < 3} data-testid={`button-outage-update-${p.id}`}>Post update</Button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+export default function OutagesPage() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const q = useQuery<{ open: OutagePost[]; resolved: OutagePost[] }>({ queryKey: ["/api/outages"], refetchInterval: 60000 });
+  const [title, setTitle] = useState(""), [impact, setImpact] = useState("degraded"), [body, setBody] = useState("");
+  const create = useMutation({
+    mutationFn: () => api("POST", "/api/outages", { title, impact, body }),
+    onSuccess: () => { setTitle(""); setBody(""); queryClient.invalidateQueries({ queryKey: ["/api/outages"] }); toast({ title: "Posted", description: "It is now on the public service status page and the request portal." }); },
+    onError: (e: Error) => toast({ title: "Could not post", description: e.message.replace(/^\d+:\s*/, ""), variant: "destructive" }),
+  });
+  const admin = user?.role === "admin";
+  return (
+    <div>
+      <PageHeader title="Outages" description="Tell staff what is down and keep them updated. Everything here is published on the service status page." />
+      <div className="max-w-4xl space-y-4 p-4 md:p-6">
+        <form className="space-y-2 rounded-md border p-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+          <div className="flex flex-wrap gap-2">
+            <Input className="min-w-[14rem] flex-1" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What is affected, for example CAD is slow" aria-label="Title" data-testid="input-outage-title" />
+            <select className={select} value={impact} onChange={(e) => setImpact(e.target.value)} aria-label="Impact" data-testid="select-outage-impact"><option value="degraded">Degraded</option><option value="outage">Outage</option></select>
+          </div>
+          <Textarea rows={2} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What people will notice and what you are doing. Plain words, nothing sensitive." aria-label="Message" data-testid="input-outage-body" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" disabled={create.isPending || title.trim().length < 3 || body.trim().length < 3} data-testid="button-post-outage">Post notice</Button>
+            <span className="text-xs text-muted-foreground">Anyone with the address can read the status page, with no sign-in. Do not include names, ticket details or security information.</span>
+          </div>
+        </form>
+        <h2 className="text-sm font-semibold">Open</h2>
+        {!q.data?.open.length ? <p className="text-sm text-muted-foreground">No open notices.</p> : q.data.open.map((p) => <Post key={p.id} p={p} canDelete={admin} />)}
+        <h2 className="text-sm font-semibold">Resolved in the last 30 days</h2>
+        {!q.data?.resolved.length ? <p className="text-sm text-muted-foreground">Nothing resolved recently.</p> : q.data.resolved.map((p) => <Post key={p.id} p={p} canDelete={admin} />)}
+      </div>
+    </div>
+  );
+}

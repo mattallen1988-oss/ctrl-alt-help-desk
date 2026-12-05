@@ -142,10 +142,12 @@ export function PageHeader({ title, description, actions }: { title: string; des
 }
 
 /** Fills canned response placeholders like {{requester.first_name}}. */
-export function fillTemplate(
-  body: string,
-  ctx: { ticketId: number; subject: string; requesterName: string; agentName: string; assetTag?: string | null },
-) {
+export type TemplateContext = {
+  ticketId: number | string; subject: string; requesterName: string; agentName: string; assetTag?: string | null; assetName?: string | null;
+  department?: string; priority?: string; status?: string; category?: string; team?: string;
+  outage?: { title: string; update: string } | null;
+};
+export function fillTemplate(body: string, ctx: TemplateContext) {
   const parts = ctx.requesterName.trim().split(/\s+/).filter(Boolean);
   // Skip ranks and titles such as "Capt." or "Dr." so greetings use the real first name
   const titles = /^(capt|lt|sgt|cpl|chief|det|ofc|officer|dr|mr|mrs|ms|mx|battalion|deputy|sheriff|major|col)\.?$/i;
@@ -158,6 +160,17 @@ export function fillTemplate(
     "ticket.subject": ctx.subject,
     "agent.name": ctx.agentName,
     "asset.tag": ctx.assetTag || "your device",
+    "asset.name": ctx.assetName || ctx.assetTag || "your device",
+    "requester.department": ctx.department || "your department",
+    "ticket.priority": ctx.priority || "",
+    "ticket.status": ctx.status || "",
+    "ticket.category": ctx.category || "",
+    "ticket.team": ctx.team || "IT",
+    "agent.first_name": ctx.agentName.trim().split(/\s+/)[0] || "IT",
+    today: new Date().toLocaleDateString([], { year: "numeric", month: "long", day: "numeric" }),
+    "status.url": `${window.location.origin}/#/service-status`,
+    "outage.title": ctx.outage?.title ?? "no current outage",
+    "outage.update": ctx.outage?.update ?? "There is no current outage.",
   };
   return body.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (m, k) => map[k] ?? m);
 }

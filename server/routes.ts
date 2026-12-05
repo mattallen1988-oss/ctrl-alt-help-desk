@@ -23,6 +23,7 @@ import { registerAutomation, applyRules, pageOnCall, supervisorNotice } from "./
 import { registerHandoff } from "./handoff";
 import { registerManager } from "./manager";
 import { registerHealth } from "./health";
+import { registerOutages } from "./outages";
 import { registerDiagnostics } from "./diagnostics";
 import { registerKnowledge, kbTeamsReply } from "./knowledge";
 import { registerGovernance } from "./governance";
@@ -588,6 +589,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerMaintenance(app, requireAgent, requireAdmin);
   registerHandoff(app, requireAgent);
   registerManager(app, requireAgent);
+  registerOutages(app, requireAgent, requireAdmin);
   registerHealth(app, requireAdmin, () => [email, ...extraMail].filter(Boolean).map((w: any) => w.status()));
   registerDiagnostics(app, requireAgent, { limiter, ipOf });
   registerIdentityConfig(app, requireAdmin);

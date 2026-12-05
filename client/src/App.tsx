@@ -17,11 +17,12 @@ import {KnowledgePage} from "@/components/workspace-tools";
 import ReportsPage from "@/pages/reports";
 import ManagerPage from "@/pages/manager";
 import HealthPage from "@/pages/health";
+import OutagesPage from "@/pages/outages";
 import SettingsPage from "@/pages/settings";
 import { AccountPage, AgentsPage, CannedPage } from "@/pages/admin";
 import { TemplatesPage } from "@/pages/templates";
 import { MyTicketsPage, MySignInPage, MyTicketPage } from "@/pages/my";
-import { DiagnosticsPage, ApprovePage, LoginPage, PortalPage, StatusPage } from "@/pages/public";
+import { DiagnosticsPage, ApprovePage, LoginPage, PortalPage, StatusPage, ServiceStatusPage } from "@/pages/public";
 import { AutomationPage } from "@/pages/automation";
 import { BudgetsPage } from "@/pages/budgets";
 import { VendorsPage } from "@/pages/vendors";
@@ -70,6 +71,7 @@ function AgentRoutes() {
         <Route path="/budgets" component={G("finance", BudgetsPage)} />
         <Route path="/vendors" component={G("finance", VendorsPage)} />
         <Route path="/public-safety" component={G("publicsafety", PublicSafetyPage)} />
+        <Route path="/outages" component={G("tickets", OutagesPage)} />
         <Route path="/manager" component={G("reports", ManagerPage)} />
         <Route path="/reports" component={G("reports", ReportsPage)} />
         <Route path="/canned" component={G("canned", CannedPage)} />
@@ -92,6 +94,7 @@ function Gate() {
   const { user, loading, mfaSetupRequired } = useAuth();
   // Public pages work without an account
   if (location === "/submit") return <PortalPage />;
+  if (location === "/service-status") return <ServiceStatusPage />;
   if (location.startsWith("/approve/"))
     return (
       <Switch>

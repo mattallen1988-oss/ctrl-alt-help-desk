@@ -1,7 +1,7 @@
 import { PushToggle } from "@/components/governance";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { CannedResponse, PublicUser } from "@shared/schema";
+import { CANNED_VARIABLES, type CannedResponse, type PublicUser } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { useToast } from "@/hooks/use-toast";
 import { api, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
-import { EmptyState, Initials, PageHeader, cap } from "@/components/common";
+import { EmptyState, Initials, PageHeader, cap, fillTemplate } from "@/components/common";
 import { MessageSquareText, Pencil, Plus, Trash2 } from "lucide-react";
 import { MfaCard } from "@/pages/operations";
 
@@ -30,6 +30,18 @@ export function CannedPage() {
     },
     onError: (e: Error) => toast({ title: "Could not save", description: e.message, variant: "destructive" }),
   });
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const addVar = (key: string) => {
+    const el = bodyRef.current, token = `{{${key}}}`;
+    setEdit((x) => {
+      if (!x) return x;
+      const at = el ? el.selectionStart : x.body.length, end = el ? el.selectionEnd : x.body.length;
+      queueMicrotask(() => { el?.focus(); el?.setSelectionRange(at + token.length, at + token.length); });
+      return { ...x, body: x.body.slice(0, at) + token + x.body.slice(end) };
+    });
+  };
+  const sample = (k: string) => CANNED_VARIABLES.find((v) => v.key === k)?.sample ?? "";
+  const preview = edit ? fillTemplate(edit.body, { ticketId: sample("ticket.id"), subject: sample("ticket.subject"), requesterName: sample("requester.name"), agentName: sample("agent.name"), assetTag: sample("asset.tag"), assetName: sample("asset.name"), department: sample("requester.department"), priority: sample("ticket.priority"), status: sample("ticket.status"), category: sample("ticket.category"), team: sample("ticket.team"), outage: { title: sample("outage.title"), update: sample("outage.update") } }) : "";
   const del = useMutation({
     mutationFn: (id: number) => api("DELETE", `/api/canned/${id}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/canned"] }),
@@ -46,11 +58,7 @@ export function CannedPage() {
         }
       />
       <div className="space-y-3 p-4 md:p-6">
-        <p className="text-xs text-muted-foreground">
-          Placeholders: <code className="font-mono">{"{{requester.first_name}}"}</code>, <code className="font-mono">{"{{requester.name}}"}</code>,{" "}
-          <code className="font-mono">{"{{ticket.id}}"}</code>, <code className="font-mono">{"{{ticket.subject}}"}</code>, <code className="font-mono">{"{{agent.name}}"}</code>,{" "}
-          <code className="font-mono">{"{{asset.tag}}"}</code>
-        </p>
+        <p className="text-xs text-muted-foreground">Placeholders such as <code className="font-mono">{"{{requester.first_name}}"}</code> fill in from the ticket when a reply is inserted. Open a response to see the full list and a preview.</p>
         {!data?.length ? <EmptyState icon={<MessageSquareText className="size-8" />} title="No canned responses yet" /> : null}
         <div className="grid gap-3 md:grid-cols-2">
           {(data ?? []).map((c) => (
@@ -90,7 +98,21 @@ export function CannedPage() {
             </div>
             <div className="space-y-1.5">
               <Label>Body</Label>
-              <Textarea rows={8} value={edit?.body ?? ""} onChange={(e) => setEdit((x) => x && { ...x, body: e.target.value })} data-testid="input-canned-body" />
+              <Textarea ref={bodyRef} rows={8} value={edit?.body ?? ""} onChange={(e) => setEdit((x) => x && { ...x, body: e.target.value })} data-testid="input-canned-body" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Add a placeholder</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {CANNED_VARIABLES.map((v) => (
+                  <Button key={v.key} type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" title={`${v.label}, for example ${v.sample}`} onClick={() => addVar(v.key)} data-testid={`chip-${v.key}`}>
+                    {v.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Preview with sample ticket</Label>
+              <p className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-2 text-xs wrap-anywhere" data-testid="canned-preview">{preview}</p>
             </div>
           </div>
           <DialogFooter>

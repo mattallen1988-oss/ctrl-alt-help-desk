@@ -97,3 +97,11 @@ Manager dashboard (sidebar, next to Reports) gives a manager one page to read in
 - **Tables:** by support team, category, requesting department, and workload by agent (open now, resolved, average time to resolve, satisfaction).
 
 Merged tickets are not counted. Satisfaction needs at least 5 ratings before it is called out in the highlights.
+
+## Outage status page
+
+Open **Outages** in the sidebar to post a notice: a short title, Degraded or Outage, and a plain message. Add updates as things change (Investigating, Cause found, Monitoring, Resolved). Notices show on the public page at `/#/service-status` (no sign-in) and as a banner on the request portal. Resolved notices stay for 7 days. Planned maintenance and known-issue banners appear there as well. Anyone with the address can read it, so leave out names and sensitive details. Only admins can delete a notice.
+
+## Canned reply placeholders
+
+In the canned reply editor, click a button to add a placeholder such as the requester first name, ticket number, asset tag, your name, today's date, the status page address or the current outage. The preview shows a sample ticket. Unknown placeholders are rejected on save.

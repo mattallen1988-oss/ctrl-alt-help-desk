@@ -32,6 +32,9 @@ export function PublicFrame({ children, wide }: { children: React.ReactNode; wid
         <div className={cn("mx-auto flex h-14 items-center justify-between px-4", wide ? "max-w-3xl" : "max-w-xl")}>
           <Logo name={cfg?.appName || "Ctrl-Alt-Help Desk"} />
           <div className="flex items-center gap-4 text-sm">
+            <Link href="/service-status" className="text-primary" data-testid="link-portal-status">
+              Service status
+            </Link>
             <Link href="/my" className="text-primary" data-testid="link-portal-my">
               My tickets
             </Link>
@@ -154,6 +157,7 @@ export function PortalPage() {
   const [assetId, setAssetId] = useState<number | null>(null);
   const [done, setDone] = useState<{ id: number; accessKey: string } | null>(null);
   const [majorId, setMajorId] = useState<number | null>(null);
+  const notices = useQuery<{ open: { id: number; title: string; updates: { body: string }[] }[] }>({ queryKey: ["/api/public/status"], refetchInterval: 60000 });
   const known = useQuery<{ id: number; message: string; since: string }[]>({ queryKey: ["/api/public/known-issues"], refetchInterval: 60000 });
 
   const [lookupEmail, setLookupEmail] = useState("");
@@ -291,6 +295,17 @@ export function PortalPage() {
 
   return (
     <PublicFrame>
+      {notices.data?.open.length ? (
+        <div className="mb-4 space-y-2" data-testid="portal-outages">
+          {notices.data.open.map((p) => (
+            <div key={p.id} className="rounded-lg border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950">
+              <div className="font-semibold">{p.title}</div>
+              <p className="mt-1 wrap-anywhere">{p.updates[0]?.body}</p>
+              <Link href="/service-status" className="mt-1 inline-block text-xs text-primary">See the latest updates</Link>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {known.data?.length ? (
         <div className="mb-4 space-y-2" data-testid="known-issues">
           {known.data.map((k) => (
@@ -839,6 +854,54 @@ export function DiagnosticsPage() {
               <p className="text-xs text-muted-foreground">Open Terminal and type: sh ~/Downloads/helpdesk-diagnostics.sh</p>
             </div>
             <p className="text-xs text-muted-foreground">You can open the downloaded file in a text editor first. It is short and plain text. The link works once.</p>
+          </>
+        )}
+      </div>
+    </PublicFrame>
+  );
+}
+
+type PublicStatus = {
+  enabled: boolean; level: "ok" | "degraded" | "outage";
+  open: { id: number; title: string; impact: string; state: string; startedAt: string; updates: { id: number; state: string; body: string; createdAt: string }[] }[];
+  resolved: { id: number; title: string; startedAt: string; resolvedAt: string | null; updates: { id: number; state: string; body: string; createdAt: string }[] }[];
+  known: { message: string; since: string }[];
+  maintenance: { title: string; message: string; startsAt: string; endsAt: string; active: boolean }[];
+};
+const STATE_WORD: Record<string, string> = { investigating: "Investigating", identified: "Cause found", monitoring: "Monitoring", resolved: "Resolved" };
+const stamp = (s: string) => new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** Service status for requesters: current notices, known issues, planned maintenance. */
+export function ServiceStatusPage() {
+  const q = useQuery<PublicStatus>({ queryKey: ["/api/public/status"], refetchInterval: 60000 });
+  const s = q.data;
+  const banner = !s ? "" : !s.enabled ? "The status page is not available." : s.level === "ok" ? "No known problems. Everything is working." : s.level === "outage" ? "There is an outage." : "Some services have problems.";
+  return (
+    <PublicFrame wide>
+      <div className="space-y-4" data-testid="service-status">
+        <h1 className="text-xl font-semibold">Service status</h1>
+        {!s ? <Skeleton className="h-16" /> : (
+          <>
+            <div role="status" className={cn("rounded-lg border p-4 text-sm font-medium", s.level === "ok" ? "border-emerald-300 bg-emerald-50 text-emerald-950" : s.level === "outage" ? "border-red-300 bg-red-50 text-red-950" : "border-amber-400 bg-amber-50 text-amber-950")} data-testid="status-banner">{banner}</div>
+            {s.open.map((p) => (
+              <div key={p.id} className="space-y-2 rounded-lg border bg-background p-4 text-sm" data-testid={`status-open-${p.id}`}>
+                <div className="font-semibold">{p.title} <span className="ml-1 text-xs font-normal text-muted-foreground">{p.impact === "outage" ? "Outage" : "Degraded"} · since {stamp(p.startedAt)}</span></div>
+                <ul className="space-y-1.5 border-l pl-3">{p.updates.map((u) => <li key={u.id}><span className="font-medium">{STATE_WORD[u.state]}</span> <span className="text-xs text-muted-foreground">{stamp(u.createdAt)}</span><div className="whitespace-pre-wrap wrap-anywhere">{u.body}</div></li>)}</ul>
+              </div>
+            ))}
+            {s.known.map((k, i) => (
+              <div key={i} className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-950"><div className="flex items-center gap-1.5 font-semibold"><Siren className="size-4" /> Known issue</div><p className="mt-1 wrap-anywhere">{k.message}</p><p className="mt-1 text-xs opacity-80">Reported {stamp(k.since)}. IT is working on it.</p></div>
+            ))}
+            {s.maintenance.map((m, i) => (
+              <div key={i} className="rounded-lg border border-amber-500 bg-amber-50 p-4 text-sm text-amber-950"><div className="flex items-center gap-1.5 font-semibold"><Wrench className="size-4" /> {m.active ? "Maintenance in progress" : "Planned maintenance"}: {m.title}</div><p className="mt-1 text-xs">{m.active ? `Until ${stamp(m.endsAt)}` : `${stamp(m.startsAt)} to ${stamp(m.endsAt)}`}</p>{m.message ? <p className="mt-1 wrap-anywhere">{m.message}</p> : null}</div>
+            ))}
+            {s.resolved.length ? (
+              <div className="space-y-2">
+                <h2 className="text-sm font-semibold">Resolved in the last 7 days</h2>
+                {s.resolved.map((p) => <div key={p.id} className="rounded-lg border bg-background p-3 text-sm"><span className="font-medium">{p.title}</span> <span className="text-xs text-muted-foreground">resolved {p.resolvedAt ? stamp(p.resolvedAt) : ""}</span><div className="mt-1 whitespace-pre-wrap text-muted-foreground wrap-anywhere">{p.updates[0]?.body}</div></div>)}
+              </div>
+            ) : null}
+            <p className="text-center text-xs text-muted-foreground">Still having trouble? <Link href="/submit" className="text-primary">Send a request</Link></p>
           </>
         )}
       </div>

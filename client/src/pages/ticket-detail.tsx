@@ -69,6 +69,7 @@ export default function TicketDetailPage() {
   const { data: agents } = useQuery<PublicUser[]>({ queryKey: ["/api/users"] });
   const { data: settings } = useQuery<{ categories: string[]; supportTeams: { name: string }[] }>({ queryKey: ["/api/settings"] });
   const { data: canned } = useQuery<CannedResponse[]>({ queryKey: ["/api/canned"] });
+  const { data: outage } = useQuery<{ open: { title: string; updates: { body: string }[] }[] }>({ queryKey: ["/api/outages"], retry: false });
   const { data: cfg } = useQuery<{ snipeit: boolean }>({ queryKey: ["/api/public/config"] });
 
   const [kind, setKind] = useState<"reply" | "note">("reply");
@@ -153,6 +154,13 @@ export default function TicketDetailPage() {
       requesterName: t.requesterName,
       agentName: user?.name ?? "IT",
       assetTag: t.assetTag,
+      assetName: t.assetName,
+      department: t.department,
+      priority: t.priority,
+      status: t.status,
+      category: t.category,
+      team: t.team,
+      outage: outage?.open[0] ? { title: outage.open[0].title, update: outage.open[0].updates[0]?.body ?? "" } : null,
     });
     setBody((b) => (b ? `${b}\n\n${text}` : text));
     setKind("reply");

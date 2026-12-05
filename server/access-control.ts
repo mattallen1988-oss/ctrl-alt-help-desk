@@ -65,7 +65,7 @@ const MAP: [RegExp, AreaKey][] = [
   [/^\/tickets\/\d+\/(project|convert-to-project)$/, "projects"],
   [/^\/tickets\/\d+\/problems$/, "projects"],
   [/^\/tickets(\/|$)/, "tickets"],
-  [/^\/(holds|majors|attachments|export\/tickets\.csv)(\/|$)/, "tickets"],
+  [/^\/(holds|majors|outages|attachments|export\/tickets\.csv)(\/|$)/, "tickets"],
   [/^\/snipeit(\/|$)/, "assets"],
   [/^\/portal\/assets/, "assets"],
   [/^\/kb\/\d+\/vote$/, "knowledge"],

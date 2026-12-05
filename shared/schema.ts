@@ -246,9 +246,36 @@ export const csatSchema = z.object({
   comment: z.string().max(2000).default(""),
 });
 
+/** Placeholders usable in canned replies. Each is filled from the ticket when a reply is inserted. */
+export const CANNED_VARIABLES = [
+  { key: "requester.first_name", label: "Requester first name", sample: "Dana" },
+  { key: "requester.name", label: "Requester full name", sample: "Dana Morris" },
+  { key: "requester.department", label: "Requester department", sample: "Fire" },
+  { key: "ticket.id", label: "Ticket number", sample: "1042" },
+  { key: "ticket.subject", label: "Ticket subject", sample: "MDT will not connect to CAD" },
+  { key: "ticket.priority", label: "Priority", sample: "high" },
+  { key: "ticket.status", label: "Status", sample: "open" },
+  { key: "ticket.category", label: "Category", sample: "Hardware" },
+  { key: "ticket.team", label: "Support team", sample: "Public Safety IT" },
+  { key: "agent.name", label: "Your name", sample: "Alex Rivera" },
+  { key: "agent.first_name", label: "Your first name", sample: "Alex" },
+  { key: "asset.tag", label: "Asset tag", sample: "AST-01042" },
+  { key: "asset.name", label: "Asset name", sample: "Getac F110 (Engine 2)" },
+  { key: "today", label: "Today's date", sample: "December 4, 2026" },
+  { key: "status.url", label: "Service status page address", sample: "https://it.example.org/#/service-status" },
+  { key: "outage.title", label: "Current outage title", sample: "CAD is slow" },
+  { key: "outage.update", label: "Current outage latest update", sample: "We are working with the vendor." },
+] as const;
+const PLACEHOLDER = /\{\{\s*([\w.]+)\s*\}\}/g;
+
 export const cannedSchema = z.object({
   title: z.string().trim().min(2).max(100),
   body: z.string().trim().min(1).max(20000),
+}).superRefine((v, ctx) => {
+  const known = new Set<string>(CANNED_VARIABLES.map((c) => c.key));
+  for (const m of Array.from(v.body.matchAll(PLACEHOLDER))) {
+    if (!known.has(m[1])) { ctx.addIssue({ code: "custom", path: ["body"], message: `{{${m[1]}}} is not a known placeholder. Use the buttons under the box to add one.` }); return; }
+  }
 });
 
 export const loginSchema = z.object({
