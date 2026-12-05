@@ -27,6 +27,7 @@ import {
   Layers,
   HardDrive,
   BarChart3,
+  LayoutDashboard,
   MessageSquareText,
   Settings,
   Users,
@@ -108,6 +109,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { area: "finance", href: "/approvals", label: "Approvals", icon: CheckCheck },
     { area: "access", href: "/access", label: "Access register", icon: ShieldCheck },
     { area: "assets", href: "/assets", label: "Assets", icon: HardDrive },
+    { area: "reports", href: "/manager", label: "Manager dashboard", icon: LayoutDashboard },
     { area: "reports", href: "/reports", label: "Reports", icon: BarChart3 },
     { area: "canned", href: "/canned", label: "Canned responses", icon: MessageSquareText },
   ];

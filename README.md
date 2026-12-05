@@ -341,6 +341,18 @@ Notes: nothing runs remotely, so it works for any device the person can reach, w
 
 At shift change the person going off writes a short note for the next person on call. Open Public safety (or Automation, On call tab), type the note, pick Everyone or one team, and press Post handoff. The help desk freezes a snapshot with the note: urgent tickets (critical, high or major), open and unassigned counts, maintenance windows in progress or starting soon, and pages still waiting for a response. Whoever is on call now, and anyone on call within 24 hours for that team, gets a push notification. Each reader presses Got it, and the note lists who has read it and when. Notes you have not read from the last 3 days have an amber border. Only the author or an admin can delete a note. Posting and deleting need Edit access to Public safety, reading needs View. Handoff notes and deletions are in the audit log.
 
+## Manager dashboard
+
+Manager dashboard (sidebar, next to Reports) gives a manager one page to read in a few minutes. It needs View access to Reports and has a Print button. Pick the last 7, 30 or 90 days. Every figure is compared with the same length of time before it.
+
+- **What stands out:** plain sentences, for example resolved on time fell 12 points, volume is up 40 percent, tickets are past their deadline, or one agent holds far more tickets than the rest.
+- **Cards:** open tickets now (unassigned and urgent), past deadline now, tickets created and resolved, resolved on time, first response on time, average time to resolve, and satisfaction.
+- **Eight-week chart:** new tickets against resolved tickets by week.
+- **Oldest open tickets:** the five longest waiting, with links.
+- **Tables:** by support team, category, requesting department, and workload by agent (open now, resolved, average time to resolve, satisfaction).
+
+Merged tickets are not counted. Satisfaction needs at least 5 ratings before it is called out in the highlights.
+
 ## Maintenance windows
 
 Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.

@@ -86,3 +86,14 @@ A window can last up to 14 days. Upcoming or running windows can be edited or ca
 
 Limits: windows apply to the whole help desk, not to one team, and no Teams message is sent when one starts. The SLA column on a ticket still counts down during a window and jumps back once it ends.
 
+## Manager dashboard
+
+Manager dashboard (sidebar, next to Reports) gives a manager one page to read in a few minutes. It needs View access to Reports and has a Print button. Pick the last 7, 30 or 90 days. Every figure is compared with the same length of time before it.
+
+- **What stands out:** plain sentences, for example resolved on time fell 12 points, volume is up 40 percent, tickets are past their deadline, or one agent holds far more tickets than the rest.
+- **Cards:** open tickets now (unassigned and urgent), past deadline now, tickets created and resolved, resolved on time, first response on time, average time to resolve, and satisfaction.
+- **Eight-week chart:** new tickets against resolved tickets by week.
+- **Oldest open tickets:** the five longest waiting, with links.
+- **Tables:** by support team, category, requesting department, and workload by agent (open now, resolved, average time to resolve, satisfaction).
+
+Merged tickets are not counted. Satisfaction needs at least 5 ratings before it is called out in the highlights.
