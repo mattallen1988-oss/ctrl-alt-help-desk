@@ -24,6 +24,7 @@ import { registerHandoff } from "./handoff";
 import { registerManager } from "./manager";
 import { registerHealth } from "./health";
 import { registerOutages } from "./outages";
+import { registerRelated } from "./related";
 import { registerDiagnostics } from "./diagnostics";
 import { registerKnowledge, kbTeamsReply } from "./knowledge";
 import { registerGovernance } from "./governance";
@@ -590,6 +591,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerHandoff(app, requireAgent);
   registerManager(app, requireAgent);
   registerOutages(app, requireAgent, requireAdmin);
+  registerRelated(app, requireAgent);
   registerHealth(app, requireAdmin, () => [email, ...extraMail].filter(Boolean).map((w: any) => w.status()));
   registerDiagnostics(app, requireAgent, { limiter, ipOf });
   registerIdentityConfig(app, requireAdmin);
@@ -600,7 +602,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // ----- Public config (used by login + portal) -----
   app.get("/api/public/config", (_req, res) => {
     const s = getSettings();
-    res.json({ appName: s.appName, portalEnabled: s.portalEnabled, snipeit: snipeConfigured(),entra:entraReady(), departments: s.departments, emailLinks: mailReady() && !!s.publicUrl, requireSignIn: s.requireSignIn, signInHelp: s.signInHelp });
+    res.json({ appName: s.appName, portalEnabled: s.portalEnabled, snipeit: snipeConfigured(),entra:entraReady(), departments: s.departments, emailLinks: mailReady() && !!s.publicUrl, requireSignIn: s.requireSignIn, signInHelp: s.signInHelp, helpUrl: s.helpUrl });
   });
 
   // ----- Auth -----

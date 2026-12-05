@@ -315,6 +315,7 @@ export const settingsSchema = z.object({
   requireSignIn: z.boolean(),
   signInDomains: z.string().max(300),
   signInHelp: z.string().max(300),
+  helpUrl: z.string().trim().max(300).refine((v) => v === "" || /^https?:\/\/\S+$/i.test(v), "Enter a web address that starts with http:// or https://, or leave it empty"),
   snipeitUrl: z.string().max(300),
   snipeitToken: z.string().max(5000),
   snipeitWriteNotes: z.boolean(),

@@ -105,3 +105,11 @@ Open **Outages** in the sidebar to post a notice: a short title, Degraded or Out
 ## Canned reply placeholders
 
 In the canned reply editor, click a button to add a placeholder such as the requester first name, ticket number, asset tag, your name, today's date, the status page address or the current outage. The preview shows a sample ticket. Unknown placeholders are rejected on save.
+
+## Related tickets and suggestions
+
+Each ticket has a Related tickets panel: open tickets (and ones resolved in the last 7 days) with a similar subject, the same asset or the same requester. Merge keeps the older ticket, and nothing merges by itself. If three or more different people report the same problem within 2 hours, the panel suggests posting an outage notice.
+
+The agent New ticket form warns about likely duplicates while you type. The portal and ticket forms suggest knowledge base articles from the subject and details, and people can mark them helpful or not.
+
+Help and guides in the sidebar (and Help in the portal header) opens this wiki. Admins can change or hide it in Settings > General > Help link.

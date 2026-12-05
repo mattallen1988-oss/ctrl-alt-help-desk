@@ -44,11 +44,14 @@ export function RequesterDetails({ticket,save,saving}:{ticket:typeof blankContac
 }
 type Article={id:number;title:string;body:string;keywords:string;audience:string};
 const empty={id:0,title:"",body:"",keywords:"",audience:"draft"};
-export function Suggestions({subject,portal=false}:{subject:string;portal?:boolean}){
-  const [q,set]=useState("");useEffect(()=>{const t=setTimeout(()=>set(subject.trim()),300);return ()=>clearTimeout(t);},[subject]);
-  const result=useQuery<Article[]>({queryKey:[portal?"/api/portal/kb/suggest":"/api/kb/suggest",{q}],enabled:q.length>=3});
-  if(q.length<3||q!==subject.trim()||!result.data?.length)return null;
-  return <section className="rounded-md border bg-muted/30 p-3 text-sm"><h3 className="font-semibold">Suggested articles</h3>{result.data.map(a=><details key={a.id} className="mt-2"><summary className="cursor-pointer text-primary">{a.title}</summary><p className="mt-2 whitespace-pre-line">{a.body}</p></details>)}</section>;
+export function Suggestions({subject,detail="",portal=false}:{subject:string;detail?:string;portal?:boolean}){
+  const text=(subject.trim()+" "+detail.trim().slice(0,200)).trim();
+  const [q,set]=useState("");useEffect(()=>{const t=setTimeout(()=>set(text),400);return ()=>clearTimeout(t);},[text]);
+  const [voted,setVoted]=useState<Record<number,boolean>>({});
+  const vote=useMutation({mutationFn:(v:{id:number;helpful:boolean})=>api("POST",portal?`/api/portal/kb/${v.id}/vote`:`/api/kb/${v.id}/vote`,{helpful:v.helpful}),onSuccess:(_r,v)=>setVoted(x=>({...x,[v.id]:v.helpful}))});
+  const result=useQuery<Article[]>({queryKey:[portal?"/api/portal/kb/suggest":"/api/kb/suggest",{q}],enabled:q.length>=3&&subject.trim().length>=3});
+  if(subject.trim().length<3||q!==text||!result.data?.length)return null;
+  return <section className="rounded-md border bg-muted/30 p-3 text-sm" data-testid="kb-suggestions"><h3 className="font-semibold">These articles may help</h3><p className="text-xs text-muted-foreground">Open one to read it. It may save you a ticket.</p>{result.data.map(a=><details key={a.id} className="mt-2"><summary className="cursor-pointer text-primary">{a.title}</summary><p className="mt-2 whitespace-pre-line">{a.body}</p><div className="mt-2 flex items-center gap-2 text-xs">{voted[a.id]===undefined?<><span className="text-muted-foreground">Did this help?</span><Button type="button" size="sm" variant="outline" className="h-6 px-2" onClick={()=>vote.mutate({id:a.id,helpful:true})}>Yes</Button><Button type="button" size="sm" variant="outline" className="h-6 px-2" onClick={()=>vote.mutate({id:a.id,helpful:false})}>No</Button></>:<span className="text-muted-foreground">Thanks for the feedback.</span>}</div></details>)}</section>;
 }
 export function KnowledgePage(){
   const {user}=useAuth();const q=useQuery<Article[]>({queryKey:["/api/kb"]});

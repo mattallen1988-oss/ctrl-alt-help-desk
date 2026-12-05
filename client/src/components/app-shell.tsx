@@ -49,7 +49,7 @@ import {
   AlertTriangle,
   FileText,
   Zap,
-  PiggyBank, Store, Siren, Monitor,
+  PiggyBank, LifeBuoy, Store, Siren, Monitor,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Initials } from "./common";
@@ -84,7 +84,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const { dark, toggle } = useTheme();
   const { data: stats } = useQuery<Stats>({ queryKey: ["/api/stats"], refetchInterval: 30000 });
-  const { data: cfg } = useQuery<{ appName: string }>({ queryKey: ["/api/public/config"] });
+  const { data: cfg } = useQuery<{ appName: string; helpUrl?: string }>({ queryKey: ["/api/public/config"] });
+  const helpUrl = cfg?.helpUrl;
 
   const queues = [
     { href: "/", label: "Open", icon: Inbox, count: stats?.open, test: "open" },
@@ -218,6 +219,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           </SidebarContent>
           <SidebarFooter>
             <SidebarMenu>
+              {helpUrl ? (
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild tooltip="Help and guides">
+                    <a href={helpUrl} target="_blank" rel="noreferrer" data-testid="link-help">
+                      <LifeBuoy />
+                      <span>Help and guides</span>
+                    </a>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ) : null}
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={isActive("/account")} tooltip="Account">
                   <Link href="/account" data-testid="link-account">

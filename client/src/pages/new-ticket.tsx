@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {Contacts,Suggestions,blankContact} from "@/components/workspace-tools";
+import { DuplicateWarning } from "@/components/related-tickets";
 import { useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { PublicUser, SnipeAsset, TicketWithAssignee } from "@shared/schema";
@@ -137,7 +138,7 @@ export default function NewTicketPage() {
               required
               data-testid="input-subject"
             />
-            <Suggestions subject={form.subject}/></>}
+            <Suggestions subject={form.subject} detail={form.description}/><DuplicateWarning subject={form.subject} email={form.requesterEmail}/></>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="desc">{tpl ? "Extra notes" : "Details"}</Label>

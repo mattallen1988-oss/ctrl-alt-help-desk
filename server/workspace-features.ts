@@ -19,9 +19,9 @@ export function registerWorkspace(app:Express,agent:RequestHandler,admin:Request
   for(const [url,staff] of [["/api/kb/suggest",true],["/api/portal/kb/suggest",false]] as const){
     app.get(url,...(staff?[agent]:[]),(req,res)=>{
       if(!staff&&!getSettings().portalEnabled)return res.json([]);
-      const words=terms(String(req.query.q||"").slice(0,200));if(!words.length)return res.json([]);
+      const words=terms(String(req.query.q||"").slice(0,400));if(!words.length)return res.json([]);
       const rows=sqlite.prepare("SELECT * FROM kb_articles WHERE audience='public' OR (?=1 AND audience='staff')").all(staff?1:0) as Article[];
-      const scored=rows.map(a=>{const title=terms(a.title),tags=terms(a.keywords);return {a,score:words.reduce((s,w)=>s+(title.includes(w)?3:0)+(tags.includes(w)?2:0),0)}});
+      const scored=rows.map(a=>{const title=terms(a.title),tags=terms(a.keywords),text=terms(a.body);const base=words.reduce((s,w)=>s+(title.includes(w)?3:0)+(tags.includes(w)?2:0),0),hits=words.filter(w=>text.includes(w)).length;return {a,score:base>0?base+hits:hits>=2?hits:0}});
       res.json(scored.filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.a.id-b.a.id).slice(0,3).map(x=>x.a));
     });
   }

@@ -373,6 +373,13 @@ Post a notice from **Outages** in the sidebar (title, Degraded or Outage, and a 
 
 Canned replies accept placeholders such as `{{requester.first_name}}`, `{{ticket.id}}`, `{{asset.tag}}`, `{{agent.name}}`, `{{today}}`, `{{status.url}}` and `{{outage.title}}`. In the editor, click a button to add one and check the preview with a sample ticket. Unknown placeholders are rejected when saving, so typos do not reach requesters.
 
+## Related tickets and suggestions
+
+- **Related tickets:** every ticket shows other open tickets (and ones resolved in the last 7 days) with a similar subject, the same asset or the same requester. Merged tickets are left out. A Merge button keeps the older ticket. Nothing merges by itself.
+- **Outage hint:** when three or more different people report the same problem within 2 hours, the panel suggests posting a notice on the service status page.
+- **While typing:** the agent New ticket form warns about likely duplicates, and the portal, New ticket form and ticket view suggest knowledge base articles from the subject and details. People can mark an article Yes or No for helpful, and the counts show on the Knowledge base page.
+- **Help link:** Settings > General > Help link sets the address behind Help and guides in the sidebar and Help in the portal header. It defaults to the project wiki. Leave it empty to hide it. The `HELP_URL` environment variable sets the first default.
+
 ## Maintenance windows
 
 Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.

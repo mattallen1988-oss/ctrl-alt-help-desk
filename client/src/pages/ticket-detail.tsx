@@ -22,6 +22,7 @@ import { TicketWorkflows } from "@/components/workflows";
 import { TicketOps } from "@/components/ticket-ops";
 import { MergeDialog } from "@/components/merge";
 import { Suggestions,DeviceSupport,RequesterDetails } from "@/components/workspace-tools";
+import { RelatedPanel } from "@/components/related-tickets";
 import {
   ArrowLeft,
   Copy,
@@ -282,6 +283,7 @@ export default function TicketDetailPage() {
           </article>
 
           <Suggestions subject={t.subject}/>
+          {merged ? null : <RelatedPanel key={`r${t.id}`} id={t.id} />}
           <AttachmentsCard key={`a${t.id}`} ticketId={t.id} readOnly={merged} />
           {merged ? null : (
             <>

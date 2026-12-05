@@ -19,7 +19,7 @@ import { SignIn } from "@/pages/my";
 import {Contacts,Suggestions,blankContact} from "@/components/workspace-tools";
 import { TemplateFields, type PortalTemplate } from "@/components/template-fields";
 
-type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean; requireSignIn?: boolean };
+type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean; requireSignIn?: boolean; helpUrl?: string };
 
 export function PublicFrame({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   const { data: cfg } = useQuery<PublicConfig>({ queryKey: ["/api/public/config"] });
@@ -41,6 +41,7 @@ export function PublicFrame({ children, wide }: { children: React.ReactNode; wid
             <Link href="/submit" className="text-primary" data-testid="link-portal-new">
               New request
             </Link>
+            {cfg?.helpUrl ? <a href={cfg.helpUrl} target="_blank" rel="noreferrer" className="text-primary" data-testid="link-portal-help">Help</a> : null}
           </div>
         </div>
       </header>
@@ -416,7 +417,7 @@ export function PortalPage() {
             placeholder={type === "incident" ? "MDT in Engine 51 will not log in" : flow ? `${flow.name}: employee name and date` : "Access to the shared Fire drive"}
             data-testid="input-portal-subject"
           />}
-          {tpl ? null : <Suggestions portal subject={subject}/>}
+          {tpl ? null : <Suggestions portal subject={subject} detail={description}/>}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="p-desc">{tpl ? "Anything else we should know? (optional)" : "Details (optional)"}</Label>

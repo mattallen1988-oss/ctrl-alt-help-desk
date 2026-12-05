@@ -297,6 +297,9 @@ export default function SettingsPage() {
           <Row label="Public URL" hint="How staff reach this server, for example https://helpdesk.example.org. Used in Teams buttons and status links.">
             <Input value={d.publicUrl} onChange={(e) => up("publicUrl", e.target.value)} placeholder="https://helpdesk.example.org" data-testid="input-public-url" />
           </Row>
+          <Row label="Help link" hint="Opens from Help and guides in the sidebar and the portal header. Leave empty to hide it.">
+            <Input value={d.helpUrl ?? ""} onChange={(e) => up("helpUrl", e.target.value)} placeholder="https://github.com/mattallen1988-oss/it-helpdesk/wiki" data-testid="input-help-url" />
+          </Row>
           <Row label="Request portal" hint="Lets staff submit tickets without an account">
             <Toggle checked={d.portalEnabled} onChange={(v) => up("portalEnabled", v)} label={d.portalEnabled ? `On at ${base}/#/submit` : "Off"} testid="switch-portal" />
           </Row>
