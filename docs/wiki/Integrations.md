@@ -7,7 +7,7 @@ Each integration is optional. Settings are under **Settings** in the admin menu,
 1. In Snipe-IT, create an API token for a service user with only the access you need.
 2. In **Settings > Snipe-IT**, enter the base URL (no `/api/v1`) and the token, then test.
 3. You can then look up people and their devices, attach assets to tickets, see repair history, issue consumables, check out license seats, and write the ticket number into Snipe-IT notes.
-4. **Asset alerts** open tickets for warranty expiry, end of life and assets due for audit.
+4. **Asset alerts** open tickets for warranty expiry, end of life, assets due for audit, equipment overdue for return and software licenses about to expire.
 
 ## Microsoft Teams
 
