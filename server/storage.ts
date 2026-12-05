@@ -190,6 +190,7 @@ for (const c of ["removal_ticket", "removed_by", "license_id", "seat_id"]) addCo
 sqlite.exec("CREATE INDEX IF NOT EXISTS approval_access ON purchase_approvals(kind,status)");
 addColumn("tickets", "major", "INTEGER NOT NULL DEFAULT 0");
 addColumn("tickets", "major_note", "TEXT");
+addColumn("tickets", "major_public", "INTEGER NOT NULL DEFAULT 1");
 addColumn("tickets", "linked_major", "INTEGER");
 sqlite.exec("CREATE INDEX IF NOT EXISTS idx_tickets_linked_major ON tickets(linked_major)");
 // How the session signed in (password or entra) and when it was last used (idle timeout)

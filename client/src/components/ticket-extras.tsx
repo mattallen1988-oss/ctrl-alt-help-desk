@@ -126,7 +126,7 @@ export function AttachmentsCard({ ticketId, readOnly }: { ticketId: number; read
   );
 }
 
-type MajorInfo = { major: boolean; note: string | null; linked: { id: number; subject: string; status: string; requesterName: string; createdAt: string }[]; parent: { id: number; subject: string; status: string } | null };
+type MajorInfo = { major: boolean; note: string | null; public?: boolean; linked: { id: number; subject: string; status: string; requesterName: string; createdAt: string }[]; parent: { id: number; subject: string; status: string } | null };
 type OpenMajor = { id: number; subject: string; note: string; createdAt: string; linked: number };
 
 export function MajorIncidentCard({ ticketId, status }: { ticketId: number; status: string }) {
@@ -137,6 +137,7 @@ export function MajorIncidentCard({ ticketId, status }: { ticketId: number; stat
   const [mode, setMode] = useState<"" | "declare" | "resolve">("");
   const [text, setText] = useState("");
   const [pick, setPick] = useState("");
+  const [pub, setPub] = useState(true);
   const refresh = () => {
     for (const k of [key, ["/api/majors"], ["/api/tickets"], ["/api/stats"]]) queryClient.invalidateQueries({ queryKey: k });
   };
@@ -165,7 +166,7 @@ export function MajorIncidentCard({ ticketId, status }: { ticketId: number; stat
       {data.major ? (
         <>
           <p className="text-sm wrap-anywhere">
-            <span className="text-muted-foreground">Shown on the request portal:</span> {data.note}
+            {data.public === false ? <span className="text-muted-foreground" data-testid="major-internal">Staff only. Not shown on the request portal.</span> : <><span className="text-muted-foreground">Shown on the request portal:</span> {data.note}</>}
           </p>
           <div className="text-sm">
             <div className="font-medium">Linked tickets ({data.linked.length})</div>
@@ -188,7 +189,7 @@ export function MajorIncidentCard({ ticketId, status }: { ticketId: number; stat
           {!closed && (
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => { setText(""); setMode("resolve"); }} data-testid="button-major-resolve">Resolve all</Button>
-              <Button size="sm" variant="outline" onClick={() => { setText(data.note ?? ""); setMode("declare"); }}>Edit public message</Button>
+              <Button size="sm" variant="outline" onClick={() => { setText(data.note ?? ""); setPub(data.public !== false); setMode("declare"); }}>Edit portal message</Button>
               <Button size="sm" variant="ghost" onClick={() => confirm("Cancel the major incident? Linked tickets will be unlinked but stay open.") && act.mutate({ method: "DELETE", url: `/api/tickets/${ticketId}/major` })}>Cancel major incident</Button>
             </div>
           )}
@@ -213,14 +214,14 @@ export function MajorIncidentCard({ ticketId, status }: { ticketId: number; stat
               <Button size="sm" variant="outline" disabled={!pick} onClick={() => act.mutate({ method: "POST", url: `/api/tickets/${ticketId}/link-major`, body: { majorId: Number(pick) } })} data-testid="button-link-major">Link</Button>
             </>
           )}
-          <Button size="sm" variant="outline" onClick={() => { setText(""); setMode("declare"); }} data-testid="button-declare-major">Declare major incident</Button>
+          <Button size="sm" variant="outline" onClick={() => { setText(""); setPub(true); setMode("declare"); }} data-testid="button-declare-major">Declare major incident</Button>
         </div>
       )}
 
       <Dialog open={!!mode} onOpenChange={(o) => !o && !act.isPending && setMode("")}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{mode === "resolve" ? "Resolve the major incident" : data.major ? "Edit public message" : "Declare a major incident"}</DialogTitle>
+            <DialogTitle>{mode === "resolve" ? "Resolve the major incident" : data.major ? "Edit portal message" : "Declare a major incident"}</DialogTitle>
             <DialogDescription>
               {mode === "resolve"
                 ? `This reply goes to the requester of this ticket and all ${data.linked.filter((l) => !["resolved", "closed"].includes(l.status)).length} open linked ticket(s), then resolves them.`
@@ -232,10 +233,11 @@ export function MajorIncidentCard({ ticketId, status }: { ticketId: number; stat
             onSubmit={(e) => {
               e.preventDefault();
               if (mode === "resolve") act.mutate({ method: "POST", url: `/api/tickets/${ticketId}/major/resolve`, body: { message: text } });
-              else act.mutate({ method: "POST", url: `/api/tickets/${ticketId}/major`, body: { note: text } });
+              else act.mutate({ method: "POST", url: `/api/tickets/${ticketId}/major`, body: { note: text, public: pub } });
             }}
           >
-            <Textarea required minLength={5} maxLength={mode === "resolve" ? 5000 : 500} rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={mode === "resolve" ? "e.g. Email is working again. Restart Outlook if it still shows disconnected." : "e.g. Email is down for all staff. We are working on it."} data-testid="input-major-text" />
+            {mode === "declare" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={pub} onChange={(e) => setPub(e.target.checked)} data-testid="check-major-portal" /> Show on the request portal main page</label>}
+            <Textarea required={mode === "resolve" || pub} minLength={mode === "resolve" || pub ? 5 : undefined} maxLength={mode === "resolve" ? 5000 : 500} rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={mode === "resolve" ? "e.g. Email is working again. Restart Outlook if it still shows disconnected." : "e.g. Email is down for all staff. We are working on it."} data-testid="input-major-text" />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setMode("")}>Cancel</Button>
               <Button type="submit" disabled={act.isPending} data-testid="button-major-save">{act.isPending ? "Saving..." : mode === "resolve" ? "Send and resolve all" : "Save"}</Button>

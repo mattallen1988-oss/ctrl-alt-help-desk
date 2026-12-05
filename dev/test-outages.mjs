@@ -72,6 +72,30 @@ try {
   const audit = JSON.stringify(await call("GET", "/api/audit?limit=200", undefined, admin));
   for (const k of ["outage.create", "outage.update", "outage.resolve", "outage.delete"]) assert.ok(audit.includes(k), k);
 
+  // portal choice
+  const priv = await call("POST", "/api/outages", { title: "Secret VPN work", impact: "degraded", body: "Staff only note", portal: false }, sam, 201);
+  let pub = await call("GET", "/api/public/status", undefined, null);
+  assert.ok(!JSON.stringify(pub).includes("Secret VPN"), "internal notice leaked to public");
+  assert.ok(JSON.stringify(await call("GET", "/api/outages", undefined, sam)).includes("Secret VPN"));
+  await call("PATCH", `/api/outages/${priv.id}`, { portal: true }, view, 403);
+  await call("PATCH", `/api/outages/${priv.id}`, { portal: "x" }, sam, 400);
+  await call("PATCH", "/api/outages/999", { portal: true }, sam, 404);
+  await call("PATCH", `/api/outages/${priv.id}`, { portal: true }, sam);
+  pub = await call("GET", "/api/public/status", undefined, null);
+  assert.ok(JSON.stringify(pub).includes("Secret VPN"), "shown notice missing");
+  await call("PATCH", `/api/outages/${priv.id}`, { portal: false }, sam);
+  pub = await call("GET", "/api/public/status", undefined, null);
+  assert.ok(!JSON.stringify(pub).includes("Secret VPN"), "hidden notice still public");
+  // major incident portal choice
+  const tk = await call("POST", "/api/tickets", { subject: "Mail server down", description: "Nobody can send mail", requesterName: "Pat", requesterEmail: "pat@example.org", phone: "910-555-0100", department: "Police", workShift: "Day" }, sam, 201);
+  await call("POST", `/api/tickets/${tk.id}/major`, { note: "", public: false }, sam);
+  assert.equal((await call("GET", `/api/tickets/${tk.id}/major`, undefined, sam)).public, false);
+  assert.equal((await call("GET", "/api/public/known-issues", undefined, null)).length, 0);
+  assert.equal((await call("GET", "/api/majors", undefined, sam)).length, 1);
+  await call("POST", `/api/tickets/${tk.id}/major`, { note: "" }, sam, 400);
+  await call("POST", `/api/tickets/${tk.id}/major`, { note: "Mail is down, we are working on it" }, sam);
+  assert.equal((await call("GET", "/api/public/known-issues", undefined, null)).length, 1);
+
   const st = await call("GET", "/api/settings", undefined, admin);
   await call("PUT", "/api/settings", { ...st, portalEnabled: false }, admin);
   s = await call("GET", "/api/public/status", undefined, null);

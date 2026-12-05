@@ -330,14 +330,14 @@ export function registerOperations(app: Express, agent: RequestHandler, admin: R
 
   // ----- Major incidents -----
   const openMajors = () =>
-    sqlite.prepare(`SELECT t.id, t.subject, t.major_note AS note, t.created_at AS createdAt, t.status,
+    sqlite.prepare(`SELECT t.id, t.subject, t.major_note AS note, t.created_at AS createdAt, t.status, t.major_public AS pub,
       (SELECT COUNT(*) FROM tickets c WHERE c.linked_major=t.id) AS linked
-      FROM tickets t WHERE t.major=1 AND t.merged_into IS NULL AND t.status NOT IN ('resolved','closed') ORDER BY t.id DESC`).all() as { id: number; subject: string; note: string; createdAt: string; linked: number }[];
+      FROM tickets t WHERE t.major=1 AND t.merged_into IS NULL AND t.status NOT IN ('resolved','closed') ORDER BY t.id DESC`).all() as { id: number; subject: string; note: string; createdAt: string; linked: number; pub: number }[];
 
   app.get("/api/majors", agent, (_req, res) => res.json(openMajors()));
   app.get("/api/public/known-issues", (_req, res) => {
     if (!getSettings().portalEnabled) return res.json([]);
-    res.json(openMajors().map((m) => ({ id: m.id, message: m.note, since: m.createdAt })));
+    res.json(openMajors().filter((m) => m.pub === 1).map((m) => ({ id: m.id, message: m.note, since: m.createdAt })));
   });
 
   app.get("/api/tickets/:id/major", agent, (req, res) => {
@@ -345,21 +345,22 @@ export function registerOperations(app: Express, agent: RequestHandler, admin: R
     if (!t) return res.status(404).json({ message: "Ticket not found" });
     const linked = sqlite.prepare("SELECT id, subject, status, requester_name AS requesterName, created_at AS createdAt FROM tickets WHERE linked_major=? ORDER BY id").all(t.id);
     const parent = t.linkedMajor ? ticketStore.raw(t.linkedMajor) : undefined;
-    res.json({ major: t.major, note: t.majorNote, linked, parent: parent ? { id: parent.id, subject: parent.subject, status: parent.status } : null });
+    res.json({ major: t.major, note: t.majorNote, public: (sqlite.prepare("SELECT major_public p FROM tickets WHERE id=?").get(t.id) as { p: number }).p === 1, linked, parent: parent ? { id: parent.id, subject: parent.subject, status: parent.status } : null });
   });
 
   app.post("/api/tickets/:id/major", agent, (req, res) => {
     const t = ticketStore.raw(Number(req.params.id));
     if (!t) return res.status(404).json({ message: "Ticket not found" });
-    const note = z.string().trim().min(5).max(500).safeParse(req.body?.note);
-    if (!note.success) return res.status(400).json({ message: "Write a short public message (at least 5 characters) for the request portal." });
+    const pub = req.body?.public !== false;
+    const note = (pub ? z.string().trim().min(5).max(500) : z.string().trim().max(500)).safeParse(req.body?.note ?? "");
+    if (!note.success) return res.status(400).json({ message: "Write a short public message (at least 5 characters) for the request portal, or turn off Show on the request portal." });
     if (["resolved", "closed"].includes(t.status)) return res.status(400).json({ message: "Reopen the ticket before declaring a major incident." });
     if (t.linkedMajor) sqlite.prepare("UPDATE tickets SET linked_major=NULL WHERE id=?").run(t.id);
     const was = t.major;
-    sqlite.prepare("UPDATE tickets SET major=1, major_note=?, priority=CASE WHEN priority IN ('low','normal') THEN 'high' ELSE priority END WHERE id=?").run(note.data, t.id);
+    sqlite.prepare("UPDATE tickets SET major=1, major_note=?, major_public=?, priority=CASE WHEN priority IN ('low','normal') THEN 'high' ELSE priority END WHERE id=?").run(note.data, pub ? 1 : 0, t.id);
     ticketStore.update(t.id, {});
-    commentStore.add({ ticketId: t.id, kind: "system", authorId: req.user!.id, authorName: req.user!.name, body: was ? `Public message updated: ${note.data}` : `${req.user!.name} declared a major incident. Public message: ${note.data}`, minutes: 0 });
-    if (!was) notifyTeams(ticketStore.get(t.id)!, "major", { actor: req.user!.name, snippet: note.data });
+    commentStore.add({ ticketId: t.id, kind: "system", authorId: req.user!.id, authorName: req.user!.name, body: !pub ? (was ? "Major incident is now internal only. It is not shown on the request portal." : `${req.user!.name} declared a major incident, internal only. It is not shown on the request portal.`) : was ? `Public message updated: ${note.data}` : `${req.user!.name} declared a major incident. Public message: ${note.data}`, minutes: 0 });
+    if (!was) notifyTeams(ticketStore.get(t.id)!, "major", { actor: req.user!.name, snippet: note.data || "Internal only, not shown on the request portal" });
     audit(req.user, was ? "major.update" : "major.declare", `#${t.id} ${t.subject}`, req.ip);
     res.json({ ok: true });
   });
