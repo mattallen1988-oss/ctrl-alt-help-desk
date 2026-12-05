@@ -89,6 +89,15 @@ function accessRows(where = "", ...args: unknown[]) {
   return sqlite.prepare(`${requests} WHERE p.kind='permission' AND p.status IN ('Granted','Removed') ${where} ORDER BY lower(p.item), lower(p.for_user)`).all(...args) as any[];
 }
 
+/** Active access held by one person, matched by email or name. Used for the offboarding return list. */
+export function accessHeldBy(email: string, name: string) {
+  const parts: string[] = [], args: string[] = [];
+  if (email.length >= 3) { parts.push("lower(p.for_user) LIKE ?"); args.push(`%${email.toLowerCase()}%`); }
+  if (name.length >= 3) { parts.push("lower(p.for_user) LIKE ?"); args.push(`%${name.toLowerCase()}%`); }
+  if (!parts.length) return [];
+  return accessRows(`AND p.status='Granted' AND (${parts.join(" OR ")})`, ...args);
+}
+
 /** Opens a removal ticket for each grant whose "remove on" date has arrived. */
 export async function runRemovals(createTicket: CreateTicket) {
   const due = sqlite.prepare("SELECT * FROM purchase_approvals WHERE kind='permission' AND status='Granted' AND remove_on IS NOT NULL AND remove_on<=? AND removal_ticket IS NULL").all(today()) as any[];

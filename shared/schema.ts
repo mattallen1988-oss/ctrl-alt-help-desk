@@ -172,6 +172,14 @@ const assetFields = {
   assetName: z.string().max(200).nullable().optional(),
 };
 
+/** Who a onboarding or offboarding checklist is for. Kept short on purpose. */
+export const workflowPersonSchema = z.object({
+  name: z.string().trim().min(2, "Enter the employee's name").max(120),
+  email: z.union([z.string().trim().email("Enter a valid employee email"), z.literal("")]).default(""),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date").refine((d) => !Number.isNaN(Date.parse(d + "T00:00:00Z")), "Choose a date"),
+  supervisor: z.string().trim().max(120).default(""),
+});
+export type WorkflowPerson = z.infer<typeof workflowPersonSchema>;
 export const createTicketSchema = z.object({
   phone: z.string({ error: "Enter a phone number" }).trim().min(7, "Enter a phone number").max(60),
   department: z.string({ error: "Enter a department" }).trim().min(1, "Enter a department").max(120),
@@ -185,6 +193,7 @@ export const createTicketSchema = z.object({
   requesterEmail: z.union([z.string().trim().email(), z.literal("")]).default(""),
   team: z.string().trim().max(60).optional(),
   workflowId: z.number().int().positive().nullable().optional(),
+  workflowPerson: workflowPersonSchema.nullable().optional(),
   assigneeId: z.number().int().positive().nullable().optional(),
   ...assetFields,
 });
@@ -207,6 +216,7 @@ export const portalTicketSchema = z.object({
   subject: z.string().trim().min(3, "Add a short subject").max(200),
   description: z.string().max(20000).default(""),
   workflowId: z.number().int().positive().nullable().optional(),
+  workflowPerson: workflowPersonSchema.nullable().optional(),
   majorId: z.number().int().positive().nullable().optional(),
   ...assetFields,
 });

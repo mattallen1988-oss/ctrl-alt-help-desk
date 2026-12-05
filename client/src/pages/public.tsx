@@ -17,6 +17,7 @@ import { CheckCircle2, HardDrive, LifeBuoy, Paperclip, Siren, ThumbsDown, Thumbs
 import { cn } from "@/lib/utils";
 import { SignIn } from "@/pages/my";
 import {Contacts,Suggestions,blankContact} from "@/components/workspace-tools";
+import { WorkflowPersonFields, blankPerson, personPayload, type PersonDraft, type WorkflowKind } from "@/components/workflows";
 import { TemplateFields, type PortalTemplate } from "@/components/template-fields";
 
 type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean; requireSignIn?: boolean; helpUrl?: string };
@@ -153,8 +154,11 @@ export function PortalPage() {
       setContact((c) => ({ ...c, phone: c.phone || m.phone || "", department: c.department || m.department || "", workShift: c.workShift || m.workShift || "" }));
     }
   }, [session.data]);
-  const { data: portalFlows } = useQuery<{ id: number; name: string; description: string }[]>({ queryKey: ["/api/portal/workflows"] });
+  const { data: portalFlows } = useQuery<{ id: number; name: string; description: string; kind?: WorkflowKind }[]>({ queryKey: ["/api/portal/workflows"] });
   const flow = type === "request" ? portalFlows?.find((w) => String(w.id) === workflow) : undefined;
+  const [person, setPerson] = useState<PersonDraft>(blankPerson);
+  const kindFlow = !tpl && flow?.kind ? flow : undefined;
+  const subj = kindFlow ? `${kindFlow.name}: ${person.name.trim()}` : subject;
   const [assetId, setAssetId] = useState<number | null>(null);
   const [done, setDone] = useState<{ id: number; accessKey: string } | null>(null);
   const [majorId, setMajorId] = useState<number | null>(null);
@@ -179,10 +183,10 @@ export function PortalPage() {
         name,
         email,
         type: tpl ? tpl.type : type,
-        ...(tpl ? { templateId: tpl.id, answers } : { subject }),
+        ...(tpl ? { templateId: tpl.id, answers } : { subject: subj }),
         description,
         ...(majorId ? { majorId } : {}),
-        ...(!tpl && flow ? { workflowId: flow.id } : {}),
+        ...(!tpl && flow ? { workflowId: flow.id, ...(flow.kind ? { workflowPerson: personPayload(person) } : {}) } : {}),
         ...(a ? { assetId: a.id, assetTag: a.assetTag, assetName: a.name || a.model } : {}),
       });
       // Files go up after the request exists; a failed file does not lose the request
@@ -408,8 +412,8 @@ export function PortalPage() {
               {flow?.description ? <p className="text-xs text-muted-foreground" data-testid="text-portal-workflow-hint">{flow.description}</p> : null}
             </div>
           ) : null}
-          {tpl ? <TemplateFields fields={tpl.fields} answers={answers} change={setAnswers} /> : <Label htmlFor="p-subject">{type === "incident" ? "What is wrong?" : "What do you need?"}</Label>}
-          {tpl ? null : <Input
+          {tpl ? <TemplateFields fields={tpl.fields} answers={answers} change={setAnswers} /> : kindFlow ? <WorkflowPersonFields kind={kindFlow.kind!} value={person} onChange={setPerson} idPrefix="pp" /> : <Label htmlFor="p-subject">{type === "incident" ? "What is wrong?" : "What do you need?"}</Label>}
+          {tpl || kindFlow ? null : <Input
             id="p-subject"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
@@ -417,7 +421,7 @@ export function PortalPage() {
             placeholder={type === "incident" ? "MDT in Engine 51 will not log in" : flow ? `${flow.name}: employee name and date` : "Access to the shared Fire drive"}
             data-testid="input-portal-subject"
           />}
-          {tpl ? null : <Suggestions portal subject={subject} detail={description}/>}
+          {tpl || kindFlow ? null : <Suggestions portal subject={subject} detail={description}/>}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="p-desc">{tpl ? "Anything else we should know? (optional)" : "Details (optional)"}</Label>

@@ -6,6 +6,10 @@ import type { Express, Request, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, ticketStore, commentStore, getSettings, now, userStore } from "./storage";
 import { notifyWorkflowStep } from "./teams";
+import { workflowPersonSchema, type WorkflowPerson } from "@shared/schema";
+import { snipeit, snipeConfigured } from "./snipeit";
+import { accessHeldBy } from "./access";
+import { today } from "./procurement";
 
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS workflow_templates (
@@ -51,12 +55,25 @@ CREATE TABLE IF NOT EXISTS workflow_tasks (
 );
 CREATE INDEX IF NOT EXISTS workflow_tasks_open ON workflow_tasks(status, team);
 `);
+for (const ddl of [
+  "ALTER TABLE workflow_templates ADD COLUMN kind TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE workflow_runs ADD COLUMN person TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE workflow_runs ADD COLUMN person_email TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE workflow_runs ADD COLUMN event_date TEXT",
+  "ALTER TABLE workflow_runs ADD COLUMN supervisor TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE workflow_tasks ADD COLUMN due TEXT",
+]) { try { sqlite.exec(ddl); } catch { /* column already there */ } }
+// Templates made before kinds existed: tag the two defaults once so the employee fields appear.
+sqlite.prepare("UPDATE workflow_templates SET kind='onboarding' WHERE kind='' AND name='Employee onboarding'").run();
+sqlite.prepare("UPDATE workflow_templates SET kind='offboarding' WHERE kind='' AND name='Employee offboarding'").run();
 
 export const stepSchema = z.object({
   stage: z.number().int().min(1).max(20),
   title: z.string().trim().min(2, "Each step needs a title").max(200),
   team: z.string().trim().min(1, "Choose a team for each step").max(60),
   instructions: z.string().trim().max(2000).default(""),
+  // Days from the start or last day when this step is due. Negative is before. Empty means no due date.
+  dueDays: z.number().int().min(-60).max(60).nullable().default(null),
 });
 export const templateSchema = z.object({
   name: z.string().trim().min(2, "Name the workflow").max(120),
@@ -64,17 +81,18 @@ export const templateSchema = z.object({
   active: z.boolean().default(true),
   portal: z.boolean().default(false),
   autoResolve: z.boolean().default(false),
+  kind: z.enum(["", "onboarding", "offboarding"]).default(""),
   steps: z.array(stepSchema).min(1, "Add at least one step").max(50),
 });
 type Step = z.infer<typeof stepSchema>;
 type Actor = { id: number | null; name: string };
-type TemplateRow = { id: number; name: string; description: string; active: number; portal: number; auto_resolve: number; steps: string; created: string; updated: string };
-type TaskRow = { id: number; run: number; ticket: number; stage: number; position: number; title: string; instructions: string; team: string; assignee: number | null; status: string; note: string; done_by: number | null; done_by_name: string | null; done_at: string | null; opened_at: string | null };
-type RunRow = { id: number; ticket: number; template: number | null; name: string; auto_resolve: number; status: string; started_by: number | null; started_by_name: string; created: string; completed: string | null };
+type TemplateRow = { kind: string; id: number; name: string; description: string; active: number; portal: number; auto_resolve: number; steps: string; created: string; updated: string };
+type TaskRow = { id: number; run: number; ticket: number; stage: number; position: number; title: string; instructions: string; team: string; assignee: number | null; status: string; note: string; done_by: number | null; done_by_name: string | null; done_at: string | null; opened_at: string | null; due: string | null };
+type RunRow = { person: string; person_email: string; event_date: string | null; supervisor: string; id: number; ticket: number; template: number | null; name: string; auto_resolve: number; status: string; started_by: number | null; started_by_name: string; created: string; completed: string | null };
 
 const fail = (status: number, message: string) => Object.assign(new Error(message), { status });
 const view = (r: TemplateRow) => ({
-  id: r.id, name: r.name, description: r.description, active: !!r.active, portal: !!r.portal, autoResolve: !!r.auto_resolve,
+  id: r.id, name: r.name, description: r.description, active: !!r.active, portal: !!r.portal, autoResolve: !!r.auto_resolve, kind: r.kind,
   steps: JSON.parse(r.steps) as Step[], updated: r.updated,
 });
 const teamNames = () => getSettings().supportTeams.map((t) => t.name);
@@ -93,14 +111,15 @@ const DEFAULTS: z.input<typeof templateSchema>[] = [
     description: "New hire or transfer. Include the employee's name, title, department, supervisor and start date.",
     portal: true,
     autoResolve: true,
+    kind: "onboarding",
     steps: [
-      { stage: 1, team: "Help Desk", title: "Create the Entra ID / Active Directory account and assign the Microsoft 365 license" },
-      { stage: 1, team: "Security", title: "Add security groups and role-based access approved by the supervisor" },
-      { stage: 2, team: "Help Desk", title: "Prepare the computer and check it out to the employee in Snipe-IT" },
-      { stage: 2, team: "Telecom", title: "Set up the desk phone, extension and voicemail" },
-      { stage: 2, team: "Applications", title: "Create department application accounts" },
-      { stage: 2, team: "GIS", title: "Grant ArcGIS or GIS data access if the role needs it", instructions: "Skip with a note if the role does not use GIS." },
-      { stage: 3, team: "Help Desk", title: "First-day setup with the employee: sign-in, MFA enrollment and printer mapping" },
+      { stage: 1, dueDays: -5, team: "Help Desk", title: "Create the Entra ID / Active Directory account and assign the Microsoft 365 license" },
+      { stage: 1, dueDays: -5, team: "Security", title: "Add security groups and role-based access approved by the supervisor" },
+      { stage: 2, dueDays: -2, team: "Help Desk", title: "Prepare the computer and check it out to the employee in Snipe-IT" },
+      { stage: 2, dueDays: -2, team: "Telecom", title: "Set up the desk phone, extension and voicemail" },
+      { stage: 2, dueDays: -2, team: "Applications", title: "Create department application accounts" },
+      { stage: 2, dueDays: -2, team: "GIS", title: "Grant ArcGIS or GIS data access if the role needs it", instructions: "Skip with a note if the role does not use GIS." },
+      { stage: 3, dueDays: 0, team: "Help Desk", title: "First-day setup with the employee: sign-in, MFA enrollment and printer mapping" },
     ],
   },
   {
@@ -108,13 +127,14 @@ const DEFAULTS: z.input<typeof templateSchema>[] = [
     description: "Separation or transfer out. Include the employee's name, last day and who should receive their files and mailbox.",
     portal: true,
     autoResolve: true,
+    kind: "offboarding",
     steps: [
-      { stage: 1, team: "Security", title: "Disable sign-in, revoke sessions and reset MFA at end of last shift" },
-      { stage: 1, team: "Telecom", title: "Forward or reassign the extension and voicemail" },
-      { stage: 2, team: "Applications", title: "Remove department application access" },
-      { stage: 2, team: "GIS", title: "Release any ArcGIS license and transfer owned content", instructions: "Skip with a note if the employee had no GIS access." },
-      { stage: 2, team: "Help Desk", title: "Collect the computer and accessories and check them in to Snipe-IT" },
-      { stage: 3, team: "Help Desk", title: "Convert the mailbox to shared or retain it per the records schedule, then remove the license" },
+      { stage: 1, dueDays: 0, team: "Security", title: "Disable sign-in, revoke sessions and reset MFA at end of last shift" },
+      { stage: 1, dueDays: 0, team: "Telecom", title: "Forward or reassign the extension and voicemail" },
+      { stage: 2, dueDays: 0, team: "Applications", title: "Remove department application access" },
+      { stage: 2, dueDays: 0, team: "GIS", title: "Release any ArcGIS license and transfer owned content", instructions: "Skip with a note if the employee had no GIS access." },
+      { stage: 2, dueDays: 0, team: "Help Desk", title: "Collect the computer and accessories and check them in to Snipe-IT" },
+      { stage: 3, dueDays: 3, team: "Help Desk", title: "Convert the mailbox to shared or retain it per the records schedule, then remove the license" },
     ],
   },
 ];
@@ -126,8 +146,8 @@ function seedTemplates() {
     const t = templateSchema.parse(d);
     const steps = t.steps.map((s) => (names.includes(s.team) ? s : { ...s, team: names[0] }));
     sqlite
-      .prepare("INSERT INTO workflow_templates(name,description,active,portal,auto_resolve,steps,created,updated) VALUES(?,?,?,?,?,?,?,?)")
-      .run(t.name, t.description, 1, t.portal ? 1 : 0, t.autoResolve ? 1 : 0, JSON.stringify(sortSteps(steps)), now(), now());
+      .prepare("INSERT INTO workflow_templates(name,description,active,portal,auto_resolve,kind,steps,created,updated) VALUES(?,?,?,?,?,?,?,?,?)")
+      .run(t.name, t.description, 1, t.portal ? 1 : 0, t.autoResolve ? 1 : 0, t.kind, JSON.stringify(sortSteps(steps)), now(), now());
   }
 }
 
@@ -185,7 +205,26 @@ function announce(ticketId: number, runName: string, opened: TaskRow[]) {
   }
 }
 
-export function startWorkflow(ticketId: number, templateId: number, actor: Actor, opts: { portal?: boolean } = {}) {
+const addDays = (date: string, n: number) => new Date(Date.parse(date + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const nice = (date: string) => new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+/** Offboarding: list what the person holds so nothing is missed. Best effort, never blocks the workflow. */
+async function returnList(ticketId: number, person: WorkflowPerson, actor: Actor) {
+  const lines: string[] = [];
+  try {
+    if (person.email && snipeConfigured()) {
+      const assets = await snipeit.assetsForEmail(person.email);
+      lines.push(assets.length ? `Equipment assigned in Snipe-IT to collect: ${assets.map((a) => `${a.assetTag} ${a.name || a.model}`.trim()).join("; ")}` : "No equipment is assigned to this email in Snipe-IT.");
+    } else lines.push(person.email ? "Snipe-IT is not connected, so equipment could not be listed." : "No email was given, so equipment was not looked up in Snipe-IT.");
+  } catch { lines.push("Equipment could not be looked up in Snipe-IT right now. Check the asset list by hand."); }
+  try {
+    const grants = accessHeldBy(person.email, person.name);
+    lines.push(grants.length ? `Access on record to remove: ${grants.map((g: any) => `${g.access_level} on ${g.item}`).join("; ")}` : "No access is recorded for this person in the access register.");
+  } catch { /* register unavailable */ }
+  note(ticketId, actor, `Return list for ${person.name}. ${lines.join(". ")}.`);
+}
+
+export function startWorkflow(ticketId: number, templateId: number, actor: Actor, opts: { portal?: boolean; person?: WorkflowPerson | null } = {}) {
   const tpl = assertStartable(templateId, opts);
   if (!ticketStore.get(ticketId)) throw fail(404, "Ticket not found");
   const steps = sortSteps(JSON.parse(tpl.steps) as Step[]);
@@ -193,18 +232,21 @@ export function startWorkflow(ticketId: number, templateId: number, actor: Actor
     .transaction(() => {
       const running = sqlite.prepare("SELECT id FROM workflow_runs WHERE ticket=? AND status='Running'").get(ticketId);
       if (running) throw fail(409, "This ticket already has a workflow in progress. Finish or cancel it first.");
+      const person = opts.person ?? null;
       const run = sqlite
-        .prepare("INSERT INTO workflow_runs(ticket,template,name,auto_resolve,started_by,started_by_name,created) VALUES(?,?,?,?,?,?,?)")
-        .run(ticketId, tpl.id, tpl.name, tpl.auto_resolve, actor.id, actor.name, now());
+        .prepare("INSERT INTO workflow_runs(ticket,template,name,auto_resolve,started_by,started_by_name,created,person,person_email,event_date,supervisor) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+        .run(ticketId, tpl.id, tpl.name, tpl.auto_resolve, actor.id, actor.name, now(), person?.name ?? "", person?.email ?? "", person?.date ?? null, person?.supervisor ?? "");
       const runId = Number(run.lastInsertRowid);
-      const ins = sqlite.prepare("INSERT INTO workflow_tasks(run,ticket,stage,position,title,instructions,team) VALUES(?,?,?,?,?,?,?)");
-      steps.forEach((s, i) => ins.run(runId, ticketId, s.stage, i, s.title, s.instructions, s.team));
+      const ins = sqlite.prepare("INSERT INTO workflow_tasks(run,ticket,stage,position,title,instructions,team,due) VALUES(?,?,?,?,?,?,?,?)");
+      steps.forEach((s, i) => ins.run(runId, ticketId, s.stage, i, s.title, s.instructions, s.team, person && s.dueDays !== null && s.dueDays !== undefined ? addDays(person.date, s.dueDays) : null));
+      if (person) note(ticketId, actor, `${tpl.kind === "offboarding" ? "Last day" : tpl.kind === "onboarding" ? "Start date" : "Date"}: ${nice(person.date)}. Employee: ${person.name}${person.supervisor ? `. Supervisor: ${person.supervisor}` : ""}.`);
       const stageCount = new Set(steps.map((s) => s.stage)).size;
       note(ticketId, actor, `Workflow started: ${tpl.name} (${steps.length} step${steps.length === 1 ? "" : "s"} across ${stageCount} stage${stageCount === 1 ? "" : "s"})`);
       return { runId, ...advance(runId, actor) };
     })
     .immediate();
   announce(ticketId, tpl.name, result.opened);
+  if (tpl.kind === "offboarding" && opts.person) void returnList(ticketId, opts.person, actor);
   return result.runId;
 }
 
@@ -214,10 +256,11 @@ function runsFor(ticketId: number) {
   return runs.map((r) => {
     const tasks = sqlite.prepare("SELECT * FROM workflow_tasks WHERE run=? ORDER BY stage, position").all(r.id) as TaskRow[];
     return {
+      person: r.person, personEmail: r.person_email, eventDate: r.event_date, supervisor: r.supervisor,
       id: r.id, name: r.name, status: r.status, startedBy: r.started_by_name, created: r.created, completed: r.completed, autoResolve: !!r.auto_resolve,
       tasks: tasks.map((t) => ({
         id: t.id, stage: t.stage, title: t.title, instructions: t.instructions, team: t.team, status: t.status, note: t.note,
-        assigneeId: t.assignee, assigneeName: t.assignee ? names.get(t.assignee) ?? null : null, doneBy: t.done_by_name, doneAt: t.done_at, openedAt: t.opened_at,
+        assigneeId: t.assignee, assigneeName: t.assignee ? names.get(t.assignee) ?? null : null, doneBy: t.done_by_name, doneAt: t.done_at, openedAt: t.opened_at, due: t.due, overdue: !!t.due && t.due < today() && (t.status === "open" || t.status === "waiting"),
       })),
     };
   });
@@ -255,7 +298,7 @@ export function registerWorkflows(
   });
   app.get("/api/portal/workflows", (_req, res) => {
     if (!getSettings().portalEnabled) return res.json([]);
-    res.json((sqlite.prepare("SELECT * FROM workflow_templates WHERE active=1 AND portal=1 ORDER BY name").all() as TemplateRow[]).map((r) => ({ id: r.id, name: r.name, description: r.description })));
+    res.json((sqlite.prepare("SELECT * FROM workflow_templates WHERE active=1 AND portal=1 ORDER BY name").all() as TemplateRow[]).map((r) => ({ id: r.id, name: r.name, description: r.description, kind: r.kind })));
   });
   const save = (id: number | null) => (req: Request, res: any) => {
     const b = templateSchema.safeParse(req.body);
@@ -263,12 +306,12 @@ export function registerWorkflows(
     try {
       checkTeams(b.data.steps);
       const steps = JSON.stringify(sortSteps(b.data.steps));
-      const v = [b.data.name, b.data.description, b.data.active ? 1 : 0, b.data.portal ? 1 : 0, b.data.autoResolve ? 1 : 0, steps];
+      const v = [b.data.name, b.data.description, b.data.active ? 1 : 0, b.data.portal ? 1 : 0, b.data.autoResolve ? 1 : 0, b.data.kind, steps];
       if (id === null) {
-        const r = sqlite.prepare("INSERT INTO workflow_templates(name,description,active,portal,auto_resolve,steps,created,updated) VALUES(?,?,?,?,?,?,?,?)").run(...v, now(), now());
+        const r = sqlite.prepare("INSERT INTO workflow_templates(name,description,active,portal,auto_resolve,kind,steps,created,updated) VALUES(?,?,?,?,?,?,?,?,?)").run(...v, now(), now());
         return res.status(201).json(view(getTemplate(Number(r.lastInsertRowid))!));
       }
-      const r = sqlite.prepare("UPDATE workflow_templates SET name=?,description=?,active=?,portal=?,auto_resolve=?,steps=?,updated=? WHERE id=?").run(...v, now(), id);
+      const r = sqlite.prepare("UPDATE workflow_templates SET name=?,description=?,active=?,portal=?,auto_resolve=?,kind=?,steps=?,updated=? WHERE id=?").run(...v, now(), id);
       if (!r.changes) return res.status(404).json({ message: "Workflow not found" });
       res.json(view(getTemplate(id)!));
     } catch (e: any) {
@@ -291,10 +334,10 @@ export function registerWorkflows(
     res.json(runsFor(Number(req.params.id)));
   });
   app.post("/api/tickets/:id/workflows", agent, (req, res) => {
-    const b = z.object({ templateId: z.number().int().positive() }).safeParse(req.body);
-    if (!b.success) return res.status(400).json({ message: "Choose a workflow" });
+    const b = z.object({ templateId: z.number().int().positive(), person: workflowPersonSchema.nullable().optional() }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ message: b.error.issues[0]?.path[0] === "person" ? b.error.issues[0].message : "Choose a workflow" });
     try {
-      startWorkflow(Number(req.params.id), b.data.templateId, actorOf(req));
+      startWorkflow(Number(req.params.id), b.data.templateId, actorOf(req), { person: b.data.person });
       res.status(201).json(runsFor(Number(req.params.id)));
     } catch (e) {
       send(res, e);
@@ -322,13 +365,28 @@ export function registerWorkflows(
     const teams = myTeams(req.user!.id);
     const rows = sqlite
       .prepare(
-        `SELECT w.id, w.ticket, w.title, w.team, w.stage, w.status, w.assignee, w.opened_at AS openedAt, r.name AS workflow, t.subject, t.priority, u.name AS assigneeName
+        `SELECT w.id, w.ticket, w.title, w.team, w.stage, w.status, w.assignee, w.opened_at AS openedAt, w.due, r.person, r.event_date AS eventDate, r.name AS workflow, t.subject, t.priority, u.name AS assigneeName
          FROM workflow_tasks w JOIN workflow_runs r ON r.id=w.run JOIN tickets t ON t.id=w.ticket LEFT JOIN users u ON u.id=w.assignee
          WHERE w.status='open' AND (w.assignee=? ${teams.length ? `OR w.team IN (${teams.map(() => "?").join(",")})` : ""})
-         ORDER BY w.opened_at ASC, w.id ASC LIMIT 500`,
+         ORDER BY (w.due IS NULL), w.due ASC, w.opened_at ASC, w.id ASC LIMIT 500`,
       )
       .all(req.user!.id, ...teams);
-    res.json({ teams, tasks: rows });
+    res.json({ teams, tasks: (rows as { due: string | null }[]).map((r) => ({ ...r, overdue: !!r.due && r.due < today() })) });
+  });
+
+  /** Onboarding and offboarding checklists that have a date, soonest first. */
+  app.get("/api/workflow-upcoming", agent, (_req, res) => {
+    const rows = sqlite
+      .prepare(
+        `SELECT r.id AS run, r.ticket, r.name AS workflow, r.person, r.supervisor, r.event_date AS eventDate, tpl.kind,
+           (SELECT COUNT(*) FROM workflow_tasks w WHERE w.run=r.id) AS total,
+           (SELECT COUNT(*) FROM workflow_tasks w WHERE w.run=r.id AND w.status IN ('done','skipped')) AS finished,
+           (SELECT COUNT(*) FROM workflow_tasks w WHERE w.run=r.id AND w.status IN ('open','waiting') AND w.due < ?) AS late
+         FROM workflow_runs r LEFT JOIN workflow_templates tpl ON tpl.id=r.template
+         WHERE r.status='Running' AND r.event_date IS NOT NULL ORDER BY r.event_date ASC, r.id ASC LIMIT 100`,
+      )
+      .all(today());
+    res.json(rows);
   });
 
   app.post("/api/workflow-tasks/:task", agent, (req, res) => {

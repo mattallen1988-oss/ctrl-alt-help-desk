@@ -70,7 +70,7 @@ const MAP: [RegExp, AreaKey][] = [
   [/^\/portal\/assets/, "assets"],
   [/^\/kb\/\d+\/vote$/, "knowledge"],
   [/^\/kb(\/|$)/, "knowledge"],
-  [/^\/(workflows|workflow-tasks)(\/|$)/, "workflows"],
+  [/^\/(workflows|workflow-tasks|workflow-upcoming)(\/|$)/, "workflows"],
   [/^\/(projects|changes|problems)(\/|$)/, "projects"],
   [/^\/(budgets|costs|contracts|vendors|approval-inbox)(\/|$)/, "finance"],
   [/^\/export\/(budgets|costs|vendors)\.csv$/, "finance"],

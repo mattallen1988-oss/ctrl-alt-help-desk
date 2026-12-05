@@ -11,10 +11,40 @@ import { api, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/common";
 
-export type WorkflowStep = { stage: number; title: string; team: string; instructions: string };
-export type WorkflowTemplate = { id: number; name: string; description: string; active: boolean; portal: boolean; autoResolve: boolean; steps: WorkflowStep[]; updated?: string };
-type Task = { id: number; stage: number; title: string; instructions: string; team: string; status: string; note: string; assigneeId: number | null; assigneeName: string | null; doneBy: string | null; doneAt: string | null; openedAt: string | null };
-type Run = { id: number; name: string; status: string; startedBy: string; created: string; completed: string | null; autoResolve: boolean; tasks: Task[] };
+export type WorkflowStep = { stage: number; title: string; team: string; instructions: string; dueDays?: number | null };
+export type WorkflowKind = "" | "onboarding" | "offboarding";
+export type WorkflowTemplate = { id: number; name: string; description: string; active: boolean; portal: boolean; autoResolve: boolean; kind?: WorkflowKind; steps: WorkflowStep[]; updated?: string };
+export type PersonDraft = { name: string; email: string; date: string; supervisor: string };
+export const blankPerson: PersonDraft = { name: "", email: "", date: "", supervisor: "" };
+/** What to send to the server, or null while the required fields are still empty. */
+export const personPayload = (p: PersonDraft) => (p.name.trim().length >= 2 && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? { name: p.name.trim(), email: p.email.trim(), date: p.date, supervisor: p.supervisor.trim() } : null);
+const dayWord = (d: string) => new Date(d + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric" });
+
+/** The few fields an onboarding or offboarding checklist needs. */
+export function WorkflowPersonFields({ kind, value, onChange, idPrefix = "wf" }: { kind: WorkflowKind; value: PersonDraft; onChange: (v: PersonDraft) => void; idPrefix?: string }) {
+  const off = kind === "offboarding";
+  const set = (k: keyof PersonDraft) => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...value, [k]: e.target.value });
+  return (
+    <div className="grid gap-3 rounded-md border bg-muted/30 p-3 sm:grid-cols-2" data-testid="workflow-person-fields">
+      <label className="grid gap-1 text-sm font-medium" htmlFor={`${idPrefix}-name`}>Employee name
+        <Input id={`${idPrefix}-name`} required maxLength={120} value={value.name} onChange={set("name")} data-testid="input-person-name" />
+      </label>
+      <label className="grid gap-1 text-sm font-medium" htmlFor={`${idPrefix}-date`}>{off ? "Last day" : "First day"}
+        <Input id={`${idPrefix}-date`} type="date" required value={value.date} onChange={set("date")} data-testid="input-person-date" />
+      </label>
+      <label className="grid gap-1 text-sm font-medium" htmlFor={`${idPrefix}-sup`}>Supervisor (optional)
+        <Input id={`${idPrefix}-sup`} maxLength={120} value={value.supervisor} onChange={set("supervisor")} data-testid="input-person-supervisor" />
+      </label>
+      {off ? (
+        <label className="grid gap-1 text-sm font-medium" htmlFor={`${idPrefix}-email`}>Employee email (optional)
+          <Input id={`${idPrefix}-email`} type="email" maxLength={200} value={value.email} onChange={set("email")} placeholder="Lists their equipment" data-testid="input-person-email" />
+        </label>
+      ) : null}
+    </div>
+  );
+}
+type Task = { due?: string | null; overdue?: boolean; id: number; stage: number; title: string; instructions: string; team: string; status: string; note: string; assigneeId: number | null; assigneeName: string | null; doneBy: string | null; doneAt: string | null; openedAt: string | null };
+type Run = { person?: string; eventDate?: string | null; supervisor?: string; id: number; name: string; status: string; startedBy: string; created: string; completed: string | null; autoResolve: boolean; tasks: Task[] };
 type Settings = { supportTeams: { name: string; members: number[] }[] };
 
 const control = "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
@@ -33,6 +63,7 @@ function invalidateAll(ticket?: number) {
     queryClient.invalidateQueries({ queryKey: [`/api/tickets/${ticket}`] });
   }
   queryClient.invalidateQueries({ queryKey: ["/api/workflow-tasks"] });
+  queryClient.invalidateQueries({ queryKey: ["/api/workflow-upcoming"] });
   queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
   queryClient.invalidateQueries({ queryKey: ["/api/tickets"] });
 }
@@ -46,12 +77,14 @@ export function TicketWorkflows({ ticket, assigneeId }: { ticket: number; assign
   const templates = useQuery<WorkflowTemplate[]>({ queryKey: ["/api/workflows"] });
   const settings = useQuery<Settings>({ queryKey: ["/api/settings"] });
   const [choice, setChoice] = useState("");
+  const [person, setPerson] = useState<PersonDraft>(blankPerson);
   const [noteFor, setNoteFor] = useState<{ id: number; action: "complete" | "skip" | "reopen" } | null>(null);
   const [text, setText] = useState("");
+  const chosen = (templates.data ?? []).find((t) => String(t.id) === choice);
   const onError = (e: Error) => toast({ title: "Workflow not updated", description: e.message, variant: "destructive" });
   const start = useMutation({
-    mutationFn: () => api("POST", path, { templateId: Number(choice) }),
-    onSuccess: () => { setChoice(""); invalidateAll(ticket); toast({ title: "Workflow started" }); },
+    mutationFn: () => api("POST", path, { templateId: Number(choice), ...(chosen?.kind ? { person: personPayload(person) } : {}) }),
+    onSuccess: () => { setChoice(""); setPerson(blankPerson); invalidateAll(ticket); toast({ title: "Workflow started" }); },
     onError,
   });
   const act = useMutation({
@@ -83,6 +116,7 @@ export function TicketWorkflows({ ticket, assigneeId }: { ticket: number; assign
             <p className="text-xs text-muted-foreground">
               {r.status === "Running" ? `${finished} of ${r.tasks.length} steps finished` : `${r.status} ${when(r.completed)}`} · started by {r.startedBy} {when(r.created)}
             </p>
+            {r.person ? <p className="text-xs" data-testid="workflow-person">{r.person}{r.eventDate ? ` · ${dayWord(r.eventDate)}` : ""}{r.supervisor ? ` · supervisor ${r.supervisor}` : ""}</p> : null}
           </div>
           {r.status === "Running" && (isAdmin || assigneeId === user?.id) ? (
             <Button size="sm" variant="ghost" onClick={() => { if (confirm("Cancel this workflow? Open and waiting steps will be cancelled.")) cancel.mutate(r.id); }} data-testid="button-cancel-workflow">
@@ -110,6 +144,7 @@ export function TicketWorkflows({ ticket, assigneeId }: { ticket: number; assign
                         {t.team} · {st.label}
                         {t.assigneeName ? ` · ${t.assigneeName}` : ""}
                         {t.doneBy ? ` · ${t.doneBy} ${when(t.doneAt)}` : ""}
+                        {t.due && (t.status === "open" || t.status === "waiting") ? <span className={t.overdue ? " font-semibold text-destructive" : ""}> · {t.overdue ? "Overdue, was due" : "Due"} {dayWord(t.due)}</span> : null}
                       </div>
                       {t.instructions ? <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">{t.instructions}</p> : null}
                       {t.note ? <p className="mt-1 whitespace-pre-wrap text-xs">Note: {t.note}</p> : null}
@@ -166,7 +201,8 @@ export function TicketWorkflows({ ticket, assigneeId }: { ticket: number; assign
             <option value="">Choose a workflow</option>
             {available.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
-          <Button size="sm" variant="outline" disabled={!choice || start.isPending} onClick={() => start.mutate()} data-testid="button-start-workflow">Start workflow</Button>
+          {chosen?.kind ? <div className="w-full"><WorkflowPersonFields kind={chosen.kind} value={person} onChange={setPerson} idPrefix="tw" /></div> : null}
+          <Button size="sm" variant="outline" disabled={!choice || start.isPending || (!!chosen?.kind && !personPayload(person))} onClick={() => start.mutate()} data-testid="button-start-workflow">Start workflow</Button>
           {!available.length && templates.isSuccess ? <p className="w-full text-xs text-muted-foreground">No workflows yet. An admin can add them under Workspace, Workflows.</p> : null}
         </div>
       )}
@@ -181,7 +217,31 @@ export function TicketWorkflows({ ticket, assigneeId }: { ticket: number; assign
 }
 
 // ---------- Team tasks page ----------
-type OpenTask = { id: number; ticket: number; title: string; team: string; stage: number; workflow: string; subject: string; priority: string; assignee: number | null; assigneeName: string | null; openedAt: string };
+type OpenTask = { due?: string | null; overdue?: boolean; person?: string; id: number; ticket: number; title: string; team: string; stage: number; workflow: string; subject: string; priority: string; assignee: number | null; assigneeName: string | null; openedAt: string };
+type Coming = { run: number; ticket: number; workflow: string; person: string; supervisor: string; eventDate: string; kind: string; total: number; finished: number; late: number };
+/** Onboarding and offboarding checklists in progress, soonest date first. */
+function Upcoming() {
+  const q = useQuery<Coming[]>({ queryKey: ["/api/workflow-upcoming"], refetchInterval: 60000 });
+  if (!q.data?.length) return null;
+  return (
+    <section className="space-y-1 rounded-md border p-3" data-testid="workflow-upcoming">
+      <h2 className="text-sm font-semibold">Coming up</h2>
+      <ul className="divide-y text-sm">
+        {q.data.map((c) => (
+          <li key={c.run}>
+            <Link href={`/tickets/${c.ticket}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5 hover:bg-muted">
+              <span className="w-16 text-xs font-medium">{dayWord(c.eventDate)}</span>
+              <span className="font-medium">{c.person}</span>
+              <span className="text-xs text-muted-foreground">{c.kind === "offboarding" ? "Last day" : c.kind === "onboarding" ? "First day" : c.workflow} · {c.finished} of {c.total} steps{c.supervisor ? ` · ${c.supervisor}` : ""}</span>
+              {c.late ? <span className="text-xs font-semibold text-destructive">{c.late} overdue</span> : null}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function TeamTasksPage() {
   const { user } = useAuth();
   const q = useQuery<{ teams: string[]; tasks: OpenTask[] }>({ queryKey: ["/api/workflow-tasks"], refetchInterval: 20000 });
@@ -198,6 +258,7 @@ export function TeamTasksPage() {
             </Button>
           ))}
         </div>
+        <Upcoming />
         {q.isLoading ? <p className="text-sm text-muted-foreground">Loading tasks...</p> : null}
         {q.error ? <p role="alert" className="text-sm text-destructive">{q.error.message}</p> : null}
         {q.data && !q.data.teams.length ? <p className="rounded-md border p-4 text-sm">You are not on a support team yet. An admin can add you under Settings, Support teams.</p> : null}
@@ -207,7 +268,8 @@ export function TeamTasksPage() {
             <Link key={t.id} href={`/tickets/${t.ticket}`} className="block p-3 hover:bg-muted" data-testid={`link-task-${t.id}`}>
               <div className="font-medium">{t.title}</div>
               <div className="text-xs text-muted-foreground">
-                #{t.ticket} {t.subject} · {t.workflow} · {t.team}{t.assigneeName ? ` · ${t.assigneeName}` : " · Unclaimed"} · ready {when(t.openedAt)}
+                #{t.ticket} {t.subject} · {t.workflow}{t.person ? ` for ${t.person}` : ""} · {t.team}{t.assigneeName ? ` · ${t.assigneeName}` : " · Unclaimed"} · ready {when(t.openedAt)}
+                {t.due ? <span className={t.overdue ? " font-semibold text-destructive" : ""}> · {t.overdue ? "Overdue, was due" : "Due"} {dayWord(t.due)}</span> : null}
               </div>
             </Link>
           ))}
@@ -218,7 +280,7 @@ export function TeamTasksPage() {
 }
 
 // ---------- Template editor ----------
-const blank: WorkflowTemplate = { id: 0, name: "", description: "", active: true, portal: false, autoResolve: true, steps: [{ stage: 1, title: "", team: "", instructions: "" }] };
+const blank: WorkflowTemplate = { id: 0, name: "", description: "", active: true, portal: false, autoResolve: true, kind: "", steps: [{ stage: 1, title: "", team: "", instructions: "", dueDays: null }] };
 
 export function WorkflowsPage() {
   const { user } = useAuth();
@@ -264,6 +326,13 @@ export function WorkflowsPage() {
           <label className="grid gap-1.5 text-sm font-medium">Description
             <Textarea rows={2} maxLength={500} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} placeholder="What the requester should include, for example name, title and start date" data-testid="input-workflow-description" />
           </label>
+          <label className="grid max-w-sm gap-1.5 text-sm font-medium">Type
+            <select className={control} value={edit.kind ?? ""} onChange={(e) => setEdit({ ...edit, kind: e.target.value as WorkflowKind })} data-testid="select-workflow-kind">
+              <option value="">General checklist</option>
+              <option value="onboarding">Onboarding (asks for name and first day)</option>
+              <option value="offboarding">Offboarding (asks for name and last day, lists equipment and access)</option>
+            </select>
+          </label>
           <div className="grid gap-3 text-sm sm:grid-cols-3">
             <label className="flex items-center gap-2"><Switch checked={edit.active} onCheckedChange={(v) => setEdit({ ...edit, active: v })} data-testid="switch-workflow-active" /> Available to start</label>
             <label className="flex items-center gap-2"><Switch checked={edit.portal} onCheckedChange={(v) => setEdit({ ...edit, portal: v })} data-testid="switch-workflow-portal" /> Offer on the request portal</label>
@@ -289,6 +358,11 @@ export function WorkflowsPage() {
                     </select>
                   </label>
                 </div>
+                {edit.kind ? (
+                  <label className="grid max-w-xs gap-1 text-xs font-medium">Due, days from the {edit.kind === "offboarding" ? "last" : "first"} day (negative is before)
+                    <Input type="number" min={-60} max={60} value={s.dueDays ?? ""} onChange={(e) => setStep(i, { dueDays: e.target.value === "" ? null : Number(e.target.value) })} placeholder="No due date" data-testid={`input-step-due-${i}`} />
+                  </label>
+                ) : null}
                 <Textarea rows={2} maxLength={2000} value={s.instructions} onChange={(e) => setStep(i, { instructions: e.target.value })} placeholder="Instructions for the team (optional)" data-testid={`input-step-instructions-${i}`} />
                 <div className="flex gap-1">
                   <Button type="button" size="sm" variant="ghost" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move step up"><ArrowUp className="size-4" /></Button>
@@ -297,7 +371,7 @@ export function WorkflowsPage() {
                 </div>
               </div>
             ))}
-            <Button type="button" variant="outline" size="sm" onClick={() => setEdit({ ...edit, steps: [...edit.steps, { stage: edit.steps[edit.steps.length - 1]?.stage ?? 1, title: "", team: "", instructions: "" }] })} data-testid="button-add-step">
+            <Button type="button" variant="outline" size="sm" onClick={() => setEdit({ ...edit, steps: [...edit.steps, { stage: edit.steps[edit.steps.length - 1]?.stage ?? 1, title: "", team: "", instructions: "", dueDays: null }] })} data-testid="button-add-step">
               <Plus className="size-4" /> Add step
             </Button>
           </div>
@@ -332,7 +406,7 @@ export function WorkflowsPage() {
                   <h2 className="font-semibold">{w.name}</h2>
                   {w.description ? <p className="text-sm text-muted-foreground">{w.description}</p> : null}
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {w.steps.length} steps · {stages.length} stages · {w.active ? "Available" : "Turned off"}{w.portal ? " · On portal" : ""}{w.autoResolve ? " · Resolves ticket when finished" : ""}
+                    {w.steps.length} steps · {stages.length} stages · {w.active ? "Available" : "Turned off"}{w.portal ? " · On portal" : ""}{w.autoResolve ? " · Resolves ticket when finished" : ""}{w.kind ? ` · ${w.kind === "onboarding" ? "Onboarding" : "Offboarding"}` : ""}
                   </p>
                 </div>
                 {isAdmin ? <Button size="sm" variant="outline" onClick={() => setEdit(structuredClone(w))} data-testid={`button-edit-workflow-${w.id}`}>Edit</Button> : null}

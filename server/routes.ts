@@ -75,6 +75,7 @@ import {
   type Ticket,
   type AppSettings,
   type SettingsView,
+  type WorkflowPerson,
 } from "@shared/schema";
 
 // ---------------------------------------------------------------------------
@@ -564,10 +565,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
   seedDemoWorkflow();
   // Start a workflow right after a ticket is created. The template is validated before creation.
-  const startAfterCreate = (ticketId: number, workflowId: number | null | undefined, actor: Actor, portal = false) => {
+  const startAfterCreate = (ticketId: number, workflowId: number | null | undefined, actor: Actor, portal = false, person: WorkflowPerson | null = null) => {
     if (!workflowId) return;
     try {
-      startWorkflow(ticketId, workflowId, actor, { portal });
+      startWorkflow(ticketId, workflowId, actor, { portal, person });
     } catch (e) {
       commentStore.add({ ticketId, kind: "system", authorId: null, authorName: "Workflow", body: `Workflow could not start: ${(e as Error).message}`, minutes: 0 });
     }
@@ -734,7 +735,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (body.workflowId) assertStartable(body.workflowId);
       const actor = { id: req.user!.id, name: req.user!.name };
       const { ticket } = await createTicketFlow(body, "agent", actor);
-      startAfterCreate(ticket.id, body.workflowId, actor);
+      startAfterCreate(ticket.id, body.workflowId, actor, false, body.workflowPerson ?? null);
       res.status(201).json(ticket);
     } catch (e) {
       next(e);
@@ -953,7 +954,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         "portal",
         { id: null, name: body.name },
       );
-      startAfterCreate(ticket.id, body.workflowId, { id: null, name: body.name }, true);
+      startAfterCreate(ticket.id, body.workflowId, { id: null, name: body.name }, true, body.workflowPerson ?? null);
       // "This affects me too" on a known issue links the report to the major incident
       if (body.majorId) {
         const m = ticketStore.raw(body.majorId);
@@ -1273,7 +1274,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!body) return;
       if (body.workflowId) assertStartable(body.workflowId);
       const { ticket, accessKey } = await createTicketFlow(body, "api", { id: null, name: "API" });
-      startAfterCreate(ticket.id, body.workflowId, { id: null, name: "API" });
+      startAfterCreate(ticket.id, body.workflowId, { id: null, name: "API" }, false, body.workflowPerson ?? null);
       const base = getSettings().publicUrl.replace(/\/+$/, "");
       res.status(201).json({ ...ticket, url: ticketUrl(ticket.id), statusUrl: `${base}/#/status/${ticket.id}/${accessKey}` });
     } catch (e) {

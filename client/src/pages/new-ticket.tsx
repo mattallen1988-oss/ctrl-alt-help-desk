@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {Contacts,Suggestions,blankContact} from "@/components/workspace-tools";
 import { DuplicateWarning } from "@/components/related-tickets";
+import { WorkflowPersonFields, blankPerson, personPayload, type PersonDraft, type WorkflowKind } from "@/components/workflows";
 import { useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { PublicUser, SnipeAsset, TicketWithAssignee } from "@shared/schema";
@@ -21,7 +22,7 @@ export default function NewTicketPage() {
   const { toast } = useToast();
   const { data: settings } = useQuery<{ categories: string[]; supportTeams: { name: string }[]; categoryTeams: Record<string, string>; defaultTeam: string }>({ queryKey: ["/api/settings"] });
   const { data: agents } = useQuery<PublicUser[]>({ queryKey: ["/api/users"] });
-  const { data: workflows } = useQuery<{ id: number; name: string; active: boolean; description: string }[]>({ queryKey: ["/api/workflows"] });
+  const { data: workflows } = useQuery<{ id: number; name: string; active: boolean; description: string; kind?: WorkflowKind }[]>({ queryKey: ["/api/workflows"] });
   const { data: cfg } = useQuery<{ snipeit: boolean }>({ queryKey: ["/api/public/config"] });
 
   const [form, setForm] = useState({
@@ -58,6 +59,8 @@ export default function NewTicketPage() {
     enabled: Boolean(cfg?.snipeit) && /.+@.+\..+/.test(email),
   });
 
+  const [person, setPerson] = useState<PersonDraft>(blankPerson);
+  const flowKind = form.workflow === "none" ? "" : (workflows ?? []).find((w) => String(w.id) === form.workflow)?.kind ?? "";
   const create = useMutation({
     mutationFn: () =>
       api<TicketWithAssignee>("POST", "/api/tickets", {
@@ -71,7 +74,7 @@ export default function NewTicketPage() {
         type: form.type,
         category: form.category || "Other",
         ...(form.team === "auto" ? {} : { team: form.team }),
-        ...(form.workflow === "none" ? {} : { workflowId: Number(form.workflow) }),
+        ...(form.workflow === "none" ? {} : { workflowId: Number(form.workflow), ...(flowKind ? { workflowPerson: personPayload(person) } : {}) }),
         assigneeId: form.assignee === "auto" || form.assignee === "none" ? null : Number(form.assignee),
         ...(asset ?? {}),
       }),
@@ -236,6 +239,7 @@ export default function NewTicketPage() {
             {form.workflow !== "none" ? (
               <p className="text-xs text-muted-foreground">{(workflows ?? []).find((w) => String(w.id) === form.workflow)?.description || "Creates team tasks on the ticket."}</p>
             ) : null}
+            {flowKind ? <WorkflowPersonFields kind={flowKind} value={person} onChange={(v) => { setPerson(v); setForm((f) => (!f.subject || f.subject === `${(workflows ?? []).find((w) => String(w.id) === f.workflow)?.name}: ${person.name}` ? { ...f, subject: v.name ? `${(workflows ?? []).find((w) => String(w.id) === f.workflow)?.name}: ${v.name}` : "" } : f)); }} idPrefix="nt" /> : null}
           </div>
           <div className="space-y-2">
             <Label>Assignee</Label>

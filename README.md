@@ -380,6 +380,18 @@ Canned replies accept placeholders such as `{{requester.first_name}}`, `{{ticket
 - **While typing:** the agent New ticket form warns about likely duplicates, and the portal, New ticket form and ticket view suggest knowledge base articles from the subject and details. People can mark an article Yes or No for helpful, and the counts show on the Knowledge base page.
 - **Help link:** Settings > General > Help link sets the address behind Help and guides in the sidebar and Help in the portal header. It defaults to the project wiki. Leave it empty to hide it. The `HELP_URL` environment variable sets the first default.
 
+## Onboarding and offboarding checklists
+
+The built-in "Employee onboarding" and "Employee offboarding" workflows now collect the person and the dates.
+
+1. Start the workflow from New ticket, from an open ticket, or from the staff portal.
+2. Fill in employee name, first day (onboarding) or last day (offboarding), and supervisor. Offboarding also asks for the employee email.
+3. Each task gets a due date counted from that day. Templates set the offset per step ("Due, days from first/last day") and a Type of onboarding or offboarding.
+4. Overdue tasks are flagged, and the Team tasks page has a "Coming up" panel listing running checklists, soonest first.
+5. Offboarding adds a "Return list" note with Snipe-IT assets assigned to that email and access register grants, or says Snipe-IT is not connected.
+
+Starting a workflow through the API without person details still works.
+
 ## Maintenance windows
 
 Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.
