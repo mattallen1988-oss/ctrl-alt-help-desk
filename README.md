@@ -327,6 +327,16 @@ Each account has a role, and each role sets one of three levels for every area o
 
 Limits: this controls which screens and actions a person has. It does not yet limit which tickets a person sees (team scoping is planned), and the CJIS flag is still an audit record, not a lock.
 
+## Diagnostics collector
+
+On a ticket, open the Diagnostics box and choose **Create link** (copy it) or **Email it to the requester**. The link works once and expires in 7 days.
+
+The person opens the link, downloads a short read-only script (Windows PowerShell, or Mac and Linux shell), and runs it. The script prints everything it found and asks before sending. If they type Y, the report is saved on the ticket as an internal note from "Diagnostics collector". If the help desk cannot be reached, the script saves a text file they can attach instead.
+
+What it reads: computer name, signed-in user name, system version, last restart, pending restart, free disk space, network adapters and DNS, connection tests (gateway, DNS lookup, the help desk server, the internet), the five busiest programs by memory, and on Windows the antivirus status, battery and counts of recent errors by source. It does not read files, passwords, browsing history or error message text, and it changes nothing.
+
+Notes: nothing runs remotely, so it works for any device the person can reach, with no agent installed. Windows blocks unsigned downloaded scripts by default, so the page tells the person to start it with `powershell -ExecutionPolicy Bypass -File`. Ask your security team whether they want the script signed or allowlisted. The script text is in `server/diagnostics.ts` if you want to add or remove checks.
+
 ## Maintenance windows
 
 Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.

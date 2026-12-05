@@ -65,6 +65,16 @@ Select two or more tickets in the queue, or open a ticket and choose **Merge**. 
 
 Open the Monitor icon in the top bar, or Settings, Wallboard, Open wallboard in a new tab (or `#/wallboard`), for a full-screen, read-only summary for a wall display. It shows ticket counts, SLA risk, the tickets that need attention, and open tickets by team and by agent, and refreshes every 20 seconds. Requester details are never shown, CJIS-flagged tickets show "Restricted ticket", and `#/wallboard?subjects=0` hides all subjects. The screen needs a signed-in agent session, so use a dedicated account.
 
+## Diagnostics collector
+
+On a ticket, open the Diagnostics box and choose **Create link** (copy it) or **Email it to the requester**. The link works once and expires in 7 days.
+
+The person opens the link, downloads a short read-only script (Windows PowerShell, or Mac and Linux shell), and runs it. The script prints everything it found and asks before sending. If they type Y, the report is saved on the ticket as an internal note from "Diagnostics collector". If the help desk cannot be reached, the script saves a text file they can attach instead.
+
+What it reads: computer name, signed-in user name, system version, last restart, pending restart, free disk space, network adapters and DNS, connection tests (gateway, DNS lookup, the help desk server, the internet), the five busiest programs by memory, and on Windows the antivirus status, battery and counts of recent errors by source. It does not read files, passwords, browsing history or error message text, and it changes nothing.
+
+Notes: nothing runs remotely, so it works for any device the person can reach, with no agent installed. Windows blocks unsigned downloaded scripts by default, so the page tells the person to start it with `powershell -ExecutionPolicy Bypass -File`. Ask your security team whether they want the script signed or allowlisted. The script text is in `server/diagnostics.ts` if you want to add or remove checks.
+
 ## Maintenance windows
 
 Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.

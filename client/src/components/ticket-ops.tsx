@@ -7,13 +7,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { DiagnosticsPanel } from "@/components/diagnostics-panel";
 import { useAuth } from "@/lib/auth";
 import { api, queryClient } from "@/lib/queryClient";
 
 const clean = (m: string) => m.replace(/^\d+:\s*/, "");
 const control = "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
 const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
-type Ticket = { id: number; subject: string; assetId?: number | null; assetTag?: string | null; mergedInto?: number | null };
+type Ticket = { id: number; subject: string; requesterEmail?: string | null; assetId?: number | null; assetTag?: string | null; mergedInto?: number | null };
 
 export function TicketOps({ ticket, snipeit }: { ticket: Ticket; snipeit: boolean }) {
   const { user } = useAuth(); const isAdmin = user?.role === "admin";
@@ -99,6 +100,8 @@ export function TicketOps({ ticket, snipeit }: { ticket: Ticket; snipeit: boolea
           : <Button size="sm" variant="outline" disabled={kb.isPending} onClick={() => kb.mutate()} data-testid="button-kb-from-ticket">Create article from ticket</Button>}
         {isAdmin && !hold.data ? <>{holding ? <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setHold.mutate(); }}><Input autoFocus placeholder="Reason for the hold" aria-label="Reason for the hold" value={reason} onChange={(e) => setReason(e.target.value)} /><Button size="sm" disabled={reason.trim().length < 3}>Hold</Button></form> : <Button size="sm" variant="ghost" onClick={() => setHolding(true)} data-testid="button-legal-hold"><Gavel /> Place legal hold</Button>}</> : null}
       </div>
+
+      <DiagnosticsPanel id={id} email={ticket.requesterEmail} />
 
       <Dialog open={conv} onOpenChange={setConv}><DialogContent>
         <DialogHeader><DialogTitle>Convert to project</DialogTitle><DialogDescription>Copies the details, closes this ticket with a note to the requester, and lets them follow progress from their status link.</DialogDescription></DialogHeader>

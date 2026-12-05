@@ -19,7 +19,7 @@ import SettingsPage from "@/pages/settings";
 import { AccountPage, AgentsPage, CannedPage } from "@/pages/admin";
 import { TemplatesPage } from "@/pages/templates";
 import { MyTicketsPage, MySignInPage, MyTicketPage } from "@/pages/my";
-import { ApprovePage, LoginPage, PortalPage, StatusPage } from "@/pages/public";
+import { DiagnosticsPage, ApprovePage, LoginPage, PortalPage, StatusPage } from "@/pages/public";
 import { AutomationPage } from "@/pages/automation";
 import { BudgetsPage } from "@/pages/budgets";
 import { VendorsPage } from "@/pages/vendors";
@@ -100,6 +100,12 @@ function Gate() {
         <Route path="/my" component={MyTicketsPage} />
         <Route path="/my/signin/:token" component={MySignInPage} />
         <Route path="/my/:id" component={MyTicketPage} />
+      </Switch>
+    );
+  if (location.startsWith("/diag/"))
+    return (
+      <Switch>
+        <Route path="/diag/:id/:token" component={DiagnosticsPage} />
       </Switch>
     );
   if (location.startsWith("/status/"))

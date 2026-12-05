@@ -799,3 +799,49 @@ export function ApprovePage() {
     </PublicFrame>
   );
 }
+
+export function DiagnosticsPage() {
+  const { id, token } = useParams<{ id: string; token: string }>();
+  const q = useQuery<{ ticketId: number; appName: string }>({ queryKey: [`/api/diag/${id}/${token}/info`], retry: false });
+  const dl = (os: string) => `/api/diag/${id}/${token}/script/${os}`;
+  return (
+    <PublicFrame>
+      <div className="space-y-4 rounded-lg border bg-background p-5 sm:p-6" data-testid="diag-page">
+        {q.isLoading ? <p className="text-sm text-muted-foreground">Loading...</p> : q.error ? (
+          <>
+            <h1 className="text-lg font-semibold">This link cannot be used</h1>
+            <p className="text-sm text-muted-foreground">It has expired or was already used. Ask IT for a new one.</p>
+          </>
+        ) : (
+          <>
+            <div>
+              <h1 className="text-lg font-semibold">Quick computer check for request #{id}</h1>
+              <p className="text-sm text-muted-foreground">IT asked for this to help fix your problem. It takes under a minute.</p>
+            </div>
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              <li>It only reads information. It changes nothing on your computer.</li>
+              <li>It looks at the computer name, system version, restart time, free disk space, network settings, connection tests, and the busiest programs.</li>
+              <li>It does not read your files, passwords, browsing history, or the text of error messages.</li>
+              <li>You see everything it found first, and nothing is sent unless you type Y.</li>
+            </ul>
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Windows</p>
+              <a href={dl("windows")}><Button className="w-full" data-testid="button-diag-windows">Download for Windows</Button></a>
+              <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
+                <li>Open the Start menu, type PowerShell, and open it.</li>
+                <li>Type: powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\helpdesk-diagnostics.ps1"</li>
+                <li>Read the results, then type Y to send them.</li>
+              </ol>
+            </div>
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Mac or Linux</p>
+              <a href={dl("unix")}><Button variant="outline" className="w-full" data-testid="button-diag-unix">Download for Mac or Linux</Button></a>
+              <p className="text-xs text-muted-foreground">Open Terminal and type: sh ~/Downloads/helpdesk-diagnostics.sh</p>
+            </div>
+            <p className="text-xs text-muted-foreground">You can open the downloaded file in a text editor first. It is short and plain text. The link works once.</p>
+          </>
+        )}
+      </div>
+    </PublicFrame>
+  );
+}
