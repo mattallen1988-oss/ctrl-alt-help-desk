@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/common";
 import { saveBlob } from "@/components/ticket-extras";
+import { HandoffPanel } from "@/components/handoff-panel";
 import { useAuth } from "@/lib/auth";
 import { api, queryClient, rawFetch } from "@/lib/queryClient";
 
@@ -37,6 +38,7 @@ export function PublicSafetyPage() {
   const dl = () => rawFetch(`/api/export/cjis.csv?from=${from}&to=${to}`).then((r) => saveBlob(r, `cjis-tickets-${from}-to-${to}.csv`));
   return <main className="max-w-5xl space-y-6 p-4 md:p-6">
     <PageHeader title="Public safety" description="Phone paging for after-hours critical tickets and the CJIS ticket report. Set up on-call shifts and the after-hours rule under Automation." />
+    <HandoffPanel />
     <section className="space-y-3" aria-label="Phone paging"><h2 className="font-semibold">Phone paging</h2>
       <p className="text-sm text-muted-foreground">When someone on call is paged, the help desk also sends a short message to their phone. Use a text address from your carrier (an email address that arrives as a text), a webhook to your own text or voice relay, or both.</p>
       {p.data && !p.data.mailReady && <p className="rounded border border-amber-500 bg-amber-50 px-2 py-1 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Outbound email is not set up, so text addresses cannot be used yet.</p>}

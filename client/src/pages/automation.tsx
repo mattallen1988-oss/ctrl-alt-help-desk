@@ -125,6 +125,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
+import { HandoffPanel } from "@/components/handoff-panel";
 function OnCallTab({ isAdmin }: { isAdmin: boolean }) {
   const { toast } = useToast();
   const now = useQuery<{ team: string; primary: string | null; backup: string | null }[]>({ queryKey: ["/api/oncall/now"], refetchInterval: 60000 });
@@ -145,6 +146,7 @@ function OnCallTab({ isAdmin }: { isAdmin: boolean }) {
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {now.data?.map((n) => <div key={n.team} className="rounded-md border p-3 text-sm"><div className="font-medium">{n.team}</div><div>Primary: {n.primary ?? <span className="text-muted-foreground">nobody</span>}</div><div>Backup: {n.backup ?? <span className="text-muted-foreground">nobody</span>}</div></div>)}
         </div></section>
+      <HandoffPanel />
       {isAdmin ? (
         <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
           <div className="space-y-1.5"><Label htmlFor="oc-team">Team</Label><select id="oc-team" className={control} value={f.team} onChange={(e) => setF({ ...f, team: e.target.value })}><option value="">Everyone</option>{settings?.supportTeams.map((t) => <option key={t.name}>{t.name}</option>)}</select></div>

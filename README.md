@@ -337,6 +337,10 @@ What it reads: computer name, signed-in user name, system version, last restart,
 
 Notes: nothing runs remotely, so it works for any device the person can reach, with no agent installed. Windows blocks unsigned downloaded scripts by default, so the page tells the person to start it with `powershell -ExecutionPolicy Bypass -File`. Ask your security team whether they want the script signed or allowlisted. The script text is in `server/diagnostics.ts` if you want to add or remove checks.
 
+## On-call handoff notes
+
+At shift change the person going off writes a short note for the next person on call. Open Public safety (or Automation, On call tab), type the note, pick Everyone or one team, and press Post handoff. The help desk freezes a snapshot with the note: urgent tickets (critical, high or major), open and unassigned counts, maintenance windows in progress or starting soon, and pages still waiting for a response. Whoever is on call now, and anyone on call within 24 hours for that team, gets a push notification. Each reader presses Got it, and the note lists who has read it and when. Notes you have not read from the last 3 days have an amber border. Only the author or an admin can delete a note. Posting and deleting need Edit access to Public safety, reading needs View. Handoff notes and deletions are in the audit log.
+
 ## Maintenance windows
 
 Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.

@@ -20,6 +20,7 @@ import { mailCreated, mailReply, mailResolved, taggedTicket, stripQuoted } from 
 import { sqlite, apiKeyMatches, hashApiKey, secretsUnreadable } from "./storage";
 import { registerProcurement } from "./procurement";
 import { registerAutomation, applyRules, pageOnCall, supervisorNotice } from "./automation";
+import { registerHandoff } from "./handoff";
 import { registerDiagnostics } from "./diagnostics";
 import { registerKnowledge, kbTeamsReply } from "./knowledge";
 import { registerGovernance } from "./governance";
@@ -583,6 +584,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerRequester(app, { limiter, ipOf });
   registerEntra(app);
   registerMaintenance(app, requireAgent, requireAdmin);
+  registerHandoff(app, requireAgent);
   registerDiagnostics(app, requireAgent, { limiter, ipOf });
   registerIdentityConfig(app, requireAdmin);
   app.get("/api/integrations/status",requireAgent,(_req,res)=>res.json({entra:entraReady(),intune:intuneReady(),support:!!supportUrl()}));
