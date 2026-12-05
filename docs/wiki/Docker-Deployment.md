@@ -19,7 +19,7 @@ Internal name with your own certificate:
 mkdir -p certs
 cp /path/to/your.crt certs/helpdesk.crt
 cp /path/to/your.key certs/helpdesk.key
-sudo ./deploy/install.sh helpdesk.town.local --internal
+sudo ./deploy/install.sh helpdesk.corp.local --internal
 ```
 
 The script installs Docker if needed, writes `.env`, creates a random admin password if you kept the default, starts everything and prints the sign-in details. Running it again is safe.
@@ -65,6 +65,8 @@ If you manage the server with Portainer, use `docker-compose.portainer.yml`. It 
 
 ## Limits
 
-- The compose file and scripts were checked for syntax and the backup script was run against a sample database. The full stack has not been started end to end, because Docker was not available where it was built. Test a restore on a spare machine before relying on it.
+- Verified: the help desk and Caddy containers have run on Ubuntu 24.04 with Docker 29 and Compose v5, with an automatic Let's Encrypt certificate, the health check, in-place updates, and encrypted off-server backups with a restore test.
+- Not yet run end to end: the nightly `backup` container in the compose file, the Portainer stack, and the internal-certificate option. Test a restore on a spare machine before relying on any backup.
+- Updating: `git pull`, then `./deploy/update.sh`. Take a backup first. A rebuild can take 15 minutes or more on a small server, and the old version keeps running while the new one builds.
 - Teams commands that create tickets need the server reachable from Microsoft's cloud over HTTPS. Alerts out to Teams work from an internal server.
 - Backups stay on the same disk until you copy them elsewhere. See [Backups and Restore Test](Backups-and-Restore-Test) for encrypted off-server copies.

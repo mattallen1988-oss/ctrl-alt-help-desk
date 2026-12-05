@@ -52,7 +52,7 @@ try {
   h = await get(admin); assert.equal(by(h, "restore").status, "fail");
 
   // the stale public URL mistake: saved as http while the page is served over https
-  await call("PUT", "/api/settings", { publicUrl: "http://44.199.49.200" });
+  await call("PUT", "/api/settings", { publicUrl: "http://203.0.113.10" });
   h = await get(admin, { "X-Forwarded-Proto": "https" });
   assert.equal(by(h, "url").status, "fail"); assert.match(by(h, "url").fix, /Public URL/);
   h = await get(admin); assert.notEqual(by(h, "url").status, "fail", "plain http everywhere is not flagged as a mismatch");

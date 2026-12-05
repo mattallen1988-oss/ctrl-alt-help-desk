@@ -1,6 +1,6 @@
 # Getting Started
 
-Tested on Ubuntu 22.04 and 24.04 and Debian 12. Any Linux host with Docker works.
+Verified on Ubuntu 24.04 LTS with Docker 29 and Docker Compose v5. Any Linux host with Docker Engine and Compose v2 should work.
 
 ## Option 1: Docker with GitHub (recommended)
 
@@ -14,7 +14,7 @@ Tested on Ubuntu 22.04 and 24.04 and Debian 12. Any Linux host with Docker works
 2. Clone the repository:
    ```bash
    sudo mkdir -p /opt/it-helpdesk && sudo chown $USER /opt/it-helpdesk
-   git clone https://github.com/mattallen1988-oss/it-helpdesk.git /opt/it-helpdesk
+   git clone https://github.com/mattallen1988-oss/ctrl-alt-help-desk.git /opt/it-helpdesk
    cd /opt/it-helpdesk
    ```
    For a private repository, add a read-only deploy key first (Repository Settings, Deploy keys) and clone with the SSH address.
@@ -58,7 +58,7 @@ sudo systemctl reload caddy
 
 ## Option 2: systemd without Docker
 
-See "Install without Docker (systemd)" in the [README](https://github.com/mattallen1988-oss/it-helpdesk#install-without-docker-systemd).
+See "Install without Docker (systemd)" in the [README](https://github.com/mattallen1988-oss/ctrl-alt-help-desk#install-without-docker-systemd).
 
 ## First 15 minutes
 

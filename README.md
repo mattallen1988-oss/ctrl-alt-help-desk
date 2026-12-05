@@ -1,8 +1,12 @@
 # Ctrl-Alt-Help Desk
 
-A self-hosted IT ticketing system, built with local governments, schools and other small IT teams in mind. It runs on Linux (or any Docker host). It plugs into **Snipe-IT** (asset inventory) and **Microsoft Teams** (alerts and ticket creation from a channel). One Node.js process, one SQLite file, no external database.
+**A free, self-hosted IT help desk that connects to Snipe-IT and Microsoft Teams. One container, one SQLite file, no external database.**
 
-See the [wiki pages in `docs/wiki`](docs/wiki/Home.md) for a screenshot tour and quick guides.
+![Ticket queue with priorities, SLA timers and linked Snipe-IT assets](docs/wiki/images/hero-queue.png)
+
+Built with local governments, schools and other small IT teams in mind. It runs on Linux or any Docker host and plugs into **Snipe-IT** (asset inventory) and **Microsoft Teams** (alerts and ticket creation from a channel). The screenshot uses the built-in sample data.
+
+[Quick start](#quick-start-with-docker-recommended) | [Wiki and screenshot tour](docs/wiki/Home.md) | [Docker details](docs/wiki/Docker-Deployment.md) | [MIT license](LICENSE)
 
 ## What it does
 
@@ -22,7 +26,7 @@ See the [wiki pages in `docs/wiki`](docs/wiki/Home.md) for a screenshot tour and
 
 ## Quick start with Docker (recommended)
 
-Tested on Ubuntu 22.04/24.04 and Debian 12. Any Linux host with Docker works.
+Verified on Ubuntu 24.04 LTS with Docker 29 and Docker Compose v5. Any Linux host with Docker Engine and Compose v2 should work.
 
 1. Install Docker if it is not already installed:
    ```bash
@@ -52,7 +56,7 @@ The database lives in `./data/helpdesk.db` on the host. Updating is `git pull` (
 
 ## Docker with automatic HTTPS and backups (full stack)
 
-This is the recommended way to run it on a server. One command starts the help desk, a Caddy web server that handles HTTPS, and a backup container that saves the database every night. Intended for Ubuntu 22.04/24.04 and Debian 12 with Docker Compose v2. See the Docker wiki page for details.
+This is the recommended way to run it on a server. One command starts the help desk, a Caddy web server that handles HTTPS, and a backup container that saves the database every night. Needs Docker Engine and Docker Compose v2 (verified on Ubuntu 24.04 LTS with Docker 29 and Compose v5). See the Docker wiki page for details.
 
 Before you start:
 - A Linux server with ports 80 and 443 open to the people who will use it (and to the internet if you use a public name for automatic certificates).
@@ -70,7 +74,7 @@ cd /opt/it-helpdesk
 mkdir -p certs
 cp /path/to/your.crt certs/helpdesk.crt      # certificate plus chain
 cp /path/to/your.key certs/helpdesk.key
-sudo ./deploy/install.sh helpdesk.town.local --internal
+sudo ./deploy/install.sh helpdesk.corp.local --internal
 ```
 
 The script installs Docker if needed, creates `.env` (keeping one that exists), sets `HELPDESK_HOST` and `PUBLIC_URL`, creates a random admin password if you left the default, starts the stack and prints the sign-in details. Then open the address it prints, sign in, and connect Snipe-IT and Teams under Settings.
@@ -97,7 +101,13 @@ sudo chown -R 1000:1000 data
 docker compose -f docker-compose.https.yml start helpdesk
 ```
 
-Limits: I could not run Docker in my build environment, so the compose file and scripts were checked for syntax and the backup script was run against a sample database, but the full stack has not been started end to end. Run a restore into a spare machine once before you depend on it.
+What has been verified: the help desk and Caddy containers from `docker-compose.https.yml` have run on Ubuntu 24.04 with Docker 29 and Compose v5, with an automatic Let's Encrypt certificate, the built-in health check, in-place updates with `docker compose up -d --build`, and encrypted off-server backups with a restore test (see "Encrypted off-server backups and restore test" below). What has not been run end to end: the nightly `backup` container in the compose file, the Portainer stack, and the internal-certificate option. Run a restore on a spare machine once before you depend on any backup.
+
+Good to know:
+- The image is built from `node:20-bookworm-slim`, runs as the unprivileged `node` user (UID 1000) and has a health check on `/api/health`. Caddy waits for it to be healthy before it starts.
+- The simple `docker-compose.yml` publishes the app only on `127.0.0.1:5000`. Put HTTPS in front of it, or use the full stack above.
+- Updating keeps your data: `git pull`, then `./deploy/update.sh` (or `docker compose -f docker-compose.https.yml up -d --build helpdesk caddy`). Take a backup first. A rebuild can take 15 minutes or more on a small server.
+- Set `PUBLIC_URL` to the address people type, so links in emails and Teams cards work. `HELP_URL` changes the target of the Help link.
 
 ## HTTPS with a reverse proxy
 

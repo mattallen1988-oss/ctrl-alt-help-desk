@@ -298,7 +298,7 @@ export default function SettingsPage() {
             <Input value={d.publicUrl} onChange={(e) => up("publicUrl", e.target.value)} placeholder="https://helpdesk.example.org" data-testid="input-public-url" />
           </Row>
           <Row label="Help link" hint="Opens from Help and guides in the sidebar and the portal header. Leave empty to hide it.">
-            <Input value={d.helpUrl ?? ""} onChange={(e) => up("helpUrl", e.target.value)} placeholder="https://github.com/mattallen1988-oss/it-helpdesk/wiki" data-testid="input-help-url" />
+            <Input value={d.helpUrl ?? ""} onChange={(e) => up("helpUrl", e.target.value)} placeholder="https://github.com/mattallen1988-oss/ctrl-alt-help-desk/wiki" data-testid="input-help-url" />
           </Row>
           <Row label="Request portal" hint="Lets staff submit tickets without an account">
             <Toggle checked={d.portalEnabled} onChange={(v) => up("portalEnabled", v)} label={d.portalEnabled ? `On at ${base}/#/submit` : "Off"} testid="switch-portal" />
@@ -308,7 +308,7 @@ export default function SettingsPage() {
           </Row>
           {d.requireSignIn ? (
             <>
-              <Row label="Email domains allowed to sign in" hint="For emailed links, such as townofleland.org. People with past tickets and agents can always get a link. Microsoft sign-in needs no list.">
+              <Row label="Email domains allowed to sign in" hint="For emailed links, such as example.gov. People with past tickets and agents can always get a link. Microsoft sign-in needs no list.">
                 <Input value={d.signInDomains} onChange={(e) => up("signInDomains", e.target.value)} placeholder="example.gov" data-testid="input-signin-domains" />
               </Row>
               <Row label="Message for people who cannot sign in" hint="Shown under the sign-in options, for example the help desk phone number.">

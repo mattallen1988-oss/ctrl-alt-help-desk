@@ -35,7 +35,7 @@ Admins can load ITarian tickets from a CSV export. See [Import from ITarian](Imp
 
 `POST /api/v1/tickets` with your API key opens tickets from Power Automate, monitoring tools and scripts. See the README for an example.
 
-Step-by-step setup for each item is in the [README](https://github.com/mattallen1988-oss/it-helpdesk#readme).
+Step-by-step setup for each item is in the [README](https://github.com/mattallen1988-oss/ctrl-alt-help-desk#readme).
 
 ## Identity and endpoint settings in the app
 

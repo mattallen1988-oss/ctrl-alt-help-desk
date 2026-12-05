@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-step install on Ubuntu or Debian: Docker, .env, HTTPS, nightly backups.
 # Usage:  sudo ./deploy/install.sh helpdesk.example.gov            (public name, automatic certificate)
-#         sudo ./deploy/install.sh helpdesk.town.local --internal  (your own certificate in ./certs)
+#         sudo ./deploy/install.sh helpdesk.corp.local --internal  (your own certificate in ./certs)
 # Safe to run again: an existing .env is kept and only missing settings are added.
 set -euo pipefail
 HOST="${1:-}"; MODE="${2:-}"
