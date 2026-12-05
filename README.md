@@ -379,6 +379,8 @@ The certificate is read from the server itself, so behind a service such as Clou
 
 Post a notice from **Outages** in the sidebar (title, Degraded or Outage, and a plain message). Add updates as things change (Investigating, Cause found, Monitoring, Resolved). Notices appear on the public page at `/#/service-status`, which needs no sign-in, and as a banner on the request portal. Resolved notices stay for 7 days. Planned maintenance windows and known-issue banners from the Public safety page show there too. The page is hidden when the portal is turned off. Anyone with the address can read it, so keep the text free of names and sensitive details. Only admins can delete a notice. Every post, update and resolve is recorded in the audit log.
 
+**Your choice whether it goes on the portal:** the form has a box, on by default, labelled Show on the request portal main page and the public status page. Untick it to keep a notice staff-only. Each open notice has a Hide from portal or Show on portal button, so you can decide later. Declaring a major incident has the same box. Staff-only items still show to agents and still feed canned reply variables.
+
 ## Canned replies and placeholders
 
 Canned replies accept placeholders such as `{{requester.first_name}}`, `{{ticket.id}}`, `{{asset.tag}}`, `{{agent.name}}`, `{{today}}`, `{{status.url}}` and `{{outage.title}}`. In the editor, click a button to add one and check the preview with a sample ticket. Unknown placeholders are rejected when saving, so typos do not reach requesters.

@@ -102,6 +102,8 @@ Merged tickets are not counted. Satisfaction needs at least 5 ratings before it 
 
 Open **Outages** in the sidebar to post a notice: a short title, Degraded or Outage, and a plain message. Add updates as things change (Investigating, Cause found, Monitoring, Resolved). Notices show on the public page at `/#/service-status` (no sign-in) and as a banner on the request portal. Resolved notices stay for 7 days. Planned maintenance and known-issue banners appear there as well. Anyone with the address can read it, so leave out names and sensitive details. Only admins can delete a notice.
 
+**Your choice whether it goes on the portal:** the form has a box, on by default, labelled Show on the request portal main page and the public status page. Untick it to keep a notice staff-only. Each open notice has a Hide from portal or Show on portal button, so you can decide later. Declaring a major incident has the same box. Staff-only items still show to agents and still feed canned reply variables.
+
 ## Canned reply placeholders
 
 In the canned reply editor, click a button to add a placeholder such as the requester first name, ticket number, asset tag, your name, today's date, the status page address or the current outage. The preview shows a sample ticket. Unknown placeholders are rejected on save.
