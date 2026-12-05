@@ -47,7 +47,7 @@ const validTeam = (t: string) => (getSettings().supportTeams.some((x) => x.name 
 export async function runAssetAlerts(flows: Flows) {
   const s = getSettings(), cfg = s.assetAlerts;
   const result = { checked: 0, opened: [] as number[] };
-  if (!snipeConfigured() || (!cfg.warrantyDays && !cfg.eolDays && !cfg.auditDue)) return result;
+  if (!snipeConfigured() || (!cfg.warrantyDays && !cfg.eolDays && !cfg.auditDue && !cfg.returnsDue && !cfg.licenseDays)) return result;
   const today = localDate();
   const assets = await snipeit.assetDates();
   result.checked = assets.length;
@@ -82,6 +82,34 @@ export async function runAssetAlerts(flows: Flows) {
         { id: null, name: "Snipe-IT alerts" },
       );
       sqlite.prepare("INSERT INTO asset_alerts(asset_id,kind,due,ticket_id,created) VALUES(0,'audit',?,?,?)").run(week, ticket.id, now());
+      result.opened.push(ticket.id);
+    }
+  }
+  // Equipment that should have come back by now: one weekly list, like audits
+  if (cfg.returnsDue) {
+    const late = assets.filter((a) => a.assignedTo && a.returnBy && a.returnBy < today).sort((x, y) => x.returnBy.localeCompare(y.returnBy));
+    const week = `${today.slice(0, 4)}-W${String(Math.ceil((new Date(today + "T12:00:00").getTime() - new Date(today.slice(0, 4) + "-01-01T12:00:00").getTime()) / 6048e5 + 1)).padStart(2, "0")}`;
+    if (late.length && !seen.get(0, "returns", week)) {
+      const lines = late.slice(0, 300).map((a) => `- ${a.assetTag} ${a.name}: with ${a.assignedTo}, was due back ${a.returnBy}`);
+      const { ticket } = await flows.createTicket(
+        { subject: `Equipment overdue for return: ${late.length}`, description: `Snipe-IT shows these assets still checked out after their expected check-in date. Contact each person, then check the asset in or move the date in Snipe-IT, and resolve this ticket.\n\n${lines.join("\n")}${late.length > 300 ? `\n...and ${late.length - 300} more` : ""}`, priority: "low", type: "request", category: pickCategory("Hardware"), requesterName: "Snipe-IT", requesterEmail: "", team },
+        "snipe-it",
+        { id: null, name: "Snipe-IT alerts" },
+      );
+      sqlite.prepare("INSERT INTO asset_alerts(asset_id,kind,due,ticket_id,created) VALUES(0,'returns',?,?,?)").run(week, ticket.id, now());
+      result.opened.push(ticket.id);
+    }
+  }
+  // Software licenses about to expire: one ticket per license and expiry date
+  if (cfg.licenseDays) {
+    for (const l of await snipeit.licenseDates()) {
+      if (!l.expires || l.expires < today || l.expires > addDays(today, cfg.licenseDays) || seen.get(l.id, "license", l.expires)) continue;
+      const { ticket } = await flows.createTicket(
+        { subject: `License expires ${l.expires}: ${l.name}`.slice(0, 200), description: `The Snipe-IT license "${l.name}" (${l.seats} seat${l.seats === 1 ? "" : "s"}) expires on ${l.expires}. Renew it, replace it, or confirm it is no longer needed.\n${l.url}`, priority: "low", type: "request", category: pickCategory("Software"), requesterName: "Snipe-IT", requesterEmail: "", team },
+        "snipe-it",
+        { id: null, name: "Snipe-IT alerts" },
+      );
+      sqlite.prepare("INSERT INTO asset_alerts(asset_id,kind,due,ticket_id,created) VALUES(?,?,?,?,?)").run(l.id, "license", l.expires, ticket.id, now());
       result.opened.push(ticket.id);
     }
   }

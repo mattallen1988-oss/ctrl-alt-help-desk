@@ -26,10 +26,12 @@ const day = (n) => { const d = new Date(Date.now() + n * 864e5).toISOString().sl
 assets[1].warranty_expires = day(20);
 assets[2].next_audit_date = day(-3);
 assets[3].asset_eol_date = day(45);
+assets[0].expected_checkin = day(-5);
 const licenses = [
   { id: 61, name: "ArcGIS Online Creator", seats: 3 },
   { id: 62, name: "Adobe Acrobat Pro", seats: 2 },
 ];
+licenses[1].expiration_date = day(25);
 const seats = { 61: [{ id: 601, assigned_user: null, assigned_asset: null }, { id: 602, assigned_user: u(13), assigned_asset: null }, { id: 603, assigned_user: null, assigned_asset: null }], 62: [{ id: 611, assigned_user: u(12), assigned_asset: null }, { id: 612, assigned_user: u(14), assigned_asset: null }] };
 const free = (id) => seats[id].filter((x) => !x.assigned_user && !x.assigned_asset).length;
 const labels = [{ id: 1, name: "Ready to Deploy", type: "deployable" }, { id: 2, name: "Deployed", type: "deployable" }, { id: 3, name: "Out for Repair", type: "undeployable" }, { id: 4, name: "Retired", type: "archived" }];

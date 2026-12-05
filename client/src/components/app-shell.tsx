@@ -27,6 +27,7 @@ import {
   Layers,
   HardDrive,
   BarChart3,
+  HeartPulse,
   LayoutDashboard,
   MessageSquareText,
   Settings,
@@ -118,6 +119,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/agents", label: "Agents", icon: Users },
     { href: "/recurring", label: "Recurring tickets", icon: Repeat },
     { href: "/templates", label: "Ticket templates", icon: ClipboardList },
+    { href: "/health", label: "System health", icon: HeartPulse },
     { href: "/audit", label: "Audit log", icon: ScrollText },
   ];
   const isActive = (href: string) => (href === "/" ? location === "/" : location.startsWith(href));

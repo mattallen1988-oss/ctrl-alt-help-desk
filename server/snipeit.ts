@@ -98,7 +98,8 @@ function mapUser(u: any): SnipeUser {
 }
 
 export type SnipeLicense = { id: number; name: string; seats: number; free: number };
-export type AssetDates = { id: number; assetTag: string; name: string; assignedTo: string; url: string; warranty: string; audit: string; eol: string };
+export type AssetDates = { id: number; assetTag: string; name: string; assignedTo: string; url: string; warranty: string; audit: string; eol: string; returnBy: string };
+export type LicenseDates = { id: number; name: string; expires: string; seats: number; url: string };
 const dateOf = (v: any) => String(v?.date ?? (typeof v === "string" ? v : "") ?? "").slice(0, 10);
 
 export const snipeit = {
@@ -134,11 +135,17 @@ export const snipeit = {
         out.push({
           id: a.id, assetTag: decode(a.asset_tag), name: decode(a.name) || decode(a.model?.name),
           assignedTo: decode(a.assigned_to?.name || a.assigned_to?.username), url: `${base}/hardware/${a.id}`,
-          warranty: dateOf(a.warranty_expires), audit: dateOf(a.next_audit_date), eol: dateOf(a.asset_eol_date),
+          warranty: dateOf(a.warranty_expires), audit: dateOf(a.next_audit_date), eol: dateOf(a.asset_eol_date), returnBy: dateOf(a.expected_checkin),
         });
       if (rows.length < 500) break;
     }
     return out;
+  },
+  /** Every license with its expiration date (YYYY-MM-DD or ""). */
+  async licenseDates(): Promise<LicenseDates[]> {
+    const { base } = config();
+    const r = await call<any>("GET", "/licenses?limit=500&sort=id&order=asc");
+    return (r?.rows ?? []).map((l: any) => ({ id: Number(l.id), name: decode(l.name), expires: dateOf(l.expiration_date), seats: Number(l.seats ?? 0), url: `${base}/licenses/${l.id}` }));
   },
   async consumables(search: string) {
     const r = await call("GET", `/consumables?limit=50&search=${encodeURIComponent(search)}`);

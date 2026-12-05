@@ -284,7 +284,7 @@ function defaultSettings(): AppSettings {
     requireMfa: false,
     passwordLogin: "all",
     idleTimeoutMinutes: 0,
-    assetAlerts: { warrantyDays: 0, eolDays: 0, auditDue: false, team: "" },
+    assetAlerts: { warrantyDays: 0, eolDays: 0, auditDue: false, returnsDue: false, licenseDays: 0, team: "" },
     weeklyReport: { enabled: false, day: 1, hour: 7, emails: [], teams: true },
   };
 }

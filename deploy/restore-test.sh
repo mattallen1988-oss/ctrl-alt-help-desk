@@ -15,10 +15,11 @@ IMAGE="${APP_IMAGE:-it-helpdesk:latest}"; PING_URL="${RESTORE_PING_URL:-}"
 FILE=""; REMOTE=0; BOOT=0
 for a in "$@"; do case "$a" in --remote) REMOTE=1;; --boot) BOOT=1;; *) FILE="$a";; esac; done
 mkdir -p "$BACKUP_DIR"; STATUS="$BACKUP_DIR/last-restore-test.json"
+mirror() { d="$DATA_DIR/backup-status"; mkdir -p "$d" 2>/dev/null && cp "$STATUS" "$d/" 2>/dev/null && chmod 755 "$d" && chmod 644 "$d/$(basename "$STATUS")" || true; }  # lets the app show backup health without opening the backups folder
 WORK="$(mktemp -d)"; CID=""
 cleanup() { [ -n "$CID" ] && docker rm -f "$CID" >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
-bad() { echo "RESTORE TEST FAILED: $1" >&2; printf '{"ok":false,"time":"%s","message":"%s"}\n' "$(date -Is)" "$(printf '%s' "$1" | tr -d '"\\')" > "$STATUS"; [ -n "$PING_URL" ] && curl -fsS -m 15 -o /dev/null "${PING_URL%/}/fail" 2>/dev/null || true; exit 1; }
+bad() { echo "RESTORE TEST FAILED: $1" >&2; printf '{"ok":false,"time":"%s","message":"%s"}\n' "$(date -Is)" "$(printf '%s' "$1" | tr -d '"\\')" > "$STATUS"; mirror; [ -n "$PING_URL" ] && curl -fsS -m 15 -o /dev/null "${PING_URL%/}/fail" 2>/dev/null || true; exit 1; }
 ok() { echo "OK    $1"; }
 
 if [ "$REMOTE" = 1 ]; then
@@ -69,6 +70,6 @@ if [ "$BOOT" = 1 ]; then
   if [ "$up" = 1 ]; then ok "The app started on the restored data"
   else logs=$(docker logs --tail 5 "$CID" 2>&1 | tr '\n"\\' '   ' | cut -c1-300); docker logs --tail 15 "$CID" >&2 2>&1 || true; bad "the app did not start on the restored data. ${logs:-No container output. Check that the image $IMAGE exists (docker images)}"; fi
 fi
-printf '{"ok":true,"time":"%s","file":"%s","tickets":%s,"users":%s,"attachments":%s,"boot":%s}\n' "$(date -Is)" "$NAME" "$TICKETS" "$USERS" "$FILES" "$([ "$BOOT" = 1 ] && echo true || echo false)" > "$STATUS"
+printf '{"ok":true,"time":"%s","file":"%s","tickets":%s,"users":%s,"attachments":%s,"boot":%s}\n' "$(date -Is)" "$NAME" "$TICKETS" "$USERS" "$FILES" "$([ "$BOOT" = 1 ] && echo true || echo false)" > "$STATUS"; mirror
 [ -n "$PING_URL" ] && curl -fsS -m 15 -o /dev/null "$PING_URL" 2>/dev/null || true
 echo "PASS: $NAME can be restored"

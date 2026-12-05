@@ -20,6 +20,7 @@ PING_URL="${HEALTHCHECK_URL:-}"      # optional dead-man switch, for example a s
 ALERT_WEBHOOK="${ALERT_WEBHOOK:-}"   # optional, receives {"text":"..."} on failure
 ALLOW_LOCAL_ONLY="${ALLOW_LOCAL_ONLY:-false}"
 STATUS="$BACKUP_DIR/last-backup.json"
+mirror() { d="$DATA_DIR/backup-status"; mkdir -p "$d" 2>/dev/null && cp "$STATUS" "$d/" 2>/dev/null && chmod 755 "$d" && chmod 644 "$d/$(basename "$STATUS")" || true; }  # lets the app show backup health without opening the backups folder
 
 mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"
 exec 9>"$BACKUP_DIR/.lock"; flock -n 9 || { echo "Another backup is already running"; exit 1; }
@@ -29,7 +30,7 @@ trap 'rm -rf "$STAGE"' EXIT
 json() { printf '{"ok":%s,"time":"%s","file":"%s","bytes":%s,"tickets":%s,"users":%s,"offsite":"%s","message":"%s"}\n' "$1" "$(date -Is)" "${2:-}" "${3:-0}" "${4:-0}" "${5:-0}" "${6:-}" "${7:-}"; }
 fail() {
   echo "BACKUP FAILED: $1" >&2
-  json false "" 0 0 0 "" "$(printf '%s' "$1" | tr -d '"\\')" > "$STATUS"
+  json false "" 0 0 0 "" "$(printf '%s' "$1" | tr -d '"\\')" > "$STATUS"; mirror
   [ -n "$PING_URL" ] && curl -fsS -m 15 -o /dev/null "${PING_URL%/}/fail" 2>/dev/null || true
   [ -n "$ALERT_WEBHOOK" ] && curl -fsS -m 15 -o /dev/null -H 'Content-Type: application/json' -d "{\"text\":\"Help desk backup failed on $(hostname): $(printf '%s' "$1" | tr -d '"\\')\"}" "$ALERT_WEBHOOK" 2>/dev/null || true
   exit 1
@@ -87,7 +88,7 @@ fi
 
 # 4. Remove old local copies, then report
 find "$BACKUP_DIR" -maxdepth 1 -name 'helpdesk-*' -mtime +"$KEEP_DAYS_LOCAL" -delete
-json true "$NAME" "$BYTES" "$TICKETS" "$USERS" "$DEST" "ok" > "$STATUS"
+json true "$NAME" "$BYTES" "$TICKETS" "$USERS" "$DEST" "ok" > "$STATUS"; mirror
 [ -n "$PING_URL" ] && curl -fsS -m 15 -o /dev/null "$PING_URL" 2>/dev/null || true
 trap - ERR
 echo "Backup $NAME ($BYTES bytes, $TICKETS tickets, $FILES attachment files) copied to $DEST"

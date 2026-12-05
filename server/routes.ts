@@ -22,6 +22,7 @@ import { registerProcurement } from "./procurement";
 import { registerAutomation, applyRules, pageOnCall, supervisorNotice } from "./automation";
 import { registerHandoff } from "./handoff";
 import { registerManager } from "./manager";
+import { registerHealth } from "./health";
 import { registerDiagnostics } from "./diagnostics";
 import { registerKnowledge, kbTeamsReply } from "./knowledge";
 import { registerGovernance } from "./governance";
@@ -587,6 +588,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerMaintenance(app, requireAgent, requireAdmin);
   registerHandoff(app, requireAgent);
   registerManager(app, requireAgent);
+  registerHealth(app, requireAdmin, () => [email, ...extraMail].filter(Boolean).map((w: any) => w.status()));
   registerDiagnostics(app, requireAgent, { limiter, ipOf });
   registerIdentityConfig(app, requireAdmin);
   app.get("/api/integrations/status",requireAgent,(_req,res)=>res.json({entra:entraReady(),intune:intuneReady(),support:!!supportUrl()}));

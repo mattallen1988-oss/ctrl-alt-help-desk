@@ -333,6 +333,8 @@ export const settingsSchema = z.object({
     warrantyDays: z.number().int().min(0).max(365),
     eolDays: z.number().int().min(0).max(365),
     auditDue: z.boolean(),
+    returnsDue: z.boolean().default(false),
+    licenseDays: z.number().int().min(0).max(365).default(0),
     team: z.string().max(60),
   }),
   weeklyReport: z.object({

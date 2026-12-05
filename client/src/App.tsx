@@ -16,6 +16,7 @@ import { ApprovalInbox } from "@/components/procurement";
 import {KnowledgePage} from "@/components/workspace-tools";
 import ReportsPage from "@/pages/reports";
 import ManagerPage from "@/pages/manager";
+import HealthPage from "@/pages/health";
 import SettingsPage from "@/pages/settings";
 import { AccountPage, AgentsPage, CannedPage } from "@/pages/admin";
 import { TemplatesPage } from "@/pages/templates";
@@ -78,6 +79,7 @@ function AgentRoutes() {
         {isAdmin ? <Route path="/recurring" component={RecurringPage} /> : null}
         {isAdmin ? <Route path="/templates" component={TemplatesPage} /> : null}
         {isAdmin ? <Route path="/audit" component={AuditPage} /> : null}
+        {isAdmin ? <Route path="/health" component={HealthPage} /> : null}
         <Route component={NotFound} />
       </Switch>
     </AppShell>

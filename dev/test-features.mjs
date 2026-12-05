@@ -297,6 +297,14 @@ try {
   assert.ok(aTickets.some((t) => t.subject.startsWith("End of life") && t.asset_tag === "AST-01107"));
   assert.ok(aTickets.some((t) => t.subject === "Assets due for audit: 1" && /AST-00977/.test(t.description)));
   assert.equal((await req("POST", "/api/ops/asset-alerts/run", admin, {})).opened.length, 0, "no duplicates");
+  await req("PUT", "/api/settings", admin, { assetAlerts: { warrantyDays: 30, eolDays: 60, auditDue: true, returnsDue: true, licenseDays: 30, team: "Help Desk" } });
+  const more = await req("POST", "/api/ops/asset-alerts/run", admin, {});
+  assert.equal(more.opened.length, 2, "overdue return list and license expiry");
+  const rTickets = db.prepare("SELECT * FROM tickets WHERE source='snipe-it' ORDER BY id DESC LIMIT 2").all();
+  assert.ok(rTickets.some((t) => t.subject === "Equipment overdue for return: 1" && /AST-01042/.test(t.description)));
+  assert.ok(rTickets.some((t) => t.subject.startsWith("License expires") && /Adobe Acrobat Pro/.test(t.subject)));
+  assert.equal((await req("POST", "/api/ops/asset-alerts/run", admin, {})).opened.length, 0, "no duplicates for the new alerts");
+  await req("PUT", "/api/settings", admin, { assetAlerts: { warrantyDays: 30, eolDays: 60, auditDue: true, team: "Help Desk" } });
 
   // ---------------- Recurring tickets ----------------
   const today = new Date().toLocaleDateString("en-CA");

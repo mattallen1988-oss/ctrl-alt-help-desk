@@ -353,6 +353,18 @@ Manager dashboard (sidebar, next to Reports) gives a manager one page to read in
 
 Merged tickets are not counted. Satisfaction needs at least 5 ratings before it is called out in the highlights.
 
+## System health
+
+Admins see **System health** at the bottom of the sidebar. It refreshes every minute and shows OK, Check or Problem next to each item, with what to do about it:
+
+- **Server:** database integrity check, disk space (Check at 85 percent, Problem at 95), start time.
+- **Address:** the saved Public URL (a Problem if it is `http://` while the page is served over HTTPS, the mistake that breaks diagnostics and email links), the HTTPS certificate days left, and whether staff sign-in is required.
+- **Backups:** the last encrypted off-server backup (Problem if it failed or is over 30 hours old) and the last restore test (Check if over 8 days old or never run). The backup scripts now leave a small status file in `data/backup-status/` so the app can read it. After updating, run `sudo ./deploy/backup-offsite.sh` once so the file appears.
+- **Connections:** Snipe-IT (answers, how fast), outgoing email, each email intake mailbox (last good check), Teams, Microsoft sign-in.
+- **Scheduled jobs:** when asset alerts, the SLA summary, weekly report, access review and retention cleanup last ran.
+
+The certificate is read from the server itself, so behind a service such as Cloudflare you see that service's certificate. The public `/api/health` address still answers a simple OK for uptime monitors.
+
 ## Maintenance windows
 
 Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.
@@ -447,6 +459,8 @@ The Snipe-IT API token needs permission to view and check out licenses.
 - Warranty ending within N days (one ticket per asset).
 - End of life within N days (one ticket per asset).
 - A weekly ticket listing assets whose audit is overdue.
+- A weekly ticket listing equipment still checked out past its expected check-in date in Snipe-IT (turn on **Weekly overdue-return ticket**).
+- Software licenses expiring within N days (one ticket per license and date). Set the days to 0 to turn it off.
 
 Each alert opens only once per asset and date. Set a value to 0 to turn that check off. **Check assets now** runs it immediately.
 
