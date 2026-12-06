@@ -1,3 +1,4 @@
+import { decodeEntities, stripTags } from "./text";
 import { pushTicketEvent } from "./push";
 import crypto from "node:crypto";
 import { getSettings } from "./storage";
@@ -219,15 +220,9 @@ export function verifyOutgoingSignature(rawBody: Buffer, authHeader: string | un
 
 /** Strips the <at>BotName</at> mention and HTML that Teams includes in the message text. */
 export function cleanTeamsText(text: string): string {
-  return text
-    .replace(/<at>.*?<\/at>/gi, " ")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
+  let t = text, prev: string;
+  do { prev = t; t = t.replace(/<at>[^<]*<\/at>/gi, " "); } while (t !== prev);
+  return decodeEntities(stripTags(t.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n")))
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

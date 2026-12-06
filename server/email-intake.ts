@@ -1,3 +1,4 @@
+import { htmlToText } from "./text";
 import { createHash } from "node:crypto";
 import { sqlite } from "./storage";
 import { z } from "zod";
@@ -24,7 +25,7 @@ function mapMessage(m:Msg,mailbox:string){
   const headers=new Map((m.internetMessageHeaders||[]).map(h=>[h.name.toLowerCase(),h.value.trim().toLowerCase()]));
   if((headers.has("auto-submitted")&&headers.get("auto-submitted")!=="no")||headers.get("return-path")==="<>")return;
   let text=m.body?.content??m.bodyPreview??"";
-  if(m.body?.contentType?.toLowerCase()==="html")text=text.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi,"").replace(/<br\s*\/?>|<\/(?:div|p|li)>/gi,"\n").replace(/<[^>]+>/g,"").replace(/&nbsp;/gi," ").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&amp;/gi,"&");
+  if(m.body?.contentType?.toLowerCase()==="html")text=htmlToText(text);
   text=text.trim();
   return {subject:(m.subject?.trim()||"(No subject)").slice(0,200),description:text.slice(0,20000)+(text.length>20000?"\n[Full text in original email.]":""),requesterEmail:address,requesterName:(m.from?.emailAddress?.name?.trim()||address).slice(0,120),type:"incident",priority:"normal",category:"Other"};
 }

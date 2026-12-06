@@ -1,3 +1,4 @@
+import { trimTrailingSlashes } from "./text";
 // Diagnostics collector. An agent makes a one-time link for a ticket. The person opens it, downloads a small
 // read-only script, reviews what it found on their own screen, and chooses whether to send it. The report is
 // saved on the ticket as an internal note. Nothing runs remotely: the person starts the script themselves.
@@ -13,7 +14,7 @@ sqlite.exec(`CREATE TABLE IF NOT EXISTS diag_links (hash TEXT PRIMARY KEY, ticke
 CREATE TABLE IF NOT EXISTS diag_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER NOT NULL, host TEXT NOT NULL, collected_at TEXT NOT NULL)`);
 
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
-const base = (req: Request) => (getSettings().publicUrl || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
+const base = (req: Request) => trimTrailingSlashes(getSettings().publicUrl || `${req.protocol}://${req.get("host")}`);
 
 const WINDOWS = String.raw`# Help desk diagnostics (read only)
 # This script only reads information about this computer. It shows you everything it found

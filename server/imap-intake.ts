@@ -1,3 +1,4 @@
+import { htmlToText } from "./text";
 // Email-to-ticket intake over plain IMAP (Dovecot, Exchange IMAP, Gmail, Zoho, Fastmail and similar).
 // Read-only: the worker never changes, moves or deletes mail in the mailbox.
 import { createHash } from "node:crypto";
@@ -26,7 +27,7 @@ export const imapSelected = () => !!(process.env.IMAP_HOST || "").trim();
 function textOf(p: { text?: string | false; html?: string | false }) {
   let t = typeof p.text === "string" && p.text.trim() ? p.text : typeof p.html === "string" ? p.html : "";
   if (!(typeof p.text === "string" && p.text.trim()) && t)
-    t = t.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, "").replace(/<br\s*\/?>|<\/(?:div|p|li)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/gi, " ").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&amp;/gi, "&");
+    t = htmlToText(t);
   return t.trim();
 }
 

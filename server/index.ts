@@ -1,3 +1,4 @@
+import rateLimit from "express-rate-limit";
 import "dotenv/config";
 import express, { Response, NextFunction } from 'express';
 import type { Request } from 'express';
@@ -16,6 +17,24 @@ declare module "http" {
 
 // Security headers for every response. The app loads only its own scripts; Google Fonts are the one outside source.
 app.disable("x-powered-by");
+// Needed before the limiter so each visitor is counted by their own address, not the proxy's.
+app.set("trust proxy", process.env.TRUST_PROXY === "false" ? false : 1);
+
+// A broad flood guard for every request, per address. Sign-in, portal and lookup routes keep their own tighter limits.
+// Set RATE_LIMIT_PER_MINUTE higher if many staff share one address, or 0 to switch it off.
+const perMinute = Number(process.env.RATE_LIMIT_PER_MINUTE ?? 1500);
+if (perMinute > 0) {
+  app.use(
+    rateLimit({
+      windowMs: 60_000,
+      limit: perMinute,
+      standardHeaders: true,
+      legacyHeaders: false,
+      skip: (req) => req.path === "/api/health",
+      message: { message: "Too many requests. Wait a minute and try again." },
+    }),
+  );
+}
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");

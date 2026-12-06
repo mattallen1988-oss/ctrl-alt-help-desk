@@ -85,17 +85,25 @@ function limited(key: string, max = 30) {
   return ++h.n > max;
 }
 
-function accessRows(where = "", ...args: unknown[]) {
-  return sqlite.prepare(`${requests} WHERE p.kind='permission' AND p.status IN ('Granted','Removed') ${where} ORDER BY lower(p.item), lower(p.for_user)`).all(...args) as any[];
+type AccessFilter = { status?: "Granted" | "Removed"; people?: string[]; text?: string };
+/** Filters are fixed shapes with bound values only. No caller supplies SQL text. */
+function accessRows(f: AccessFilter = {}) {
+  const sql = [`${requests} WHERE p.kind='permission' AND p.status IN ('Granted','Removed')`];
+  const args: string[] = [];
+  if (f.status) { sql.push("AND p.status=?"); args.push(f.status); }
+  if (f.people?.length) { sql.push(`AND (${f.people.map(() => "lower(p.for_user) LIKE ?").join(" OR ")})`); args.push(...f.people.map((p) => `%${p}%`)); }
+  if (f.text) { sql.push("AND (lower(p.for_user) LIKE ? OR lower(p.item) LIKE ? OR lower(p.access_level) LIKE ?)"); const like = `%${f.text}%`; args.push(like, like, like); }
+  sql.push("ORDER BY lower(p.item), lower(p.for_user)");
+  return sqlite.prepare(sql.join(" ")).all(...args) as any[];
 }
 
 /** Active access held by one person, matched by email or name. Used for the offboarding return list. */
 export function accessHeldBy(email: string, name: string) {
-  const parts: string[] = [], args: string[] = [];
-  if (email.length >= 3) { parts.push("lower(p.for_user) LIKE ?"); args.push(`%${email.toLowerCase()}%`); }
-  if (name.length >= 3) { parts.push("lower(p.for_user) LIKE ?"); args.push(`%${name.toLowerCase()}%`); }
-  if (!parts.length) return [];
-  return accessRows(`AND p.status='Granted' AND (${parts.join(" OR ")})`, ...args);
+  const people: string[] = [];
+  if (email.length >= 3) people.push(email.toLowerCase());
+  if (name.length >= 3) people.push(name.toLowerCase());
+  if (!people.length) return [];
+  return accessRows({ status: "Granted", people });
 }
 
 /** Opens a removal ticket for each grant whose "remove on" date has arrived. */
@@ -127,7 +135,7 @@ export async function runRemovals(createTicket: CreateTicket) {
 /** One ticket per system listing everyone who holds access, so the owner can confirm or remove it. */
 export async function runAccessReview(createTicket: CreateTicket) {
   const s = getSettings();
-  const rows = accessRows("AND p.status='Granted'");
+  const rows = accessRows({ status: "Granted" });
   const bySystem = new Map<string, any[]>();
   for (const r of rows) {
     const k = r.item.trim().toLowerCase();
@@ -212,9 +220,8 @@ export function registerAccess(app: Express, agent: RequestHandler, admin: Reque
   app.get("/api/access", agent, (req, res) => {
     const q = String(req.query.q ?? "").trim().toLowerCase().slice(0, 200);
     const state = String(req.query.status ?? "active");
-    const where = state === "removed" ? "AND p.status='Removed'" : state === "all" ? "" : "AND p.status='Granted'";
-    const like = `%${q}%`;
-    const rows = q ? accessRows(`${where} AND (lower(p.for_user) LIKE ? OR lower(p.item) LIKE ? OR lower(p.access_level) LIKE ?)`, like, like, like) : accessRows(where);
+    const status = state === "removed" ? "Removed" : state === "all" ? undefined : "Granted";
+    const rows = accessRows({ status, text: q || undefined });
     res.json(rows.slice(0, 1000));
   });
 
@@ -223,10 +230,10 @@ export function registerAccess(app: Express, agent: RequestHandler, admin: Reque
     const email = String(req.query.email ?? "").trim().toLowerCase();
     const name = String(req.query.name ?? "").trim().toLowerCase();
     if (email.length < 3 && name.length < 3) return res.json([]);
-    const parts: string[] = [], args: string[] = [];
-    if (email.length >= 3) (parts.push("lower(p.for_user) LIKE ?"), args.push(`%${email}%`));
-    if (name.length >= 3) (parts.push("lower(p.for_user) LIKE ?"), args.push(`%${name}%`));
-    res.json(accessRows(`AND p.status='Granted' AND (${parts.join(" OR ")})`, ...args));
+    const people: string[] = [];
+    if (email.length >= 3) people.push(email);
+    if (name.length >= 3) people.push(name);
+    res.json(accessRows({ status: "Granted", people }));
   });
 
   app.get("/api/access/licenses", agent, async (req, res) => {

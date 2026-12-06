@@ -1,3 +1,4 @@
+import { stripTags } from "./text";
 // Ticket import from a CSV export (written for ITarian Service Desk, works with any help desk CSV).
 // Imported tickets are written quietly: no emails, Teams cards, pages, push alerts, automation rules
 // or SLA clocks. Re-running the same file skips tickets that were already imported.
@@ -199,7 +200,7 @@ export function registerItarianImport(app: Express, admin: RequestHandler) {
       let status = statusMap[rawStatus] ?? (rawStatus ? guessStatus(rawStatus) : cell(r, col("closed")) ? "closed" : "open");
       const requesterRaw = cell(r, col("requester"));
       const email = (emailOf(cell(r, col("requesterEmail"))) || emailOf(requesterRaw)).toLowerCase();
-      const name = requesterRaw.replace(/<[^>]*>/g, "").replace(emailOf(requesterRaw), "").replace(/[()"]/g, "").trim() || (email ? email.split("@")[0] : "");
+      const name = stripTags(requesterRaw).replace(emailOf(requesterRaw), "").replace(/[()"]/g, "").trim() || (email ? email.split("@")[0] : "");
       const ref = cell(r, col("ref")) || "h:" + crypto.createHash("sha1").update([created, subject, email].join("|")).digest("hex").slice(0, 16);
       if (seen.has(ref) || have.get(ref)) { result.skippedExisting++; return; }
       seen.add(ref);

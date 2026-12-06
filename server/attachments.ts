@@ -54,18 +54,20 @@ export const extOf = (name: string) => (name.includes(".") ? name.split(".").pop
 
 /** Saves one file. Throws status 400/413 errors with a plain message. */
 export function saveAttachment(a: { ticketId: number; origin?: number; name: string; bytes: Buffer; shared: boolean; uploadedBy: number | null; uploaderName: string }) {
-  const name = cleanName(a.name);
+  const name = cleanName(String(a.name ?? ""));
+  const bytes: Buffer = Buffer.isBuffer(a.bytes) ? a.bytes : Buffer.alloc(0);
+  const uploader = String(a.uploaderName ?? "").slice(0, 120);
   const mime = TYPES[extOf(name)];
   if (!mime) throw fail(400, `That file type is not allowed. Allowed: ${ALLOWED.join(", ")}`);
-  if (!a.bytes.length) throw fail(400, "The file is empty");
-  if (a.bytes.length > MAX_BYTES) throw fail(413, "Files must be 15 MB or smaller");
+  if (!bytes.length) throw fail(400, "The file is empty");
+  if (bytes.length > MAX_BYTES) throw fail(413, "Files must be 15 MB or smaller");
   const count = (sqlite.prepare("SELECT COUNT(*) AS n FROM attachments WHERE ticket_id=?").get(a.ticketId) as { n: number }).n;
   if (count >= MAX_PER_TICKET) throw fail(400, `A ticket can hold up to ${MAX_PER_TICKET} files`);
   const stored = crypto.randomBytes(16).toString("hex");
-  fs.writeFileSync(path.join(DIR, stored), a.bytes, { flag: "wx" });
+  fs.writeFileSync(path.join(DIR, stored), bytes, { flag: "wx" });
   const r = sqlite
     .prepare("INSERT INTO attachments(ticket_id,origin_ticket,name,mime,size,stored,public,uploaded_by,uploader_name,created) VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING *")
-    .get(a.ticketId, a.origin ?? a.ticketId, name, mime, a.bytes.length, stored, a.shared ? 1 : 0, a.uploadedBy, a.uploaderName.slice(0, 120), now()) as Row;
+    .get(a.ticketId, a.origin ?? a.ticketId, name, mime, bytes.length, stored, a.shared ? 1 : 0, a.uploadedBy, uploader, now()) as Row;
   return view(r);
 }
 

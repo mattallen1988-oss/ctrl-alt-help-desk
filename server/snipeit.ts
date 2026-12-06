@@ -1,15 +1,11 @@
+import { decodeEntities } from "./text";
 import { getSettings } from "./storage";
 import type { SnipeAsset, SnipeUser } from "@shared/schema";
 
 // Snipe-IT returns HTML-escaped strings in API payloads.
 function decode(v: unknown): string {
   if (v === null || v === undefined) return "";
-  return String(v)
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, "'");
+  return decodeEntities(String(v));
 }
 
 export class SnipeError extends Error {
