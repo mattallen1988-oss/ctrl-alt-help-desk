@@ -22,6 +22,7 @@ import { registerProcurement } from "./procurement";
 import { registerAutomation, applyRules, pageOnCall, supervisorNotice } from "./automation";
 import { registerHandoff } from "./handoff";
 import { registerManager } from "./manager";
+import { registerReview } from "./review";
 import { registerHealth } from "./health";
 import { registerOutages } from "./outages";
 import { registerRelated } from "./related";
@@ -591,6 +592,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerMaintenance(app, requireAgent, requireAdmin);
   registerHandoff(app, requireAgent);
   registerManager(app, requireAgent);
+  registerReview(app, requireAgent);
   registerOutages(app, requireAgent, requireAdmin);
   registerRelated(app, requireAgent);
   registerHealth(app, requireAdmin, () => [email, ...extraMail].filter(Boolean).map((w: any) => w.status()));

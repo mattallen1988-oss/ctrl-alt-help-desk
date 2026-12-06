@@ -351,6 +351,16 @@ Notes: nothing runs remotely, so it works for any device the person can reach, w
 
 At shift change the person going off writes a short note for the next person on call. Open Public safety (or Automation, On call tab), type the note, pick Everyone or one team, and press Post handoff. The help desk freezes a snapshot with the note: urgent tickets (critical, high or major), open and unassigned counts, maintenance windows in progress or starting soon, and pages still waiting for a response. Whoever is on call now, and anyone on call within 24 hours for that team, gets a push notification. Each reader presses Got it, and the note lists who has read it and when. Notes you have not read from the last 3 days have an amber border. Only the author or an admin can delete a note. Posting and deleting need Edit access to Public safety, reading needs View. Handoff notes and deletions are in the audit log.
 
+## Weekly review
+
+Weekly review (sidebar, under Tickets) replaces opening every ticket in its own tab. It shows one list on the left and the selected ticket on the right, with its description, latest replies and notes, and quick drop-downs for status, priority and assignee. It needs Edit access to Tickets to mark tickets; View access can read it.
+
+1. By default the list holds tickets that need a look: past their deadline, unassigned, no update in 5 days, waiting, or closed this week with an unhappy rating. Turn on All open tickets to review every open ticket instead. Pick a team to narrow it.
+2. Move with the arrow buttons or the arrow keys (or J and K).
+3. Mark reviewed (with an optional note), Snooze 7 days, or Add as ticket note (a private note on the ticket). Marking reviewed does not edit the ticket.
+4. A reviewed or snoozed ticket leaves the list and comes back on its own if it changes afterwards. Show reviewed lists them again, and Undo clears the mark.
+5. Finish review shows the week in numbers and the notes you left. Copy text, Save review (kept as a record), or Save and post to Teams.
+
 ## Manager dashboard
 
 Manager dashboard (sidebar, next to Reports) gives a manager one page to read in a few minutes. It needs View access to Reports and has a Print button. Pick the last 7, 30 or 90 days. Every figure is compared with the same length of time before it.

@@ -16,6 +16,7 @@ import { ApprovalInbox } from "@/components/procurement";
 import {KnowledgePage} from "@/components/workspace-tools";
 import ReportsPage from "@/pages/reports";
 import ManagerPage from "@/pages/manager";
+import ReviewPage from "@/pages/review";
 import HealthPage from "@/pages/health";
 import OutagesPage from "@/pages/outages";
 import SettingsPage from "@/pages/settings";
@@ -72,6 +73,7 @@ function AgentRoutes() {
         <Route path="/vendors" component={G("finance", VendorsPage)} />
         <Route path="/public-safety" component={G("publicsafety", PublicSafetyPage)} />
         <Route path="/outages" component={G("tickets", OutagesPage)} />
+        <Route path="/review" component={G("tickets", ReviewPage)} />
         <Route path="/manager" component={G("reports", ManagerPage)} />
         <Route path="/reports" component={G("reports", ReportsPage)} />
         <Route path="/canned" component={G("canned", CannedPage)} />

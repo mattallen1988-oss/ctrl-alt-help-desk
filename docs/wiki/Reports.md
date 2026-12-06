@@ -16,3 +16,12 @@ Admins can email reports to managers on a schedule. Open Reports, then "Schedule
 
 If a send fails, the reason shows on the schedule and the app tries again the next day instead of repeating all day. Email sending must be turned on in Settings.
 
+## Weekly review
+
+Weekly review (sidebar, under Tickets) replaces opening every ticket in its own tab. It shows one list on the left and the selected ticket on the right, with its description, latest replies and notes, and quick drop-downs for status, priority and assignee. It needs Edit access to Tickets to mark tickets; View access can read it.
+
+1. By default the list holds tickets that need a look: past their deadline, unassigned, no update in 5 days, waiting, or closed this week with an unhappy rating. Turn on All open tickets to review every open ticket instead. Pick a team to narrow it.
+2. Move with the arrow buttons or the arrow keys (or J and K).
+3. Mark reviewed (with an optional note), Snooze 7 days, or Add as ticket note (a private note on the ticket). Marking reviewed does not edit the ticket.
+4. A reviewed or snoozed ticket leaves the list and comes back on its own if it changes afterwards. Show reviewed lists them again, and Undo clears the mark.
+5. Finish review shows the week in numbers and the notes you left. Copy text, Save review (kept as a record), or Save and post to Teams.
