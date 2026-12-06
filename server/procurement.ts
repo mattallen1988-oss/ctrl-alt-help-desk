@@ -149,7 +149,11 @@ export function registerProcurement(app: Express, auth: RequestHandler) {
       return res.status(409).json({message:rejected?`Snipe-IT rejected this checkout: ${(e as Error).message}`:"Checkout not confirmed. Check Snipe-IT history for the issue reference before retrying."});
     }
     sqlite.prepare("UPDATE consumable_issues SET status='Issued' WHERE ref=?").run(ref);
-    res.status(201).json({ok:true});
+    // Record the ticket number in the consumable's Notes in Snipe-IT. A failure here never undoes the issue.
+    let noteWarning="";
+    try { await snipeit.addConsumableNote(item,t.id,`Help Desk ticket #${t.id}: ${qty} issued to ${who.name} on ${now().slice(0,10)}`); }
+    catch { noteWarning="The item was issued, but the ticket number could not be added to the notes in Snipe-IT. Add it by hand."; }
+    res.status(201).json({ok:true,...(noteWarning?{noteWarning}:{})});
   });
   app.post(`${base}/issues/:ref/reconcile`,(req,res)=>{
     if(req.user!.role!=="admin") return res.status(403).json({message:"Admins only."});

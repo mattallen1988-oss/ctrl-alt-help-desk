@@ -773,6 +773,8 @@ What you get: the New Ticket form looks up people in Snipe-IT and suggests the d
 3. On the ticket, check the issue history for quantity, recipient, agent and time. In the consumable's Snipe-IT activity history, look for `Help Desk ticket #42 | issue <reference>`. Existing item notes are not overwritten. The integration uses the [Snipe-IT checkout endpoint](https://snipe-it.readme.io/reference/consumablesidcheckout) and its [checkout note field](https://github.com/grokability/snipe-it/blob/master/app/Http/Controllers/Api/ConsumablesController.php).
 4. If a response is lost, do not repeat the checkout. An admin should verify the reference in Snipe-IT and use **Reconcile checkout** to record the observed result. A still-pending attempt must be at least two minutes old. Leave it unresolved if the result is uncertain. The help desk blocks a second attempt for that ticket and item until reconciled.
 
+After a successful issue, the help desk also adds a line such as `Help Desk ticket #42: 2 issued to Alicia Grant on 2026-12-05` to the consumable's own Notes field in Snipe-IT (once per ticket, never replacing existing notes). If that step fails, the item is still issued and the agent sees a warning to add the note by hand. The service account needs permission to edit consumables for this.
+
 ### Request approval for a purchase
 
 1. Open **Approvals and supplies > Request purchase approval**. Enter the purchase, estimated total in USD and another active help desk agent as reviewer.

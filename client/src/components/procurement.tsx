@@ -57,6 +57,7 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
     mutationFn:({path,data,method}:{path:string;data:unknown;method?:string})=>api(method??"POST",base+path,data),
     onSettled:()=>{queryClient.invalidateQueries({queryKey:[base]});queryClient.invalidateQueries({queryKey:[base+"/stock"]});queryClient.invalidateQueries({queryKey:["/api/approval-inbox"]});},
     onSuccess:(r:any,v)=>{
+      if(r?.noteWarning){setNotice(r.noteWarning);return;}
       setLink(r?.link?`${window.location.origin}${window.location.pathname}#${r.link}`:"");
       setNotice(v.path.endsWith("/granted")?"Marked as granted.":v.path.endsWith("/removed")?`Marked as removed${r?.seatNote||""}.`:v.path.endsWith("/remove-on")?"Removal date saved.":v.path.endsWith("/link")?(r?.emailed?"A new approval link was emailed. The old link no longer works.":"New approval link created. The old link no longer works."):mode==="approval"||mode==="permission"?(r?.emailed?"Approval link emailed to the approver.":r?.link?"Approval requested. Send the approver the link below.":"Approval requested."):mode==="stock"?"Consumables issued.":"Decision recorded.");setMode("");}
   });

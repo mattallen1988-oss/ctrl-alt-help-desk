@@ -56,9 +56,13 @@ try{
   assert.equal((await inventory("/consumables/41")).remaining,before-2);
   const {rows}=await inventory("/consumables/41/history");assert.equal(rows.length,1);
   assert.deepEqual(rows[0],{item:41,assigned_to:11,checkout_qty:2,note:`Help Desk ticket #1 | issue ${payload.ref}`});
+  assert.match((await inventory("/consumables/41")).notes,/^Help Desk ticket #1: 2 issued to .+ on \d{4}-\d\d-\d\d$/);
+  const warn=await req(base+"/issues",a,{ref:randomUUID(),item:42,qty:1},201);
+  assert.match(warn.noteWarning,/Add it by hand/);
+  assert.equal((await inventory("/consumables/42")).remaining,2);
   await req(base+"/issues",a,{...payload,ref:randomUUID(),qty:before},409);
   await req("/api/tickets/3/procurement/issues",a,{...payload,ref:randomUUID()},409);
-  assert.equal((await req(base,a)).issues.length,1);
+  assert.equal((await req(base,a)).issues.length,2);
   console.log("PASS: access, self-approval prevention, both reviewer decisions, immutable decisions, permission requests with grant step and ticket log, available stock, recipient, checkout note, replay, over-issue, unmatched requester.");
 }finally{
   await Promise.all(children.map(async c=>{if(c.exitCode===null&&c.signalCode===null){const done=once(c,"exit");c.kill();await done;}}));

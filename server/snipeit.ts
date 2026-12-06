@@ -156,6 +156,16 @@ export const snipeit = {
     const r = await call("POST", `/consumables/${item}/checkout`, { assigned_to: recipient, checkout_qty: qty, note });
     if (r?.status !== "success") throw new SnipeError("Checkout not confirmed by Snipe-IT");
   },
+  /** Adds a ticket line to the consumable's Notes field in Snipe-IT. Returns false when it was already there. */
+  async addConsumableNote(item: number, ticket: number, line: string): Promise<boolean> {
+    const cur = await call<any>("GET", `/consumables/${item}`);
+    const existing = decode(cur?.notes ?? "");
+    if (new RegExp(`ticket #${ticket}(?!\\d)`, "i").test(existing)) return false;
+    const notes = existing ? `${existing}\n${line}` : line;
+    const r = await call<any>("PATCH", `/consumables/${item}`, { notes });
+    if (r?.status && r.status !== "success") throw new SnipeError(typeof r.messages === "string" ? r.messages : "Snipe-IT did not save the note");
+    return true;
+  },
   async test() {
     const r = await call<any>("GET", "/hardware?limit=1");
     return { ok: true, totalAssets: Number(r?.total ?? 0) };

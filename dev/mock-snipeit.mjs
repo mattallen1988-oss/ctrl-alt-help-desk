@@ -69,6 +69,7 @@ http
       if((m=p.match(/^\/consumables\/(\d+)(\/checkout|\/history)?$/))){
         const item=stock.find(i=>i.id===Number(m[1]));
         if(!item) return send(res,200,{status:"error",messages:"Item not found"});
+        if(!m[2] && (req.method==="PATCH"||req.method==="PUT")){ if(item.id===42) return send(res,200,{status:"error",messages:"Nope"}); item.notes=JSON.parse(body||"{}").notes; return send(res,200,{status:"success"}); }
         if(!m[2]) return send(res,200,item);
         if(m[2]==="/history") return send(res,200,{rows:checkouts.filter(c=>c.item===item.id)});
         const b=JSON.parse(body||"{}");
