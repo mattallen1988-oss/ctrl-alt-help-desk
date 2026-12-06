@@ -160,6 +160,7 @@ addColumn("comments", "merge_copy", "INTEGER NOT NULL DEFAULT 0");
 sqlite.exec("CREATE INDEX IF NOT EXISTS idx_tickets_merged ON tickets(merged_into)");
 addColumn("consumable_issues", "verified_by", "INTEGER REFERENCES users(id)");
 addColumn("consumable_issues", "verified_at", "TEXT");
+addColumn("consumable_issues", "unit_cost", "INTEGER NOT NULL DEFAULT 0");
 // Approvals by someone without a help desk login (emailed link), temporary access and license seats
 for (const c of ["approver_email", "approver_name", "token_hash", "token_expires", "remove_on", "removed", "license_name"]) addColumn("purchase_approvals", c, "TEXT");
 for (const c of ["removal_ticket", "removed_by", "license_id", "seat_id"]) addColumn("purchase_approvals", c, "INTEGER");

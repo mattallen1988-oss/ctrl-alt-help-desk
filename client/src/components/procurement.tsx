@@ -11,7 +11,7 @@ import { Quotes, type Quote } from "@/components/quotes";
 import type { PublicUser } from "@shared/schema";
 
 type Approval={vendor?:string;quoteNotes?:string[];category?:string;budgetWarnings?:string[];id:number;ticket:number;kind:"purchase"|"permission";item:string;cents:number;access_level:string|null;for_user:string|null;granted:string|null;grantedByName:string|null;reviewer:number|null;reviewerName:string;approver_email:string|null;approver_name:string|null;remove_on:string|null;removal_ticket:number|null;removed:string|null;removedByName:string|null;license_id:number|null;license_name:string|null;seat_id:number|null;requesterName:string;status:string;created:string;decided:string|null;reason:string};
-type Issue={ref:string;name:string;qty:number;status:string;recipient_name:string;actorName:string;created:string;verifierName?:string;verified_at?:string};
+type Issue={ref:string;unit_cost?:number;name:string;qty:number;status:string;recipient_name:string;actorName:string;created:string;verifierName?:string;verified_at?:string};
 type License={id:number;name:string;seats:number;free:number};
 const tomorrow=()=>{const d=new Date();d.setDate(d.getDate()+1);return d.toLocaleDateString("en-CA");};
 type Stock={id:number;name:string;remaining:number;location:string};
@@ -91,7 +91,7 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
       {a.kind==="permission"&&["Pending","Approved","Granted"].includes(a.status)&&<Button size="sm" variant="ghost" onClick={()=>{setApproval(a);setRemoveOn(a.remove_on??"");open("removeOn");}} data-testid={`button-remove-on-${a.id}`}>{a.remove_on?"Change removal date":"Set removal date"}</Button>}
       {a.status==="Pending"&&!a.reviewer&&(a.requesterName===user?.name||user?.role==="admin")&&<Button size="sm" variant="ghost" disabled={submit.isPending} onClick={()=>{setNotice("");post(`/approvals/${a.id}/link`,{});}} data-testid={`button-new-link-${a.id}`}>New approval link</Button>}
       </div></div>)}
-    {history.data?.issues.map(i=><div key={i.ref} className="border-t pt-2 text-sm"><strong>{i.status}</strong> · {i.qty} × {i.name} for {i.recipient_name}<p className="text-xs text-muted-foreground">Recorded by {i.actorName} · {date(i.created)}</p>
+    {history.data?.issues.map(i=><div key={i.ref} className="border-t pt-2 text-sm"><strong>{i.status}</strong> · {i.qty} × {i.name} for {i.recipient_name}{i.unit_cost?` · $${(i.unit_cost*i.qty/100).toFixed(2)}`:""}<p className="text-xs text-muted-foreground">Recorded by {i.actorName} · {date(i.created)}</p>
       {i.verifierName&&i.verified_at&&<p className="text-xs text-muted-foreground">Verified by {i.verifierName} · {date(i.verified_at)}</p>}
       {["Sending","Verify in Snipe-IT"].includes(i.status)&&<><p className="break-all text-xs">Checkout reference: {i.ref}</p>{user?.role==="admin"&&<Button variant="outline" size="sm" onClick={()=>{setExisting(i);setResult("");open("reconcile");}}>Reconcile checkout</Button>}</>}</div>)}
     <Dialog open={!!mode} onOpenChange={on=>{if(!on&&!submit.isPending)setMode("");}}><DialogContent className="max-h-[90vh] overflow-auto"><DialogHeader><DialogTitle>{{approval:"Request purchase approval",permission:"Request permission",stock:"Issue consumables",decision:approval?.kind==="permission"?"Review permission":"Review purchase",reconcile:"Reconcile checkout",grant:"Mark access as granted",removeOn:"Removal date","":""}[mode]}</DialogTitle><DialogDescription>

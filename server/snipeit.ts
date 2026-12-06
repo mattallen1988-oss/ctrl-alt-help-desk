@@ -233,7 +233,12 @@ export const snipeit = {
   },
 };
 
+/** Unit cost in cents from a Snipe-IT purchase cost such as "12.50" or "$1,234.00". Zero when it is blank. */
+function costOf(v: unknown): number {
+  const n = Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+}
 function stockItem(row: any) {
   if (!row?.id || row.remaining == null || !Number.isInteger(Number(row.remaining))) throw new SnipeError("Snipe-IT did not return available stock.");
-  return { id: Number(row.id), name: decode(row.name), remaining: Number(row.remaining), location: decode(row.location?.name) };
+  return { id: Number(row.id), name: decode(row.name), remaining: Number(row.remaining), location: decode(row.location?.name), costCents: costOf(row.purchase_cost) };
 }

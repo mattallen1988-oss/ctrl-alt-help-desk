@@ -60,6 +60,12 @@ try{
   const warn=await req(base+"/issues",a,{ref:randomUUID(),item:42,qty:1},201);
   assert.match(warn.noteWarning,/Add it by hand/);
   assert.equal((await inventory("/consumables/42")).remaining,2);
+  const supplies=async()=>(await req("/api/tickets/1/costs",a)).filter(c=>c.note.startsWith("Supplies:"));
+  const costs=await supplies();
+  assert.deepEqual(costs.map(c=>[c.cents,c.category]).sort(),[[250,"hardware"],[8999,"hardware"]]);
+  assert.match(costs[0].note,/^Supplies: 2 x AA batteries at \$1\.25 \(issue /);
+  await req(base+"/issues",a,payload);
+  assert.equal((await supplies()).length,2,"replay must not add cost twice");
   await req(base+"/issues",a,{...payload,ref:randomUUID(),qty:before},409);
   await req("/api/tickets/3/procurement/issues",a,{...payload,ref:randomUUID()},409);
   assert.equal((await req(base,a)).issues.length,2);

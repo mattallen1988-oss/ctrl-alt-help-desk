@@ -27,3 +27,5 @@ Use this when someone needs access to a system, such as ArcGIS, a records system
 **Issue consumables** takes supplies, such as batteries or cables, out of Snipe-IT inventory and writes the ticket number in the Snipe-IT note.
 
 After a successful issue, the help desk also adds a line such as `Help Desk ticket #42: 2 issued to Alicia Grant on 2026-12-05` to the consumable's own Notes field in Snipe-IT (once per ticket, never replacing existing notes). If that step fails, the item is still issued and the agent sees a warning to add the note by hand. The service account needs permission to edit consumables for this.
+
+If the consumable has a purchase cost in Snipe-IT, the issue also adds a cost to the ticket (quantity times unit cost, category hardware, note starting `Supplies:`). It counts in Reports > Costs by department under Parts and other, and in the budget numbers. Items with no purchase cost in Snipe-IT add no cost, so fill that field in. A cost is removed again if an admin later marks the issue Not issued. Merged tickets carry their costs to the main ticket.

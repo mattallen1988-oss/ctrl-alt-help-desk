@@ -40,6 +40,18 @@ export const requests = `SELECT p.id,p.ticket,p.kind,p.item,p.cents,p.category,p
   p.approver_email,p.approver_name,p.token_expires,p.remove_on,p.removal_ticket,p.removed,p.license_id,p.license_name,p.seat_id,
   COALESCE(u.name, p.approver_name || ' (' || p.approver_email || ')', p.approver_email) AS reviewerName,a.name AS requesterName,g.name AS grantedByName,r.name AS removedByName
   FROM purchase_approvals p LEFT JOIN users u ON u.id=p.reviewer JOIN users a ON a.id=p.requester LEFT JOIN users g ON g.id=p.granted_by LEFT JOIN users r ON r.id=p.removed_by`;
+/** Adds the issued stock to the ticket's costs, so it rolls up in the cost-by-department report. Once per issue. */
+function recordSupplyCost(ref:string,by:string){
+  const i=sqlite.prepare("SELECT * FROM consumable_issues WHERE ref=?").get(ref) as any;
+  if(!i||!i.unit_cost) return;
+  const tag=`(issue ${ref})`;
+  if(sqlite.prepare("SELECT 1 FROM ticket_costs WHERE ticket_id=? AND note LIKE ?").get(i.ticket,`%${tag}`)) return;
+  const each=`$${(i.unit_cost/100).toFixed(2)}`;
+  sqlite.prepare("INSERT INTO ticket_costs(ticket_id,cents,note,by_name,created,category) VALUES(?,?,?,?,?,?)")
+    .run(i.ticket,i.unit_cost*i.qty,`Supplies: ${i.qty} x ${i.name} at ${each} ${tag}`.slice(0,200),by,now(),"hardware");
+}
+function removeSupplyCost(ref:string){ sqlite.prepare("DELETE FROM ticket_costs WHERE note LIKE ?").run(`%(issue ${ref})`); }
+
 export function registerProcurement(app: Express, auth: RequestHandler) {
   const base="/api/tickets/:id/procurement";
   app.use(base, auth, (req,res,next) => {
@@ -139,7 +151,7 @@ export function registerProcurement(app: Express, auth: RequestHandler) {
     if(matches.length!==1) return res.status(409).json({message:"A unique Snipe-IT user must match the ticket requester's email. No stock was issued."});
     if(qty>stock.remaining) return res.status(409).json({message:`Only ${stock.remaining} available. No stock was issued.`});
     const who=matches[0];
-    const r=sqlite.prepare("INSERT OR IGNORE INTO consumable_issues(ref,ticket,item,name,qty,recipient,recipient_name,actor,created,status) VALUES(?,?,?,?,?,?,?,?,?,'Sending')").run(ref,t.id,item,stock.name,qty,who.id,who.name,req.user!.id,now());
+    const r=sqlite.prepare("INSERT OR IGNORE INTO consumable_issues(ref,ticket,item,name,qty,recipient,recipient_name,actor,created,status,unit_cost) VALUES(?,?,?,?,?,?,?,?,?,'Sending',?)").run(ref,t.id,item,stock.name,qty,who.id,who.name,req.user!.id,now(),stock.costCents);
     if(!r.changes) return res.status(409).json({message:"An existing checkout must be checked before issuing again."});
     try {
       await snipeit.checkout(item,who.id,qty,`Help Desk ticket #${t.id} | issue ${ref}`);
@@ -149,6 +161,7 @@ export function registerProcurement(app: Express, auth: RequestHandler) {
       return res.status(409).json({message:rejected?`Snipe-IT rejected this checkout: ${(e as Error).message}`:"Checkout not confirmed. Check Snipe-IT history for the issue reference before retrying."});
     }
     sqlite.prepare("UPDATE consumable_issues SET status='Issued' WHERE ref=?").run(ref);
+    recordSupplyCost(ref,req.user!.name);
     // Record the ticket number in the consumable's Notes in Snipe-IT. A failure here never undoes the issue.
     let noteWarning="";
     try { await snipeit.addConsumableNote(item,t.id,`Help Desk ticket #${t.id}: ${qty} issued to ${who.name} on ${now().slice(0,10)}`); }
@@ -161,6 +174,7 @@ export function registerProcurement(app: Express, auth: RequestHandler) {
     if(status!=="Issued" && status!=="Not issued") return res.status(400).json({message:"Invalid result."});
     const r=sqlite.prepare(`UPDATE consumable_issues SET status=?,verified_by=?,verified_at=? WHERE ref=? AND ticket=? AND
       (status='Verify in Snipe-IT' OR (status='Sending' AND created<?))`).run(status,req.user!.id,now(),req.params.ref,req.params.id,new Date(Date.now()-120000).toISOString());
+    if(r.changes) { if(status==="Issued") recordSupplyCost(String(req.params.ref),req.user!.name); else removeSupplyCost(String(req.params.ref)); }
     if(!r.changes) return res.status(409).json({message:"Check the current status. In-flight requests need two minutes before reconciliation."});
     res.json({ok:true});
   });

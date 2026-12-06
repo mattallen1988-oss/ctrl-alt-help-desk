@@ -36,7 +36,7 @@ const seats = { 61: [{ id: 601, assigned_user: null, assigned_asset: null }, { i
 const free = (id) => seats[id].filter((x) => !x.assigned_user && !x.assigned_asset).length;
 const labels = [{ id: 1, name: "Ready to Deploy", type: "deployable" }, { id: 2, name: "Deployed", type: "deployable" }, { id: 3, name: "Out for Repair", type: "undeployable" }, { id: 4, name: "Retired", type: "archived" }];
 const notes = [];
-const stock=[{id:41,name:"AA batteries",remaining:24},{id:42,name:"Black toner cartridge",remaining:3}];
+const stock=[{id:41,name:"AA batteries",remaining:24,purchase_cost:"1.25"},{id:42,name:"Black toner cartridge",remaining:3,purchase_cost:"$89.99"}];
 const checkouts=[];
 
 function send(res, code, body) {
