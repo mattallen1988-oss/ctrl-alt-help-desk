@@ -279,8 +279,10 @@ export function registerGovernance(app: Express, agent: RequestHandler, admin: R
   app.get("/api/restore", admin, wrap(() => ({ pending: staged(), maxMb: MAX_RESTORE / 1048576 })));
   app.delete("/api/restore", admin, wrap((req) => { fs.rmSync(path.join(DATA_DIR, "restore.pending"), { recursive: true, force: true }); audit(req.user, "restore.cancel", "", req.ip); return { ok: true }; }));
   app.post("/api/restore", admin, express.raw({ type: "application/octet-stream", limit: MAX_RESTORE }), wrap((req) => {
-    const upload: unknown = req.body;
-    if (!Buffer.isBuffer(upload) || !upload.length) throw err(400, "Upload a backup file made by this app (a .tar.gz)");
+    const raw: unknown = req.body;
+    const upload = Buffer.isBuffer(raw) ? Buffer.from(raw) : Buffer.alloc(0);
+    const uploadSize = upload.byteLength;
+    if (uploadSize === 0) throw err(400, "Upload a backup file made by this app (a .tar.gz)");
     const work = fs.mkdtempSync(path.join(DATA_DIR, "restore-work-"));
     try {
       const file = path.join(work, "in.tar.gz"); fs.writeFileSync(file, upload);
@@ -309,7 +311,7 @@ export function registerGovernance(app: Express, agent: RequestHandler, admin: R
       const pending = path.join(DATA_DIR, "restore.pending");
       fs.rmSync(pending, { recursive: true, force: true });
       fs.renameSync(out, pending);
-      audit(req.user, "restore.stage", `${upload.length} bytes`, req.ip);
+      audit(req.user, "restore.stage", `${uploadSize} bytes`, req.ip);
       return { pending: true, message: "The backup was checked and is ready. Restart the app to apply it. Your current data is kept in a before-restore folder." };
     } finally { fs.rmSync(work, { recursive: true, force: true }); }
   }));
