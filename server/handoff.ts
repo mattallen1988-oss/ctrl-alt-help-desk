@@ -55,7 +55,7 @@ export function registerHandoff(app: Express, agent: RequestHandler) {
     const soon = new Date(Date.now() + 86400000);
     const to = new Set<number>();
     for (const at of [new Date(), soon]) for (const role of ["primary", "backup"] as const) { const x = onCallNow(p.data.team, role, at); if (x && x !== u.id) to.add(x); }
-    for (const uid of Array.from(to)) pushTo(uid, { title: "On-call handoff note", body: `${u.name}: ${p.data.body.slice(0, 120)}`, url: "./#/automation", tag: `handoff-${id}` });
+    for (const uid of Array.from(to)) pushTo(uid, { title: "On-call handoff note", body: `${u.name}: ${p.data.body.slice(0, 120)}`, url: "./#/automation", tag: `handoff-${id}` }, "handoff");
     res.status(201).json(view(sqlite.prepare("SELECT * FROM oncall_handoffs WHERE id=?").get(id) as Row));
   });
 

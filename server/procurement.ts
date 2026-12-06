@@ -28,7 +28,7 @@ async function approvalAlert(id:number,reviewerId:number,from:string){
   if(!a) return;
   const who=userStore.get(reviewerId)?.name??"Reviewer";
   const what=a.kind==="permission"?`${a.access_level} access to ${a.item} for ${a.for_user}`:`${a.item} ($${(a.cents/100).toFixed(2)})`;
-  pushTo(reviewerId,{title:"Approval needed",body:`${what} (ticket #${a.ticket})`,url:"./#/approvals",tag:`approval-${id}`});
+  pushTo(reviewerId,{title:"Approval needed",body:`${what} (ticket #${a.ticket})`,url:"./#/approvals",tag:`approval-${id}`},"approval");
   if(!getSettings().teamsWebhookUrl) return;
   const base=appLink(`/tickets/${a.ticket}`);
   const acts=base?[{type:"Action.OpenUrl",title:"Open ticket to approve",url:base},{type:"Action.OpenUrl",title:"All my approvals",url:appLink("/approvals")}]:[];

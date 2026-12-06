@@ -316,7 +316,7 @@ async function createTicketFlow(
   const {t,duplicate}=saved;
   if (!duplicate) { try { applyRules(t.id, "created"); pageOnCall(t.id); } catch (e) { console.warn("[automation]", (e as Error).message); } }
   const full = ticketStore.get(t.id)!;
-  if (!duplicate && full.assigneeId && full.assigneeId !== actor.id) pushTo(full.assigneeId, { title: `New ticket #${full.id}`, body: full.subject, url: `./#/tickets/${full.id}`, tag: `ticket-${full.id}` });
+  if (!duplicate && full.assigneeId && full.assigneeId !== actor.id) pushTo(full.assigneeId, { title: `New ticket #${full.id}`, body: full.subject, url: `./#/tickets/${full.id}`, tag: `ticket-${full.id}` }, "assigned");
   if(!duplicate) mailCreated(ticketStore.raw(t.id)!);
   if(!duplicate) notifyTeams(full, source==="email"?"email_created":"created", { actor: source === "portal" || source==="email" ? undefined : actor.name, snippet: source==="email"?"":undefined });
   if (!duplicate && t.assetId) {
@@ -433,7 +433,7 @@ function updateTicketFlow(ticketId: number, patch: z.infer<typeof updateTicketSc
   if (next.team) changes.push(describeChange("Team", before.team, next.team));
   if (next.subject) changes.push("Subject updated");
   if (next.description !== undefined) changes.push("Description updated");
-  if (next.assigneeId && next.assigneeId !== actor.id) pushTo(next.assigneeId, { title: `Assigned to you: #${ticketId}`, body: next.subject ?? before.subject, url: `./#/tickets/${ticketId}`, tag: `ticket-${ticketId}` });
+  if (next.assigneeId && next.assigneeId !== actor.id) pushTo(next.assigneeId, { title: `Assigned to you: #${ticketId}`, body: next.subject ?? before.subject, url: `./#/tickets/${ticketId}`, tag: `ticket-${ticketId}` }, "assigned");
   if ("assigneeId" in next)
     changes.push(
       describeChange(

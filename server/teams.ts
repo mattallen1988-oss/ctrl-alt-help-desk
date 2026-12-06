@@ -1,3 +1,4 @@
+import { pushTicketEvent } from "./push";
 import crypto from "node:crypto";
 import { getSettings } from "./storage";
 import type { Ticket } from "@shared/schema";
@@ -145,6 +146,7 @@ export function notifyTeams(
   event: Exclude<TeamsEvent, "test">,
   extra?: { actor?: string; snippet?: string },
 ) {
+  pushTicketEvent(ticket, event, extra?.snippet);
   const s = getSettings();
   if (!s.teamsWebhookUrl) return;
   const enabled =

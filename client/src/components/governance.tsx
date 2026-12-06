@@ -146,6 +146,30 @@ export function GovernancePanel() {
 
 // ---------------------------------------------------------------- push (per user)
 const b64 = (s: string) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(Array.from(r).map((c) => c.charCodeAt(0))); };
+type PushPref = { key: string; label: string; help: string; enabled: boolean };
+function PushPrefs() {
+  const { toast } = useToast();
+  const prefs = useQuery<PushPref[]>({ queryKey: ["/api/push/prefs"] });
+  const set = useMutation({
+    mutationFn: (v: { event: string; enabled: boolean }) => api("PUT", "/api/push/prefs", v),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["/api/push/prefs"] }),
+    onError: (e: Error) => toast({ title: "Could not save", description: clean(e.message), variant: "destructive" }),
+  });
+  if (!prefs.data) return null;
+  return (
+    <div className="space-y-2 border-t pt-3" data-testid="push-prefs">
+      <p className="font-medium">Which alerts do you want?</p>
+      {prefs.data.map((p) => (
+        <label key={p.key} className="flex items-start gap-3">
+          <Switch checked={p.enabled} onCheckedChange={(v) => set.mutate({ event: p.key, enabled: v })} aria-label={p.label} data-testid={`switch-push-${p.key}`} />
+          <span><span className="block">{p.label}</span><span className="block text-xs text-muted-foreground">{p.help}</span></span>
+        </label>
+      ))}
+      <p className="text-xs text-muted-foreground">These settings follow you to every device you turned alerts on for.</p>
+    </div>
+  );
+}
+
 export function PushToggle() {
   const { toast } = useToast();
   const supported = typeof navigator !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && window.isSecureContext;
@@ -173,8 +197,9 @@ export function PushToggle() {
   return (
     <section className="max-w-xl space-y-2 rounded-md border p-4 text-sm" data-testid="push-toggle">
       <h2 className="flex items-center gap-2 font-semibold"><Bell className="size-4" /> Phone and desktop alerts</h2>
-      <p className="text-muted-foreground">Get a notification when a ticket is assigned to you, you are paged on call, or an approval needs you. Install the app first: in Chrome or Edge use Install app, on iPhone use Share, then Add to Home Screen.</p>
+      <p className="text-muted-foreground">Get a notification on this device for the events you pick below. Install the app first: in Chrome or Edge use Install app, on iPhone use Share, then Add to Home Screen.</p>
       {!supported ? <p>This browser or connection cannot receive alerts. They need HTTPS and a browser that supports push.</p> : <label className="flex items-center gap-2"><Switch checked={(status.data?.devices ?? 0) > 0} disabled={busy} onCheckedChange={(v) => (v ? on() : off())} data-testid="switch-push" /> Alerts on this account{status.data ? ` (${status.data.devices} device${status.data.devices === 1 ? "" : "s"})` : ""}</label>}
+      {(status.data?.devices ?? 0) > 0 ? <PushPrefs /> : null}
     </section>
   );
 }

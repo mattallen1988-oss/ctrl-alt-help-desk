@@ -167,7 +167,7 @@ function pageUser(ticketId: number, userId: number, escalated: boolean) {
   const u = userStore.get(userId);
   const t = ticketStore.get(ticketId);
   if (!u || !t) return;
-  pushTo(userId, { title: escalated ? "Escalated page" : "You are on call", body: `#${ticketId} ${t.subject}`, url: `./#/tickets/${ticketId}`, tag: `page-${ticketId}` });
+  pushTo(userId, { title: escalated ? "Escalated page" : "You are on call", body: `#${ticketId} ${t.subject}`, url: `./#/tickets/${ticketId}`, tag: `page-${ticketId}` }, "oncall");
   void phonePage(userId, ticketId, escalated ? "ESCALATED" : "On call", `#${ticketId} ${t.subject} (${t.priority})`);
   notifyTeams(t, escalated ? "escalated" : "oncall", { snippet: escalated ? `No response. Paging backup ${u.name}.` : `Paging on-call ${u.name} for ${t.team || "the help desk"}.` });
   if (mailReady() && u.email) {

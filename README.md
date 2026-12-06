@@ -709,7 +709,7 @@ These tools are in the left menu under Workspace.
 - On a ticket you can add parts and other costs, and an admin can place a legal hold.
 - Reports has date ranges, an SLA summary, a cost by department table, CSV downloads, and scheduled weekly or monthly report emails (a summary and a link; email sending must be on).
 - Backup downloads a tar.gz of the database and attachments. It contains your settings and secrets, so store it privately. Restore validates the file and stages it. It is applied the next time the service restarts, and the old data is kept in a before-restore folder.
-- Install the app from the browser (Install app, or Add to Home Screen on iPhone). Under Account, turn on alerts for assignments, on-call pages and approval requests. Push alerts require HTTPS.
+- Install the app from the browser (Install app, or Add to Home Screen on iPhone). Under Account, turn on alerts for assignments, on-call pages and approval requests. Push alerts require HTTPS. Once alerts are on for a device, a list under it lets each person choose which ones to get: ticket assigned to me, on-call pages, approvals waiting on me, on-call handoff notes, requester replied (on tickets assigned to you), SLA warnings and breaches (on tickets assigned to you), and new unassigned tickets (off by default because it can be busy). The choices belong to the person and apply to all of their devices.
 - Teams cards for approval requests have buttons that open the ticket. Teams webhooks cannot send a click back, so you still sign in to decide.
 
 ## Gantt and budgets
