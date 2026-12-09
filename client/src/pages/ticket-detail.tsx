@@ -21,6 +21,7 @@ import { AttachmentsCard, MajorIncidentCard, AccessHeldCard } from "@/components
 import { TicketWorkflows } from "@/components/workflows";
 import { TicketOps } from "@/components/ticket-ops";
 import { MergeDialog } from "@/components/merge";
+import { WatchersCard } from "@/components/watchers";
 import { Suggestions,DeviceSupport,RequesterDetails } from "@/components/workspace-tools";
 import { RelatedPanel } from "@/components/related-tickets";
 import {
@@ -487,6 +488,7 @@ export default function TicketDetailPage() {
         <aside className="border-t p-4 md:p-6 lg:border-l lg:border-t-0">
         <fieldset disabled={merged} className="min-w-0 space-y-5 disabled:opacity-70" data-testid="fieldset-properties">
           <RequesterDetails key={`c${t.id}`} ticket={{phone:t.phone,department:t.department,workShift:t.workShift}} saving={patch.isPending} save={(c,done)=>patch.mutate(c,{onSuccess:done})}/>
+          <WatchersCard key={`w${t.id}`} ticketId={t.id} />
           <DeviceSupport key={t.id} id={t.id}/>
           <TicketOps key={`ops${t.id}`} ticket={t} snipeit={!!cfg?.snipeit} />
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">

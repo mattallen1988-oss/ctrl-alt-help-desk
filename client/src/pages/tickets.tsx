@@ -21,6 +21,7 @@ const VIEWS: Record<string, { title: string; description: string }> = {
   myteams: { title: "My teams", description: "Open tickets routed to support teams you belong to" },
   unassigned: { title: "Unassigned", description: "Nobody owns these yet" },
   breaching: { title: "SLA at risk", description: "Breached, or due within the warning window" },
+  watching: { title: "Watching", description: "Open tickets you follow without owning them" },
   snoozed: { title: "Snoozed", description: "Open tickets set aside until a date or until the requester replies" },
   resolved: { title: "Resolved", description: "Resolved and closed tickets" },
   all: { title: "All tickets", description: "Every ticket, newest activity first" },

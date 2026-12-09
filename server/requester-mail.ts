@@ -34,6 +34,17 @@ function deliver(main: Ticket, kind: string, build: (t: Ticket) => { subject: st
   }
 }
 
+/** Outside people copied on a ticket. They get replies and the resolution notice, without the requester's links. */
+export const ccList = (mainId: number) => (sqlite.prepare("SELECT email FROM ticket_watchers WHERE ticket_id=? AND email<>''").all(mainId) as { email: string }[]).map((r) => r.email);
+function deliverCc(main: Ticket, kind: string, subject: string, heading: string, blocks: string[]) {
+  if (!mailReady()) return;
+  const requesters = new Set(audience(main).map(([e]) => e));
+  for (const email of ccList(main.id)) {
+    if (requesters.has(email.toLowerCase())) continue;
+    void sendMail([email], `${subjectTag(main.id)} ${subject}`, layout(heading, blocks, undefined, `You are copied on request #${main.id} from ${getSettings().appName}. Reply to this email to add to it. Keep ${subjectTag(main.id)} in the subject.`), kind + "-cc");
+  }
+}
+
 /** Sources with a real person behind them. Snipe-IT alerts, recurring tickets and reviews have no requester to email. */
 const PEOPLE = new Set(["portal", "agent", "email", "api", "teams"]);
 
@@ -57,6 +68,7 @@ export function mailReply(mainId: number, body: string, agentName: string) {
     blocks: [body],
     label: "View the conversation",
   }));
+  deliverCc(main, "reply", `Re: ${main.subject}`, `${agentName} replied to request #${main.id}`, [body]);
 }
 
 export function mailResolved(mainId: number, note?: string) {
@@ -73,6 +85,7 @@ export function mailResolved(mainId: number, note?: string) {
     ],
     label: "Rate this request",
   }));
+  deliverCc(main, "resolved", `Resolved: ${main.subject}`, `Request #${main.id} is resolved`, [...(note ? [note] : []), "The requester can reopen it if the problem is not fixed."]);
 }
 
 /** Removes quoted history and signatures from an email reply so only the new text is kept. */

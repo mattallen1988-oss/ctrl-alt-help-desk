@@ -105,6 +105,17 @@ CREATE TABLE IF NOT EXISTS comments (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_comments_ticket ON comments(ticket_id);
+CREATE TABLE IF NOT EXISTS ticket_watchers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ticket_id INTEGER NOT NULL,
+  user_id INTEGER,
+  email TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL,
+  added_by TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS watchers_user ON ticket_watchers(ticket_id, user_id) WHERE user_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS watchers_email ON ticket_watchers(ticket_id, lower(email)) WHERE email<>'';
 CREATE TABLE IF NOT EXISTS ticket_snoozes (
   ticket_id INTEGER PRIMARY KEY,
   until_date TEXT,
@@ -430,7 +441,7 @@ export const sessionStore = {
 /** A snoozed ticket wakes at 6 AM on its date, so "today" for snoozing purposes starts at 6 AM local time. */
 export const wakeDay = () => new Date(Date.now() - 6 * 3600000).toLocaleDateString("en-CA");
 export type TicketFilter = {
-  view?: "open" | "mine" | "myteams" | "unassigned" | "breaching" | "resolved" | "all" | "snoozed";
+  view?: "open" | "mine" | "myteams" | "unassigned" | "breaching" | "resolved" | "all" | "snoozed" | "watching";
   type?: string;
   team?: string;
   category?: string;
@@ -481,6 +492,9 @@ export const ticketStore = {
         break;
       case "mine":
         conds.push(open, eq(tickets.assigneeId, f.userId ?? -1));
+        break;
+      case "watching":
+        conds.push(open, sql`EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = ${tickets.id} AND w.user_id = ${f.userId ?? -1})`);
         break;
       case "unassigned":
         conds.push(open, isNull(tickets.assigneeId));
@@ -625,6 +639,7 @@ export const ticketStore = {
       resolvedWeek: row.resolvedWeek ?? 0,
       breaching: row.breaching ?? 0,
       snoozed: snoozedCount,
+      watching: (sqlite.prepare("SELECT COUNT(*) c FROM ticket_watchers w JOIN tickets t ON t.id=w.ticket_id WHERE w.user_id=? AND t.status IN ('new','open','pending')").get(userId) as { c: number }).c,
       myTeams: (() => {
         const mine = getSettings().supportTeams.filter((t) => t.members.includes(userId)).map((t) => t.name);
         if (!mine.length) return 0;

@@ -32,6 +32,7 @@ export const PUSH_EVENTS = [
   { key: "approval", label: "Approvals waiting on me", help: "A purchase or permission request needs your decision.", on: true },
   { key: "handoff", label: "On-call handoff notes", help: "The person going off shift left a note for you.", on: true },
   { key: "requester_reply", label: "Requester replied", help: "A requester answers on a ticket assigned to you.", on: true },
+  { key: "watching", label: "Tickets I am watching", help: "Replies, notes, assignment and resolution on tickets you watch.", on: true },
   { key: "break_glass", label: "Break-glass account used", help: "Admins only in practice: an emergency administrator account signed in.", on: true },
   { key: "snooze_end", label: "Snoozed tickets coming back", help: "A ticket you snoozed or own wakes up, by date or because the requester replied.", on: true },
   { key: "sla", label: "SLA warnings and breaches", help: "A ticket assigned to you is close to or past its target.", on: true },
@@ -61,8 +62,25 @@ export function pushTo(userId: number, payload: PushPayload, event: PushEvent) {
 }
 
 /** Alerts driven by ticket events: requester replies, SLA problems and unassigned arrivals. Never throws. */
-export function pushTicketEvent(t: { id: number; subject: string }, event: string, snippet?: string) {
+const WATCH_LABELS: Record<string, string> = { reply: "Requester replied", assigned: "Assigned", resolved: "Resolved", reopened: "Reopened", sla_breach: "SLA missed", major: "Major incident", note: "New internal note", agent_reply: "Technician replied" };
+/** Alerts people watching a ticket. Skips the person who did it and the assignee, who already get their own alerts. */
+export function pushToWatchers(t: { id: number; subject: string }, event: string, snippet?: string, actorName?: string) {
   try {
+    const label = WATCH_LABELS[event];
+    if (!label) return;
+    const assignee = (sqlite.prepare("SELECT assignee_id a FROM tickets WHERE id=?").get(t.id) as { a: number | null } | undefined)?.a ?? -1;
+    const rows = sqlite.prepare("SELECT w.user_id id, u.name FROM ticket_watchers w JOIN users u ON u.id=w.user_id WHERE w.ticket_id=? AND u.active=1").all(t.id) as { id: number; name: string }[];
+    for (const w of rows) {
+      if (w.id === assignee && (event === "reply" || event === "sla_breach")) continue;
+      if (actorName && w.name === actorName) continue;
+      pushTo(w.id, { title: `${label} on #${t.id}`, body: (snippet || t.subject).slice(0, 120), url: `./#/tickets/${t.id}`, tag: `watch-${t.id}` }, "watching");
+    }
+  } catch (e) { console.warn("[push]", (e as Error).message); }
+}
+
+export function pushTicketEvent(t: { id: number; subject: string }, event: string, snippet?: string, actorName?: string) {
+  try {
+    pushToWatchers(t, event, snippet, actorName);
     if (event === "reply" || event === "reopened") wakeTicket(t.id, "The requester replied");
     const row = sqlite.prepare("SELECT assignee_id a FROM tickets WHERE id=?").get(t.id) as { a: number | null } | undefined;
     const url = `./#/tickets/${t.id}`;

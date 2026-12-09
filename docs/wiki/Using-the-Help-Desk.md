@@ -115,6 +115,17 @@ A break-glass account is a local administrator login you keep for emergencies, f
 
 The report covers what the audit log and ticket history record. Not every action in the app is logged, so it shows sign-ins plus ticket replies, notes, settings changes, user changes and similar logged events, not every click.
 
+## Watchers and CC
+
+Every ticket has a Watchers and CC card in the right column.
+
+- **Watch:** select Watch to follow a ticket you do not own. You get a browser alert for requester replies, technician replies, internal notes, assignment, reopening, resolution, SLA misses and major incidents, except for things you did yourself. Switch it on or off under Account with "Tickets I am watching". Your followed tickets are listed under Watching in the sidebar.
+- **Add staff:** choose another agent to add them as a watcher.
+- **CC by email:** type an email address, for example a chief or supervisor. They get a copy of each technician reply and the resolution notice, and can reply by email to add to the ticket. Internal notes are never sent. A CC never receives the requester's status link, so they cannot reopen, rate or view the ticket in the portal.
+- A ticket can have up to 15 watchers and copied people. The requester cannot be added as a CC. Adds and removals are noted on the ticket and in the audit log.
+
+Copies go out only when email sending is set up, and only for technician replies. Copied people are not told about notes, status changes other than resolution, or the original request.
+
 ## Manager dashboard
 
 Manager dashboard (sidebar, next to Reports) gives a manager one page to read in a few minutes. It needs View access to Reports and has a Print button. Pick the last 7, 30 or 90 days. Every figure is compared with the same length of time before it.

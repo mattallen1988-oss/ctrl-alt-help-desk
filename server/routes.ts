@@ -30,13 +30,14 @@ import { registerDiagnostics } from "./diagnostics";
 import { registerKnowledge, kbTeamsReply } from "./knowledge";
 import { registerGovernance } from "./governance";
 import { registerItarianImport } from "./itarian-import";
-import { registerPush, pushTo } from "./push";
+import { registerPush, pushTo, pushToWatchers } from "./push";
 import { registerSnooze, clearSnooze, snoozeFor } from "./snooze";
 import { registerAssetLife } from "./assetlife";
 import { registerItsm } from "./itsm";
 import { registerPlanning, seedPlanningDemo } from "./planning";
 import { registerQuotes } from "./quotes";
 import { registerApprovers } from "./approvers";
+import { registerWatchers, isCc, ccName } from "./watchers";
 import { registerBreakGlass, breakGlassSignedIn } from "./breakglass";
 import { registerPublicSafety } from "./publicsafety";
 import { registerTemplates, buildFromTemplate, templateInput } from "./templates";
@@ -350,12 +351,13 @@ async function emailIntake(input: Parameters<typeof createTicketFlow>[0], receip
   const sender = input.requesterEmail.toLowerCase();
   if (t) {
     const main = mainTicket(t);
-    const allowed = [t.requesterEmail, main.requesterEmail].some((e) => e && e.toLowerCase() === sender);
+    const cc = isCc(main.id, sender);
+    const allowed = cc || [t.requesterEmail, main.requesterEmail].some((e) => e && e.toLowerCase() === sender);
     if (allowed && main.status !== "closed") {
       const body = stripQuoted(input.description) || "(The email reply had no new text.)";
       const added = sqlite.transaction(() => {
         if (sqlite.prepare("SELECT 1 FROM email_receipts WHERE mailbox=? AND message_key=?").get(receipt.mailbox, receipt.key)) return false;
-        commentStore.add({ ticketId: main.id, kind: "reply", authorId: null, authorName: name, body, minutes: 0, mergedFrom: main.id === t.id ? null : t.id });
+        commentStore.add({ ticketId: main.id, kind: "reply", authorId: null, authorName: cc ? `${ccName(main.id, sender)} (CC)` : name, body, minutes: 0, mergedFrom: main.id === t.id ? null : t.id });
         sqlite.prepare("INSERT INTO email_receipts VALUES(?,?,?)").run(receipt.mailbox, receipt.key, main.id);
         return true;
       }).immediate();
@@ -591,6 +593,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerApprovers(app, requireAgent, requireAdmin);
   registerSnooze(app, requireAgent);
   registerBreakGlass(app, requireAdmin);
+  registerWatchers(app, requireAgent);
   registerPublicSafety(app, requireAgent, requireAdmin);
   registerWallboard(app, requireAgent);
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });
@@ -818,6 +821,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (Object.keys(patch).length) updateTicketFlow(t.id, patch, { id: req.user!.id, name: req.user!.name }, resolving ? { resolvedNote: body.body } : {});
       else ticketStore.update(t.id, {});
       if (body.kind === "reply" && !resolving) mailReply(t.id, body.body, req.user!.name);
+      if ((body.kind === "reply" && !resolving) || body.kind === "note") pushToWatchers({ id: t.id, subject: t.subject }, body.kind === "note" ? "note" : "agent_reply", body.body, req.user!.name);
       res.status(201).json(c);
     } catch (e) {
       next(e);

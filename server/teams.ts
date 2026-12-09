@@ -147,7 +147,7 @@ export function notifyTeams(
   event: Exclude<TeamsEvent, "test">,
   extra?: { actor?: string; snippet?: string },
 ) {
-  pushTicketEvent(ticket, event, extra?.snippet);
+  pushTicketEvent(ticket, event, extra?.snippet, extra?.actor);
   const s = getSettings();
   if (!s.teamsWebhookUrl) return;
   const enabled =
