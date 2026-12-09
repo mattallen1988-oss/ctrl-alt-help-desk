@@ -21,6 +21,7 @@ const VIEWS: Record<string, { title: string; description: string }> = {
   myteams: { title: "My teams", description: "Open tickets routed to support teams you belong to" },
   unassigned: { title: "Unassigned", description: "Nobody owns these yet" },
   breaching: { title: "SLA at risk", description: "Breached, or due within the warning window" },
+  snoozed: { title: "Snoozed", description: "Open tickets set aside until a date or until the requester replies" },
   resolved: { title: "Resolved", description: "Resolved and closed tickets" },
   all: { title: "All tickets", description: "Every ticket, newest activity first" },
 };
@@ -296,6 +297,7 @@ export default function TicketsPage() {
                       <div className={`truncate ${t.status === "new" ? "font-semibold" : "font-medium"}`}>
                         {t.major ? <span className="mr-1.5 rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-semibold text-white" data-testid={`badge-major-${t.id}`}>Major incident</span> : null}
                         {t.linkedMajor ? <span className="mr-1.5 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-medium text-red-800 dark:bg-red-500/15 dark:text-red-300">Linked to #{t.linkedMajor}</span> : null}
+                        {t.snooze ? <span className="mr-1.5 rounded bg-indigo-100 px-1.5 py-0.5 text-[11px] font-medium text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300" data-testid={`badge-snoozed-${t.id}`}>{t.snooze.until ? `Snoozed until ${t.snooze.until}` : "Snoozed until reply"}</span> : null}
                         {t.subject}
                       </div>
                       <div className="mb-0.5 mt-0.5 flex items-center gap-2 sm:hidden">

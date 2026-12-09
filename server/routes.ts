@@ -31,6 +31,7 @@ import { registerKnowledge, kbTeamsReply } from "./knowledge";
 import { registerGovernance } from "./governance";
 import { registerItarianImport } from "./itarian-import";
 import { registerPush, pushTo } from "./push";
+import { registerSnooze, clearSnooze, snoozeFor } from "./snooze";
 import { registerAssetLife } from "./assetlife";
 import { registerItsm } from "./itsm";
 import { registerPlanning, seedPlanningDemo } from "./planning";
@@ -455,6 +456,7 @@ function updateTicketFlow(ticketId: number, patch: z.infer<typeof updateTicketSc
   }
   const full = ticketStore.get(ticketId)!;
   if ("assigneeId" in next && next.assigneeId) notifyTeams(full, "assigned", { actor: actor.name });
+  if (next.status === "resolved" || next.status === "closed") clearSnooze(ticketId);
   if (next.status === "resolved" && before.status !== "resolved") {
     notifyTeams(full, "resolved", { actor: actor.name });
     if (!opts.quiet) mailResolved(ticketId, opts.resolvedNote);
@@ -586,6 +588,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerPlanning(app, requireAgent, requireAdmin);
   registerQuotes(app, requireAgent, requireAdmin);
   registerApprovers(app, requireAgent, requireAdmin);
+  registerSnooze(app, requireAgent);
   registerPublicSafety(app, requireAgent, requireAdmin);
   registerWallboard(app, requireAgent);
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });
@@ -723,7 +726,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       requesterEmail: q.requester || undefined,
       userId: req.user!.id,
     };
-    res.json(ticketStore.list(f));
+    const snoozes = snoozeFor();
+    res.json(ticketStore.list(f).map((t) => ({ ...t, snooze: snoozes.get(t.id) ?? null })));
   });
 
   app.post("/api/tickets", requireAgent, async (req, res, next) => {
@@ -752,6 +756,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const raw = ticketStore.raw(t.id)!;
     res.json({
       ticket: t,
+      snooze: snoozeFor().get(t.id) ?? null,
       comments: commentStore.list(t.id),
       statusLink: getSettings().publicUrl ? `${getSettings().publicUrl.replace(/\/+$/, "")}/#/status/${t.id}/${raw.accessKey}` : `/#/status/${t.id}/${raw.accessKey}`,
       related: t.requesterEmail

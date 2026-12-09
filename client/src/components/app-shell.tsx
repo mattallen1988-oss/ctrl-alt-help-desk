@@ -55,7 +55,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { Initials } from "./common";
 
-type Stats = { open: number; myTeams: number; teamTasks: number; unassigned: number; mine: number; urgent: number; resolvedWeek: number; breaching: number };
+type Stats = { open: number; myTeams: number; teamTasks: number; unassigned: number; mine: number; urgent: number; resolvedWeek: number; breaching: number; snoozed?: number };
 
 function useTheme() {
   const [dark, setDark] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
@@ -121,6 +121,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/queue/myteams", label: "My teams", icon: UsersRound, count: stats?.myTeams, test: "myteams" },
     { href: "/queue/unassigned", label: "Unassigned", icon: UserX, count: stats?.unassigned, test: "unassigned" },
     { href: "/queue/breaching", label: "SLA at risk", icon: AlarmClock, count: stats?.breaching, test: "breaching", alert: true },
+    { href: "/queue/snoozed", label: "Snoozed", icon: Moon, count: stats?.snoozed, test: "snoozed" },
     { href: "/queue/resolved", label: "Resolved", icon: CheckCheck, test: "resolved" },
     { href: "/queue/all", label: "All tickets", icon: Layers, test: "all" },
   ];

@@ -163,6 +163,7 @@ export type TicketWithAssignee = Omit<Ticket, "accessKey"> & {
   responseSla: SlaState;
   resolutionSla: SlaState;
   minutesSpent: number;
+  snooze?: { until: string | null; by: string; since: string } | null;
 };
 
 // ---------- Validation ----------

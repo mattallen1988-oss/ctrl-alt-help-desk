@@ -2,7 +2,7 @@
 // Reviewing never edits the ticket. A ticket comes back into the queue if it changes after it was reviewed or snoozed.
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
-import { sqlite, now } from "./storage";
+import { sqlite, now, wakeDay } from "./storage";
 import { audit } from "./audit";
 import { postTeamsCard, ticketUrl } from "./teams";
 
@@ -35,7 +35,8 @@ const SELECT = `SELECT t.id,t.subject,t.status,t.priority,t.team,t.category,t.re
   FROM tickets t LEFT JOIN users u ON u.id=t.assignee_id LEFT JOIN ticket_reviews r ON r.ticket_id=t.id WHERE t.merged_into IS NULL`;
 const RANK: Record<string, number> = { critical: 0, high: 1, normal: 2, low: 3 };
 
-function shape(r: Row, nowMs: number) {
+const snoozedIds = () => new Set((sqlite.prepare("SELECT ticket_id id FROM ticket_snoozes WHERE until_date IS NULL OR until_date > ?").all(wakeDay()) as { id: number }[]).map((x) => x.id));
+function shape(r: Row, nowMs: number, snoozedSet = new Set<number>()) {
   const open = r.status !== "resolved" && r.status !== "closed";
   const idle = Math.floor((nowMs - Date.parse(r.updated_at)) / DAY);
   const flags: string[] = [];
@@ -44,6 +45,7 @@ function shape(r: Row, nowMs: number) {
   if (open && idle >= STALE_DAYS) flags.push(`No update in ${idle} days`);
   if (open && r.status === "pending") flags.push("Waiting");
   if (!open && r.csat === -1) flags.push("Unhappy requester");
+  if (open && snoozedSet.has(r.id)) flags.push("Snoozed");
   const changed = !!r.rv_seen && r.updated_at > r.rv_seen;
   const snoozed = !!r.rv_snooze && r.rv_snooze > new Date(nowMs).toISOString() && !changed;
   const reviewed = !!r.rv_at && !changed && !r.rv_snooze;
@@ -57,10 +59,11 @@ function shape(r: Row, nowMs: number) {
 
 export function reviewQueue(opts: { all: boolean; team: string; showDone: boolean }) {
   const nowMs = Date.now(), weekAgo = new Date(nowMs - 7 * DAY).toISOString();
+  const sn = snoozedIds();
   const rows = (sqlite.prepare(SELECT + " AND (t.status IN ('new','open','pending') OR (t.csat=-1 AND t.resolved_at>=?))").all(weekAgo) as Row[])
     .filter((r) => !opts.team || r.team === opts.team)
-    .map((r) => shape(r, nowMs))
-    .filter((t) => (opts.all ? t.open : t.flags.length > 0));
+    .map((r) => shape(r, nowMs, sn))
+    .filter((t) => (opts.all ? t.open : t.flags.some((f) => f !== "Snoozed") && !t.flags.includes("Snoozed")));
   const done = rows.filter((t) => t.state !== "todo");
   const items = (opts.showDone ? rows : rows.filter((t) => t.state === "todo"))
     .sort((a, b) => Number(b.flags.includes("Past deadline")) - Number(a.flags.includes("Past deadline")) || (RANK[a.priority] ?? 9) - (RANK[b.priority] ?? 9) || b.idleDays - a.idleDays || a.id - b.id);

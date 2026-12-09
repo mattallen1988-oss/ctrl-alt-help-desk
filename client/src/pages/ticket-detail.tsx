@@ -42,6 +42,7 @@ import {
   Reply,
   UserCheck,
   CheckCircle2,
+  Moon,
 } from "lucide-react";
 import { Initials, PriorityLabel, SlaChip, StatusPill, TypeLabel, cap, fillTemplate, fmtDate, fmtMinutes, timeAgo } from "@/components/common";
 import { AssetPicker, type PickedAsset } from "@/components/snipe-pickers";
@@ -115,6 +116,30 @@ export default function TicketDetailPage() {
     onSuccess: invalidate,
     onError: (e: Error) => toast({ title: "Update failed", description: e.message, variant: "destructive" }),
   });
+
+  const [snoozeDate, setSnoozeDate] = useState("");
+  const snooze = useMutation({
+    mutationFn: (until: string | null) => api("POST", `/api/tickets/${ticketId}/snooze`, { until }),
+    onSuccess: () => {
+      setSnoozeDate("");
+      invalidate();
+    },
+    onError: (e: Error) => toast({ title: "Snooze failed", description: e.message, variant: "destructive" }),
+  });
+  const wake = useMutation({
+    mutationFn: () => api("DELETE", `/api/tickets/${ticketId}/snooze`),
+    onSuccess: invalidate,
+    onError: (e: Error) => toast({ title: "Could not wake ticket", description: e.message, variant: "destructive" }),
+  });
+  const inDays = (n: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const nextMonday = () => {
+    const n = (8 - new Date().getDay()) % 7 || 7;
+    return inDays(n);
+  };
 
   const send = useMutation({
     mutationFn: (status?: string) =>
@@ -233,6 +258,27 @@ export default function TicketDetailPage() {
                 <GitMerge /> Merge
               </Button>
             ) : null}
+            {!merged && t.status !== "resolved" && t.status !== "closed" && !(data as any).snooze ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" data-testid="button-snooze">
+                    <Moon /> Snooze
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>Hide from queues until</DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => snooze.mutate(inDays(1))} data-testid="snooze-tomorrow">Tomorrow</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => snooze.mutate(inDays(3))}>In 3 days</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => snooze.mutate(nextMonday())}>Next Monday</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => snooze.mutate(inDays(7))}>In 1 week</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => snooze.mutate(null)} data-testid="snooze-reply">Until the requester replies</DropdownMenuItem>
+                  <div className="flex items-center gap-1 p-2" onKeyDown={(e) => e.stopPropagation()}>
+                    <Input type="date" value={snoozeDate} min={inDays(1)} onChange={(e) => setSnoozeDate(e.target.value)} className="h-8" data-testid="input-snooze-date" />
+                    <Button size="sm" className="h-8" disabled={!snoozeDate} onClick={() => snooze.mutate(snoozeDate)}>Set</Button>
+                  </div>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
             {merged ? null : t.status !== "resolved" && t.status !== "closed" ? (
               <Button size="sm" onClick={() => patch.mutate({ status: "resolved" })} data-testid="button-resolve">
                 Resolve
@@ -246,6 +292,15 @@ export default function TicketDetailPage() {
         </div>
       </div>
 
+      {(data as any).snooze ? (
+        <div className="flex flex-wrap items-center gap-2 border-b bg-indigo-50 px-4 py-2 text-sm text-indigo-900 dark:bg-indigo-500/10 dark:text-indigo-200 md:px-6" data-testid="banner-snoozed">
+          <Moon className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 wrap-anywhere">
+            {(data as any).snooze.until ? `Snoozed until ${(data as any).snooze.until} at 6 AM` : "Snoozed until the requester replies"} by {(data as any).snooze.by}. The SLA clock keeps running.
+          </span>
+          <Button size="sm" variant="outline" className="h-7" onClick={() => wake.mutate()} data-testid="button-wake">Wake now</Button>
+        </div>
+      ) : null}
       {data.mergedInto ? (
         <div className="flex flex-wrap items-center gap-2 border-b bg-sky-50 px-4 py-2 text-sm text-sky-900 dark:bg-sky-500/10 dark:text-sky-200 md:px-6" data-testid="banner-merged">
           <GitMerge className="size-4 shrink-0" />

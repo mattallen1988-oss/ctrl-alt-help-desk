@@ -105,6 +105,13 @@ CREATE TABLE IF NOT EXISTS comments (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_comments_ticket ON comments(ticket_id);
+CREATE TABLE IF NOT EXISTS ticket_snoozes (
+  ticket_id INTEGER PRIMARY KEY,
+  until_date TEXT,
+  by_id INTEGER,
+  by_name TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -420,8 +427,10 @@ export const sessionStore = {
 };
 
 // ---------- Tickets ----------
+/** A snoozed ticket wakes at 6 AM on its date, so "today" for snoozing purposes starts at 6 AM local time. */
+export const wakeDay = () => new Date(Date.now() - 6 * 3600000).toLocaleDateString("en-CA");
 export type TicketFilter = {
-  view?: "open" | "mine" | "myteams" | "unassigned" | "breaching" | "resolved" | "all";
+  view?: "open" | "mine" | "myteams" | "unassigned" | "breaching" | "resolved" | "all" | "snoozed";
   type?: string;
   team?: string;
   category?: string;
@@ -463,7 +472,13 @@ export const ticketStore = {
   list(f: TicketFilter): TicketWithAssignee[] {
     const conds = [];
     const open = inArray(tickets.status, [...OPEN_STATUSES]);
+    const snoozed = sql`EXISTS (SELECT 1 FROM ticket_snoozes s WHERE s.ticket_id = ${tickets.id} AND (s.until_date IS NULL OR s.until_date > ${wakeDay()}))`;
+    // Snoozed tickets stay out of the working queues. Search, All tickets and the Snoozed view still show them.
+    if (["open", "mine", "myteams", "unassigned", "breaching", undefined].includes(f.view)) conds.push(sql`NOT ${snoozed}`);
     switch (f.view) {
+      case "snoozed":
+        conds.push(open, snoozed);
+        break;
       case "mine":
         conds.push(open, eq(tickets.assigneeId, f.userId ?? -1));
         break;
@@ -598,9 +613,10 @@ export const ticketStore = {
           SUM(CASE WHEN status IN ('new','open','pending') AND (
               (first_response_at IS NULL AND first_response_due <= ?) OR
               (status != 'pending' AND resolution_due <= ?)) THEN 1 ELSE 0 END) AS breaching
-        FROM tickets`,
+        FROM tickets WHERE NOT EXISTS (SELECT 1 FROM ticket_snoozes s WHERE s.ticket_id = tickets.id AND (s.until_date IS NULL OR s.until_date > ?))`,
       )
-      .get(userId, new Date(Date.now() - 7 * 864e5).toISOString(), ...Array(2).fill(new Date(Date.now() + getSettings().slaWarnMinutes * 60000).toISOString())) as Record<string, number | null>;
+      .get(userId, new Date(Date.now() - 7 * 864e5).toISOString(), ...Array(2).fill(new Date(Date.now() + getSettings().slaWarnMinutes * 60000).toISOString()), wakeDay()) as Record<string, number | null>;
+    const snoozedCount = (sqlite.prepare("SELECT COUNT(*) c FROM ticket_snoozes s JOIN tickets t ON t.id=s.ticket_id WHERE t.status IN ('new','open','pending') AND (s.until_date IS NULL OR s.until_date > ?)").get(wakeDay()) as { c: number }).c;
     return {
       open: row.open ?? 0,
       unassigned: row.unassigned ?? 0,
@@ -608,12 +624,13 @@ export const ticketStore = {
       urgent: row.urgent ?? 0,
       resolvedWeek: row.resolvedWeek ?? 0,
       breaching: row.breaching ?? 0,
+      snoozed: snoozedCount,
       myTeams: (() => {
         const mine = getSettings().supportTeams.filter((t) => t.members.includes(userId)).map((t) => t.name);
         if (!mine.length) return 0;
         const r = sqlite
-          .prepare(`SELECT COUNT(*) AS c FROM tickets WHERE status IN ('new','open','pending') AND team IN (${mine.map(() => "?").join(",")})`)
-          .get(...mine) as { c: number };
+          .prepare(`SELECT COUNT(*) AS c FROM tickets WHERE status IN ('new','open','pending') AND team IN (${mine.map(() => "?").join(",")}) AND NOT EXISTS (SELECT 1 FROM ticket_snoozes s WHERE s.ticket_id = tickets.id AND (s.until_date IS NULL OR s.until_date > ?))`)
+          .get(...mine, wakeDay()) as { c: number };
         return r.c;
       })(),
     };

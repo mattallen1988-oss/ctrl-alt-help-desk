@@ -374,6 +374,18 @@ Approvers (admin menu) is where you choose who can approve purchases and permiss
 
 On the Vendors page, press Add vendor and enter a name. Contact person, email, phone and notes are optional. The vendor shows up in the list and in the vendor drop-down when you add a quote or a contract. Saving the same name again updates its details, and quotes and contracts join the same entry whatever the capital letters. Open a vendor and press Edit details to change it, or Remove saved details to clear the contact info (its quotes and contracts stay).
 
+## Snooze tickets
+
+Use Snooze on a ticket when you are waiting on something and do not want it in your working queues. Choose Tomorrow, In 3 days, Next Monday, In 1 week, a date you pick, or Until the requester replies.
+
+1. Open the ticket and select Snooze.
+2. Pick when it should come back.
+3. The ticket leaves Open, Assigned to me, My teams, Unassigned, SLA at risk and the counts. It stays in All tickets and search, and it appears under Snoozed in the sidebar.
+4. It wakes at 6 AM on the chosen date, or as soon as the requester replies. A note is added to the ticket and the person who snoozed it and the assignee get an alert (switch "Snoozed tickets coming back" under Account).
+5. Select Wake now on the blue banner to bring it back early. Resolving a ticket clears the snooze.
+
+Snooze does not pause the SLA clock and does not change the status. The Weekly review leaves snoozed tickets out of its exceptions and marks them in All open mode.
+
 ## Manager dashboard
 
 Manager dashboard (sidebar, next to Reports) gives a manager one page to read in a few minutes. It needs View access to Reports and has a Print button. Pick the last 7, 30 or 90 days. Every figure is compared with the same length of time before it.

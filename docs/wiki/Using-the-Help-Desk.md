@@ -86,6 +86,18 @@ A window can last up to 14 days. Upcoming or running windows can be edited or ca
 
 Limits: windows apply to the whole help desk, not to one team, and no Teams message is sent when one starts. The SLA column on a ticket still counts down during a window and jumps back once it ends.
 
+## Snooze tickets
+
+Use Snooze on a ticket when you are waiting on something and do not want it in your working queues. Choose Tomorrow, In 3 days, Next Monday, In 1 week, a date you pick, or Until the requester replies.
+
+1. Open the ticket and select Snooze.
+2. Pick when it should come back.
+3. The ticket leaves Open, Assigned to me, My teams, Unassigned, SLA at risk and the counts. It stays in All tickets and search, and it appears under Snoozed in the sidebar.
+4. It wakes at 6 AM on the chosen date, or as soon as the requester replies. A note is added to the ticket and the person who snoozed it and the assignee get an alert (switch "Snoozed tickets coming back" under Account).
+5. Select Wake now on the blue banner to bring it back early. Resolving a ticket clears the snooze.
+
+Snooze does not pause the SLA clock and does not change the status. The Weekly review leaves snoozed tickets out of its exceptions and marks them in All open mode.
+
 ## Manager dashboard
 
 Manager dashboard (sidebar, next to Reports) gives a manager one page to read in a few minutes. It needs View access to Reports and has a Print button. Pick the last 7, 30 or 90 days. Every figure is compared with the same length of time before it.
