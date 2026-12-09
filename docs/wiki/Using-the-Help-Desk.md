@@ -98,6 +98,10 @@ Use Snooze on a ticket when you are waiting on something and do not want it in y
 
 Snooze does not pause the SLA clock and does not change the status. The Weekly review leaves snoozed tickets out of its exceptions and marks them in All open mode.
 
+## Retro theme
+
+Select the game controller button in the top bar to switch the staff screens to a classic desktop look: gray panels, raised buttons, navy title bar and square corners. Select it again to go back. The choice is saved per browser. The requester portal keeps the standard look.
+
 ## Manager dashboard
 
 Manager dashboard (sidebar, next to Reports) gives a manager one page to read in a few minutes. It needs View access to Reports and has a Print button. Pick the last 7, 30 or 90 days. Every figure is compared with the same length of time before it.

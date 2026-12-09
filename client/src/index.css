@@ -318,3 +318,76 @@
     inset: -1px;
   }
 }
+
+/* RETRO THEME: classic desktop look, switched on with the controller button in the header */
+html.retro, html.retro.dark {
+  --background: 0 0% 78%;
+  --foreground: 0 0% 0%;
+  --border: 0 0% 50%;
+  --card: 0 0% 75%;
+  --card-foreground: 0 0% 0%;
+  --card-border: 0 0% 50%;
+  --sidebar: 0 0% 75%;
+  --sidebar-foreground: 0 0% 0%;
+  --sidebar-border: 0 0% 50%;
+  --sidebar-primary: 240 100% 25%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 240 100% 25%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-ring: 240 100% 25%;
+  --popover: 0 0% 75%;
+  --popover-foreground: 0 0% 0%;
+  --popover-border: 0 0% 0%;
+  --primary: 240 100% 25%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 0 0% 75%;
+  --secondary-foreground: 0 0% 0%;
+  --muted: 0 0% 70%;
+  --muted-foreground: 0 0% 22%;
+  --accent: 240 100% 25%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 100% 35%;
+  --destructive-foreground: 0 0% 100%;
+  --input: 0 0% 50%;
+  --ring: 240 100% 25%;
+  --radius: 0px;
+  --font-sans: Tahoma, "MS Sans Serif", Verdana, "DejaVu Sans", sans-serif;
+  --font-mono: "Courier New", "DejaVu Sans Mono", monospace;
+  --button-outline: rgba(0, 0, 0, 0.6);
+  --elevate-1: rgba(0, 0, 0, 0.06);
+  --elevate-2: rgba(0, 0, 0, 0.14);
+  color-scheme: light;
+}
+html.retro body { font-family: var(--font-sans); }
+html.retro *, html.retro *::before, html.retro *::after { border-radius: 0 !important; }
+html.retro .bg-card, html.retro [role="dialog"], html.retro [role="menu"], html.retro [data-radix-popper-content-wrapper] > div {
+  border: 2px solid #000;
+  box-shadow: inset -1px -1px 0 #404040, inset 1px 1px 0 #fff, inset -2px -2px 0 #808080, inset 2px 2px 0 #dfdfdf;
+}
+html.retro button:not([role="checkbox"]):not([role="switch"]):not([role="tab"]):not([role="menuitem"]):not([data-sidebar="menu-button"]):not(.bg-transparent) {
+  box-shadow: inset -1px -1px 0 #404040, inset 1px 1px 0 #fff, inset -2px -2px 0 #808080, inset 2px 2px 0 #dfdfdf;
+}
+html.retro button:active:not([role="checkbox"]):not([role="switch"]) {
+  box-shadow: inset 1px 1px 0 #404040, inset -1px -1px 0 #fff;
+}
+html.retro input:not([type="checkbox"]):not([type="radio"]), html.retro textarea, html.retro select, html.retro [role="combobox"] {
+  background: #fff;
+  color: #000;
+  border: 2px solid #000;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #dfdfdf;
+}
+html.retro header {
+  background: linear-gradient(90deg, #000080, #1084d0);
+  color: #fff;
+  border-bottom: 2px solid #000;
+}
+html.retro header button { color: #fff; box-shadow: none; }
+html.retro header button:hover { background: rgba(255, 255, 255, 0.2); }
+html.retro h1, html.retro h2, html.retro h3 { letter-spacing: 0; }
+html.retro table { background: #fff; color: #000; }
+html.retro th { background: #c0c0c0; border-bottom: 2px solid #808080; }
+html.retro tr:hover td { background: #000080; color: #fff; }
+html.retro tr:hover td * { color: #fff !important; }
+html.retro a { text-decoration: underline; }
+html.retro ::-webkit-scrollbar { width: 16px; height: 16px; background: #dfdfdf; }
+html.retro ::-webkit-scrollbar-thumb { background: #c0c0c0; border: 2px solid #000; box-shadow: inset 1px 1px 0 #fff; }

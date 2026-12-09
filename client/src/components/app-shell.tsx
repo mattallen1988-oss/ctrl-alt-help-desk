@@ -35,6 +35,7 @@ import {
   Users,
   LogOut,
   Moon,
+  Gamepad2,
   Sun,
   Plus,
   ExternalLink,
@@ -62,7 +63,22 @@ function useTheme() {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
-  return { dark, toggle: () => setDark((d) => !d) };
+  const [retro, setRetro] = useState(() => {
+    try {
+      return localStorage.getItem("helpdesk-retro") === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    document.documentElement.classList.toggle("retro", retro);
+    try {
+      localStorage.setItem("helpdesk-retro", retro ? "1" : "0");
+    } catch {
+      /* storage blocked */
+    }
+  }, [retro]);
+  return { dark, toggle: () => setDark((d) => !d), retro, toggleRetro: () => setRetro((r) => !r) };
 }
 
 export function Logo({ name }: { name: string }) {
@@ -110,7 +126,7 @@ function MobileTabs({ stats, location, canTickets }: { stats?: Stats; location: 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, logout, can } = useAuth();
   const [location] = useLocation();
-  const { dark, toggle } = useTheme();
+  const { dark, toggle, retro, toggleRetro } = useTheme();
   const { data: stats } = useQuery<Stats>({ queryKey: ["/api/stats"], refetchInterval: 30000 });
   const { data: cfg } = useQuery<{ appName: string; helpUrl?: string }>({ queryKey: ["/api/public/config"] });
   const helpUrl = cfg?.helpUrl;
@@ -282,6 +298,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <SidebarTrigger data-testid="button-sidebar-toggle" />
             <div className="flex items-center gap-1">
               {can("wallboard") && <Button variant="ghost" size="icon" asChild aria-label="Open wallboard" title="Wallboard" data-testid="button-wallboard"><a href="#/wallboard" target="_blank" rel="noreferrer"><Monitor /></a></Button>}
+              <Button variant="ghost" size="icon" onClick={toggleRetro} aria-label={retro ? "Switch to standard theme" : "Switch to retro theme"} title={retro ? "Standard theme" : "Retro theme"} data-testid="button-retro">
+                <Gamepad2 />
+              </Button>
               <Button variant="ghost" size="icon" onClick={toggle} aria-label="Toggle dark mode" data-testid="button-theme">
                 {dark ? <Sun /> : <Moon />}
               </Button>
