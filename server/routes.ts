@@ -35,6 +35,7 @@ import { registerAssetLife } from "./assetlife";
 import { registerItsm } from "./itsm";
 import { registerPlanning, seedPlanningDemo } from "./planning";
 import { registerQuotes } from "./quotes";
+import { registerApprovers } from "./approvers";
 import { registerPublicSafety } from "./publicsafety";
 import { registerTemplates, buildFromTemplate, templateInput } from "./templates";
 import { registerRequester, requesterEmailOf, requesterProfile } from "./requester";
@@ -584,6 +585,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerPush(app, requireAgent);
   registerPlanning(app, requireAgent, requireAdmin);
   registerQuotes(app, requireAgent, requireAdmin);
+  registerApprovers(app, requireAgent, requireAdmin);
   registerPublicSafety(app, requireAgent, requireAdmin);
   registerWallboard(app, requireAgent);
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });

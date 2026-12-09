@@ -29,3 +29,7 @@ The Vendors page groups quotes and contracts by vendor name. Expand a row for th
 - There are no alerts before a quote expires.
 - Vendors are matched by name only (case does not matter).
 - Merging tickets moves quotes to the kept ticket.
+
+## Adding vendors without a quote
+
+On the Vendors page, press Add vendor and enter a name. Contact person, email, phone and notes are optional. The vendor shows up in the list and in the vendor drop-down when you add a quote or a contract. Saving the same name again updates its details, and quotes and contracts join the same entry whatever the capital letters. Open a vendor and press Edit details to change it, or Remove saved details to clear the contact info (its quotes and contracts stay).

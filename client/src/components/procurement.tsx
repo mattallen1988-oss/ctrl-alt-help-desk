@@ -49,8 +49,13 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
   const [apEmail,setApEmail]=useState(""),[apName,setApName]=useState(""),[removeOn,setRemoveOn]=useState(""),[link,setLink]=useState("");
   const [licQ,setLicQ]=useState(""),[lic,setLic]=useState("");
   const licenses=useQuery<License[]>({queryKey:["/api/access/licenses",{q:licQ}],enabled:mode==="grant"&&configured,staleTime:0});
-  const external=reviewer==="email";
-  const approver=()=>external?{approverEmail:apEmail,approverName:apName||undefined}:{reviewer:Number(reviewer)};
+  type Ap={id:number;userId:number|null;email:string;name:string;scope:string;maxCents:number|null};
+  const aps=useQuery<{restricted:boolean;approvers:Ap[]}>({queryKey:["/api/approvers"],enabled:mode==="approval"||mode==="permission"});
+  const restricted=!!aps.data?.restricted, kind=mode==="permission"?"permission":"purchase", askCents=Math.round(Number(cost)*100)||0;
+  const listed=(aps.data?.approvers??[]).filter(a=>(a.scope==="both"||a.scope===kind)&&(kind!=="purchase"||a.maxCents===null||askCents<=a.maxCents)&&!(a.userId&&a.userId===user?.id));
+  const pickedExt=reviewer.startsWith("ext:")?(aps.data?.approvers??[]).find(a=>"ext:"+a.id===reviewer):undefined;
+  const external=reviewer==="email"||!!pickedExt;
+  const approver=()=>pickedExt?{approverEmail:pickedExt.email,approverName:pickedExt.name}:external?{approverEmail:apEmail,approverName:apName||undefined}:{reviewer:Number(reviewer)};
   const stock=useQuery<Stock[]>({queryKey:[base+"/stock",{q:search}],enabled:mode==="stock"&&configured,staleTime:0});
   const selected=stock.data?.find(s=>String(s.id)===chosen), others=agents.filter(a=>a.active&&a.id!==user?.id);
   const submit=useMutation({
@@ -63,8 +68,9 @@ export function Procurement({ticket,email,name,agents,configured}:{ticket:number
   });
   function open(v:typeof mode){submit.reset();setNotice("");setLink("");setMode(v);}
   const post=(path:string,data:unknown)=>submit.mutate({path,data});
-  const approverFields=<><label className={field}>Approver<select className={control} required value={reviewer} onChange={e=>setReviewer(e.target.value)} data-testid="select-permission-approver"><option value="">Select an approver</option>{others.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}<option value="email">Someone else, by email (for example a supervisor)</option></select></label>
-    {external&&<div className="grid gap-3 sm:grid-cols-2"><label className={field}>Approver name<Input maxLength={120} value={apName} onChange={e=>setApName(e.target.value)} placeholder="e.g. Chief Smith" data-testid="input-approver-name"/></label><label className={field}>Approver email<Input type="email" required maxLength={200} value={apEmail} onChange={e=>setApEmail(e.target.value)} data-testid="input-approver-email"/></label><p className="text-xs text-muted-foreground sm:col-span-2">They get a one-time link to approve or decline. No help desk account needed.</p></div>}</>;
+  const approverFields=<><label className={field}>Approver<select className={control} required value={reviewer} onChange={e=>setReviewer(e.target.value)} data-testid="select-permission-approver"><option value="">Select an approver</option>{restricted?listed.map(a=><option key={a.id} value={a.userId?String(a.userId):"ext:"+a.id}>{a.name}{a.maxCents!==null&&kind==="purchase"?` (up to ${new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(a.maxCents/100)})`:""}</option>):<>{others.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}<option value="email">Someone else, by email (for example a supervisor)</option></>}</select></label>
+    {restricted&&!listed.length&&aps.isFetched&&<p className="text-xs text-destructive">No approver on the list can approve this{kind==="purchase"&&askCents?" amount":""}. An admin can add one under Approvers.</p>}
+    {external&&!pickedExt&&<div className="grid gap-3 sm:grid-cols-2"><label className={field}>Approver name<Input maxLength={120} value={apName} onChange={e=>setApName(e.target.value)} placeholder="e.g. Chief Smith" data-testid="input-approver-name"/></label><label className={field}>Approver email<Input type="email" required maxLength={200} value={apEmail} onChange={e=>setApEmail(e.target.value)} data-testid="input-approver-email"/></label><p className="text-xs text-muted-foreground sm:col-span-2">They get a one-time link to approve or decline. No help desk account needed.</p></div>}</>;
   return <section className="rounded-md border p-4 space-y-3" aria-label="Approvals and supplies">
     <h2 className="font-semibold text-sm">Approvals and supplies</h2>
     <div className="flex flex-wrap gap-2">

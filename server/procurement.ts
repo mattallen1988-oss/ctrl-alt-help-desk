@@ -12,6 +12,7 @@ import { audit } from "./audit";
 
 // Purchase request: item + estimate. Permission request: system + access level + who gets it (no cost).
 // The approver is another agent (reviewer) or someone without a login, such as a supervisor (approverEmail).
+import { approverProblem } from "./approvers";
 const who = {reviewer:z.number().int().positive().optional(), approverEmail:z.string().trim().toLowerCase().email().max(200).optional(), approverName:z.string().trim().max(120).optional()};
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const approval = z.discriminatedUnion("kind",[
@@ -86,6 +87,8 @@ export function registerProcurement(app: Express, auth: RequestHandler) {
       if(!q) return res.status(400).json({message:"That quote is not on this ticket."});
       vendor=q.vendor; quoteId=q.id;
     }
+    const problem=approverProblem(d.kind,d.kind==="purchase"?d.cents:0,{userId:d.reviewer,email:d.approverEmail});
+    if(problem) return res.status(400).json({message:problem});
     const removeOn=d.kind==="permission"&&d.removeOn?d.removeOn:null;
     if(removeOn&&removeOn<=today()) return res.status(400).json({message:"The removal date must be in the future."});
     const row={vendor,category:d.kind==="purchase"?d.category:"other",kind:d.kind,item:d.item,cents:d.kind==="purchase"?d.cents:0,access_level:d.kind==="permission"?d.level:null,for_user:d.kind==="permission"?d.forUser:null};

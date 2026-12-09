@@ -148,6 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const admin = [
     { href: "/settings", label: "Settings", icon: Settings },
     { href: "/agents", label: "Agents", icon: Users },
+    { href: "/approvers", label: "Approvers", icon: CheckCheck },
     { href: "/recurring", label: "Recurring tickets", icon: Repeat },
     { href: "/templates", label: "Ticket templates", icon: ClipboardList },
     { href: "/health", label: "System health", icon: HeartPulse },

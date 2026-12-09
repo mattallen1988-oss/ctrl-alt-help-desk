@@ -361,6 +361,19 @@ Weekly review (sidebar, under Tickets) replaces opening every ticket in its own 
 4. A reviewed or snoozed ticket leaves the list and comes back on its own if it changes afterwards. Show reviewed lists them again, and Undo clears the mark.
 5. Finish review shows the week in numbers and the notes you left. Copy text, Save review (kept as a record), or Save and post to Teams.
 
+## Approvers
+
+Approvers (admin menu) is where you choose who can approve purchases and permission requests.
+
+1. Open Approvers and press Add approver. Pick a help desk agent, or add a supervisor with no login by name and email (they approve from the emailed link).
+2. Choose what they can approve: purchases and permissions, purchases only, or permissions only. For purchases you can also set a dollar limit. Leave it blank for no limit.
+3. While the list is empty, any other agent can be chosen, as before. Once someone is on it, the approver drop-down on a ticket shows only the listed people who fit the request (the right type, and a limit that covers the amount). The server also refuses anyone else, so a hand-made request cannot get around the list.
+4. Remove everyone to go back to open choice. Changes are written to the audit log. People still cannot approve their own requests.
+
+## Adding vendors without a quote
+
+On the Vendors page, press Add vendor and enter a name. Contact person, email, phone and notes are optional. The vendor shows up in the list and in the vendor drop-down when you add a quote or a contract. Saving the same name again updates its details, and quotes and contracts join the same entry whatever the capital letters. Open a vendor and press Edit details to change it, or Remove saved details to clear the contact info (its quotes and contracts stay).
+
 ## Manager dashboard
 
 Manager dashboard (sidebar, next to Reports) gives a manager one page to read in a few minutes. It needs View access to Reports and has a Print button. Pick the last 7, 30 or 90 days. Every figure is compared with the same length of time before it.

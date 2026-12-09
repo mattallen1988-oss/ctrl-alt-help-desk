@@ -11,6 +11,8 @@ sqlite.exec(`
 CREATE TABLE IF NOT EXISTS quotes (id INTEGER PRIMARY KEY, ticket_id INTEGER NOT NULL, vendor TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', cents INTEGER NOT NULL, valid_until TEXT, note TEXT NOT NULL DEFAULT '', attachment_id INTEGER, by_name TEXT NOT NULL, created TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS quotes_ticket ON quotes(ticket_id);
 CREATE INDEX IF NOT EXISTS quotes_vendor ON quotes(vendor COLLATE NOCASE);
+CREATE TABLE IF NOT EXISTS vendors (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS vendors_name ON vendors(name COLLATE NOCASE);
 `);
 const hasCol = (t: string, c: string) => (sqlite.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).some((x) => x.name === c);
 if (!hasCol("purchase_approvals", "quote_id")) sqlite.exec("ALTER TABLE purchase_approvals ADD COLUMN quote_id INTEGER");
@@ -66,8 +68,9 @@ const body = z.object({
 
 function vendorRows() {
   const quotes = sqlite.prepare("SELECT * FROM quotes ORDER BY created, id").all() as Q[];
-  const map = new Map<string, { name: string; quotes: number; lastQuote: string | null; won: number; wonCents: number; lowest: number; contracts: number; contractCents: number }>();
-  const ent = (n: string) => { const k = n.trim().toLowerCase(); if (!map.has(k)) map.set(k, { name: n.trim(), quotes: 0, lastQuote: null, won: 0, wonCents: 0, lowest: 0, contracts: 0, contractCents: 0 }); return map.get(k)!; };
+  const map = new Map<string, { id: number | null; contact: string; email: string; phone: string; notes: string; name: string; quotes: number; lastQuote: string | null; won: number; wonCents: number; lowest: number; contracts: number; contractCents: number }>();
+  const ent = (n: string) => { const k = n.trim().toLowerCase(); if (!map.has(k)) map.set(k, { id: null, contact: "", email: "", phone: "", notes: "", name: n.trim(), quotes: 0, lastQuote: null, won: 0, wonCents: 0, lowest: 0, contracts: 0, contractCents: 0 }); return map.get(k)!; };
+  for (const d of sqlite.prepare("SELECT * FROM vendors").all() as { id: number; name: string; contact: string; email: string; phone: string; notes: string }[]) { const v = ent(d.name); v.id = d.id; v.contact = d.contact; v.email = d.email; v.phone = d.phone; v.notes = d.notes; }
   const perTicket = new Map<number, Q[]>();
   const add = (n: number, q: Q) => { const l = perTicket.get(n) ?? []; l.push(q); perTicket.set(n, l); };
   for (const q of quotes) { const v = ent(q.vendor); v.name = q.vendor.trim(); v.quotes++; v.lastQuote = q.created; add(q.ticket_id, q); }
@@ -112,6 +115,32 @@ export function registerQuotes(app: Express, agent: RequestHandler, admin: Reque
   }));
 
   app.get("/api/vendors", agent, wrap(() => vendorRows()));
+  const vendorBody = z.object({
+    name: z.string().trim().min(2, "Enter the vendor name").max(120),
+    contact: z.string().trim().max(120).default(""),
+    email: z.union([z.string().trim().email("Enter a valid email or leave it blank").max(200), z.literal("")]).default(""),
+    phone: z.string().trim().max(60).default(""),
+    notes: z.string().trim().max(500).default(""),
+  });
+  // Adds a vendor with no quote or contract needed. Saving a name that already exists updates its details.
+  app.post("/api/vendors", agent, wrap((req) => {
+    const b = vendorBody.safeParse(req.body);
+    if (!b.success) throw err(400, b.error.issues[0].message);
+    const d = b.data;
+    const known = (sqlite.prepare("SELECT vendor FROM quotes WHERE lower(vendor)=lower(?) ORDER BY id DESC LIMIT 1").get(d.name) as { vendor: string } | undefined)?.vendor ?? d.name;
+    const had = sqlite.prepare("SELECT id FROM vendors WHERE lower(name)=lower(?)").get(d.name) as { id: number } | undefined;
+    if (had) sqlite.prepare("UPDATE vendors SET contact=?,email=?,phone=?,notes=? WHERE id=?").run(d.contact, d.email, d.phone, d.notes, had.id);
+    else sqlite.prepare("INSERT INTO vendors(name,contact,email,phone,notes,created) VALUES(?,?,?,?,?,?)").run(known, d.contact, d.email, d.phone, d.notes, now());
+    audit(req.user, had ? "vendor.edit" : "vendor.add", known, req.ip);
+    return vendorRows().find((v) => v.name.toLowerCase() === known.toLowerCase());
+  }, 201));
+  // Removes the saved details only. Quotes and contracts keep the vendor in the list.
+  app.delete("/api/vendors/:id", agent, wrap((req) => {
+    const r = sqlite.prepare("DELETE FROM vendors WHERE id=? RETURNING name").get(Number(req.params.id)) as { name: string } | undefined;
+    if (!r) throw err(404, "Vendor not found");
+    audit(req.user, "vendor.remove", r.name, req.ip);
+    return { ok: true };
+  }));
   app.get("/api/vendors/detail", agent, wrap((req) => {
     const name = String(req.query.name ?? "").trim();
     if (!name) throw err(400, "name: Choose a vendor");
@@ -123,6 +152,6 @@ export function registerQuotes(app: Express, agent: RequestHandler, admin: Reque
   app.get("/api/export/vendors.csv", agent, (_req, res) => {
     const m = (c: number) => `$${(c / 100).toFixed(2)}`;
     res.setHeader("Content-Type", "text/csv; charset=utf-8"); res.setHeader("Content-Disposition", 'attachment; filename="vendors.csv"');
-    res.send("\ufeff" + toCsv(["Vendor", "Quotes", "Lowest quote count", "Purchases won", "Won total", "Contracts", "Contract cost", "Last quote"], vendorRows().map((v) => [v.name, v.quotes, v.lowest, v.won, m(v.wonCents), v.contracts, m(v.contractCents), v.lastQuote?.slice(0, 10) ?? ""])));
+    res.send("\ufeff" + toCsv(["Vendor", "Quotes", "Lowest quote count", "Purchases won", "Won total", "Contracts", "Contract cost", "Last quote", "Contact", "Email", "Phone"], vendorRows().map((v) => [v.name, v.quotes, v.lowest, v.won, m(v.wonCents), v.contracts, m(v.contractCents), v.lastQuote?.slice(0, 10) ?? "", v.contact, v.email, v.phone])));
   });
 }
