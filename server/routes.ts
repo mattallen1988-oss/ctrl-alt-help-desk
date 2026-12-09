@@ -37,6 +37,7 @@ import { registerItsm } from "./itsm";
 import { registerPlanning, seedPlanningDemo } from "./planning";
 import { registerQuotes } from "./quotes";
 import { registerApprovers } from "./approvers";
+import { registerBreakGlass, breakGlassSignedIn } from "./breakglass";
 import { registerPublicSafety } from "./publicsafety";
 import { registerTemplates, buildFromTemplate, templateInput } from "./templates";
 import { registerRequester, requesterEmailOf, requesterProfile } from "./requester";
@@ -589,6 +590,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerQuotes(app, requireAgent, requireAdmin);
   registerApprovers(app, requireAgent, requireAdmin);
   registerSnooze(app, requireAgent);
+  registerBreakGlass(app, requireAdmin);
   registerPublicSafety(app, requireAgent, requireAdmin);
   registerWallboard(app, requireAgent);
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });
@@ -638,6 +640,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
     }
     audit(u, "login", mfaEnabled(u.id) ? "Password and authenticator code" : "Password", ipOf(req));
+    breakGlassSignedIn(u, ipOf(req));
     const { token, expiresAt } = sessionStore.create(u.id);
     // Over HTTPS use the __Host- prefix so hosts that filter cookie names keep the session.
     res.cookie(req.secure ? "__Host-" + COOKIE : COOKIE, token, {

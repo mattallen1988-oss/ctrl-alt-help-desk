@@ -18,6 +18,7 @@ import ReportsPage from "@/pages/reports";
 import ManagerPage from "@/pages/manager";
 import ReviewPage from "@/pages/review";
 import ApproversPage from "@/pages/approvers";
+import BreakGlassPage from "@/pages/break-glass";
 import HealthPage from "@/pages/health";
 import OutagesPage from "@/pages/outages";
 import SettingsPage from "@/pages/settings";
@@ -81,6 +82,7 @@ function AgentRoutes() {
         <Route path="/account" component={AccountPage} />
         {isAdmin ? <Route path="/settings" component={SettingsPage} /> : null}
         {isAdmin ? <Route path="/approvers" component={ApproversPage} /> : null}
+        {isAdmin ? <Route path="/break-glass" component={BreakGlassPage} /> : null}
         {isAdmin ? <Route path="/agents" component={AgentsPage} /> : null}
         {isAdmin ? <Route path="/recurring" component={RecurringPage} /> : null}
         {isAdmin ? <Route path="/templates" component={TemplatesPage} /> : null}

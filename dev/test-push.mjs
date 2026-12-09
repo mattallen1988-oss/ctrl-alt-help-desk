@@ -31,7 +31,7 @@ try {
 
   await call("GET", "/api/push/prefs", undefined, null, 401);
   let prefs = await call("GET", "/api/push/prefs", undefined, samTok);
-  assert.equal(prefs.length, 8);
+  assert.equal(prefs.length, 9);
   assert.equal(prefs.find((p) => p.key === "assigned").enabled, true);
   assert.equal(prefs.find((p) => p.key === "unassigned").enabled, false);
   await call("PUT", "/api/push/prefs", { event: "nope", enabled: true }, samTok, 400);
