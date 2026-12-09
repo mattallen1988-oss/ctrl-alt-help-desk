@@ -17,7 +17,7 @@ const control = "flex h-10 w-full rounded-md border border-input bg-background p
 
 export default function BreakGlassPage() {
   const [days, setDays] = useState("90");
-  const { data } = useQuery<Report>({ queryKey: ["/api/break-glass?days=" + days] });
+  const { data } = useQuery<Report>({ queryKey: ["/api/break-glass?days=" + encodeURIComponent(days)] });
   const [pick, setPick] = useState("");
   const [msg, setMsg] = useState("");
   const [notes, setNotes] = useState<Record<number, string>>({});
@@ -30,7 +30,7 @@ export default function BreakGlassPage() {
   return (
     <div>
       <PageHeader title="Break-glass access" description="Emergency administrator accounts, every time they are used, and who reviewed it"
-        actions={<Button variant="outline" size="sm" asChild><a href={`/api/break-glass.csv?days=${days}`} data-testid="link-break-glass-csv"><Download /> Download CSV</a></Button>} />
+        actions={<Button variant="outline" size="sm" asChild><a href={`/api/break-glass.csv?days=${encodeURIComponent(days)}`} data-testid="link-break-glass-csv"><Download /> Download CSV</a></Button>} />
       <div className="max-w-5xl space-y-5 p-4 md:p-6">
         {msg && <p role="alert" className="text-sm text-destructive" data-testid="break-glass-error">{msg}</p>}
         {!!data?.unreviewed && (
@@ -70,7 +70,7 @@ export default function BreakGlassPage() {
         <section className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">Sign-ins and what was done</h2>
-            <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" aria-label="Time range" value={days} onChange={(e) => setDays(e.target.value)}>
+            <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" aria-label="Time range" value={days} onChange={(e) => setDays(String([30, 90, 180, 365].includes(Number(e.target.value)) ? Number(e.target.value) : 90))}>
               {[["30", "30 days"], ["90", "90 days"], ["180", "180 days"], ["365", "1 year"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </div>
