@@ -33,7 +33,6 @@ export const PUSH_EVENTS = [
   { key: "handoff", label: "On-call handoff notes", help: "The person going off shift left a note for you.", on: true },
   { key: "requester_reply", label: "Requester replied", help: "A requester answers on a ticket assigned to you.", on: true },
   { key: "watching", label: "Tickets I am watching", help: "Replies, notes, assignment and resolution on tickets you watch.", on: true },
-  { key: "break_glass", label: "Break-glass account used", help: "Admins only in practice: an emergency administrator account signed in.", on: true },
   { key: "snooze_end", label: "Snoozed tickets coming back", help: "A ticket you snoozed or own wakes up, by date or because the requester replied.", on: true },
   { key: "sla", label: "SLA warnings and breaches", help: "A ticket assigned to you is close to or past its target.", on: true },
   { key: "unassigned", label: "New unassigned tickets", help: "A ticket arrives with nobody assigned. Can be busy, so it starts off.", on: false },

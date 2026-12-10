@@ -206,7 +206,7 @@ export default function SettingsPage() {
           <Row label="Require two-step sign-in" hint="Agents who sign in with a password must use an authenticator app code. Microsoft sign-in is exempt because Entra ID enforces its own MFA. Turn it on for your own account first (Account page).">
             <Toggle checked={d.requireMfa} onChange={(v) => up("requireMfa", v)} label={d.requireMfa ? "Required for password sign-in" : "Optional"} testid="switch-require-mfa" />
           </Row>
-          <Row label="Password sign-in" hint="With Microsoft sign-in set up, limit passwords to admins so a local break-glass admin still works if Entra ID is down.">
+          <Row label="Password sign-in" hint="With Microsoft sign-in set up, limit passwords to admins so a local emergency admin still works if Entra ID is down.">
             <select className="flex h-9 w-full max-w-xs rounded-md border border-input bg-background px-3 text-sm" value={d.passwordLogin} onChange={(e) => up("passwordLogin", e.target.value as "all" | "admins")} data-testid="select-password-login">
               <option value="all">All agents</option>
               <option value="admins">Admins only (agents use Microsoft)</option>

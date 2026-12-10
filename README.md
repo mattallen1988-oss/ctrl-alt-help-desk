@@ -390,18 +390,6 @@ Snooze does not pause the SLA clock and does not change the status. The Weekly r
 
 Select the game controller button in the top bar to switch the staff screens to a classic desktop look: gray panels, raised buttons, navy title bar and square corners. Select it again to go back. The choice is saved per browser. The requester portal keeps the standard look.
 
-## Break-glass access report
-
-A break-glass account is a local administrator login you keep for emergencies, for example when Microsoft sign-in is down. Under Help Desk Admin, Break-glass access:
-
-1. Mark each emergency administrator account. Only active administrators can be marked.
-2. Each account shows its last sign-in, uses in the chosen period, and checks: two-step sign-in on, account active, and used within 6 months so you know it still works.
-3. Every password sign-in by a marked account is listed with the time, address, whether two-step was used, and the ticket replies and logged actions that followed. Failed and blocked attempts are listed too.
-4. Each sign-in needs a review. A different administrator selects Mark reviewed and can add why it was used. Reviews cannot be changed. A banner shows how many are waiting.
-5. Other administrators get a browser alert when a marked account signs in (switch "Break-glass account used" under Account). Download CSV gives the list for an auditor.
-6. Once passwords are limited to administrators, the page also lists administrators who signed in with a password but are not marked.
-
-The report covers what the audit log and ticket history record. Not every action in the app is logged, so it shows sign-ins plus ticket replies, notes, settings changes, user changes and similar logged events, not every click.
 
 ## Watchers and CC
 
@@ -637,7 +625,7 @@ Settings are in **Settings > Security**.
 
 1. **Two-step sign-in (MFA):** each agent opens **Account > Set up two-step sign-in**, scans the QR code with Microsoft Authenticator or another authenticator app, and enters a code. Set it up for your own account first; the app will not let you require it until you have. Then turn on **Require two-step sign-in**. Agents without it are sent to the setup screen on their next request. Microsoft (Entra) sign-in is exempt because Entra ID applies your tenant's MFA and Conditional Access.
 2. **Lost phone:** an admin opens **Admin > Agents** and clicks **Reset** in the Two-step column. The agent is signed out and sets it up again.
-3. **Password sign-in:** once Entra sign-in works, set **Password sign-in** to **Admins only**. Keep one local break-glass admin with a long unique password and MFA, stored in your password vault, for when Entra ID is unavailable.
+3. **Password sign-in:** once Entra sign-in works, set **Password sign-in** to **Admins only**. Keep one local emergency admin with a long unique password and MFA, stored in your password vault, for when Entra ID is unavailable.
 4. **Sign out after inactivity:** 30 minutes or less is recommended for CJIS environments. 0 turns it off.
 5. **Audit log:** **Admin > Audit log** records sign-ins (including failures), setting changes, approvals, access grants and removals, merges, file deletions and MFA changes. Download it as CSV for audits.
 

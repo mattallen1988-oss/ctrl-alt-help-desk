@@ -38,7 +38,6 @@ import { registerPlanning, seedPlanningDemo } from "./planning";
 import { registerQuotes } from "./quotes";
 import { registerApprovers } from "./approvers";
 import { registerWatchers, isCc, ccName } from "./watchers";
-import { registerBreakGlass, breakGlassSignedIn } from "./breakglass";
 import { registerPublicSafety } from "./publicsafety";
 import { registerTemplates, buildFromTemplate, templateInput } from "./templates";
 import { registerRequester, requesterEmailOf, requesterProfile } from "./requester";
@@ -592,7 +591,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerQuotes(app, requireAgent, requireAdmin);
   registerApprovers(app, requireAgent, requireAdmin);
   registerSnooze(app, requireAgent);
-  registerBreakGlass(app, requireAdmin);
   registerWatchers(app, requireAgent);
   registerPublicSafety(app, requireAgent, requireAdmin);
   registerWallboard(app, requireAgent);
@@ -630,7 +628,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       audit({ id: u?.id ?? null, name: body.email }, "login.failed", "Wrong email or password", ipOf(req));
       return res.status(401).json({ message: "Email or password is incorrect" });
     }
-    // With Microsoft sign-in set up, passwords can be limited to admins (break-glass accounts)
+    // With Microsoft sign-in set up, passwords can be limited to admins (emergency accounts)
     if (getSettings().passwordLogin === "admins" && entraReady() && u.role !== "admin") {
       audit(u, "login.blocked", "Password sign-in is limited to admins", ipOf(req));
       return res.status(403).json({ message: "Sign in with Microsoft instead. Password sign-in is limited to administrators." });
@@ -643,7 +641,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
     }
     audit(u, "login", mfaEnabled(u.id) ? "Password and authenticator code" : "Password", ipOf(req));
-    breakGlassSignedIn(u, ipOf(req));
     const { token, expiresAt } = sessionStore.create(u.id);
     // Over HTTPS use the __Host- prefix so hosts that filter cookie names keep the session.
     res.cookie(req.secure ? "__Host-" + COOKIE : COOKIE, token, {
