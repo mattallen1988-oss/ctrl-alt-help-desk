@@ -148,6 +148,10 @@ Open **Outages** in the sidebar to post a notice: a short title, Degraded or Out
 
 In the canned reply editor, click a button to add a placeholder such as the requester first name, ticket number, asset tag, your name, today's date, the status page address or the current outage. The preview shows a sample ticket. Unknown placeholders are rejected on save.
 
+## SLA holidays
+
+Under Settings, SLA, Business hours, add holidays so the SLA clock stops on those days like a weekend. Use the Add federal holidays buttons, then add or remove Town days and select Save changes. Critical tickets still run around the clock. Open tickets keep their current due dates; new and reopened tickets use the holiday list. On-call paging treats a holiday as after hours.
+
 ## Related tickets and suggestions
 
 Each ticket has a Related tickets panel: open tickets (and ones resolved in the last 7 days) with a similar subject, the same asset or the same requester. Merge keeps the older ticket, and nothing merges by itself. If three or more different people report the same problem within 2 hours, the panel suggests posting an outage notice.

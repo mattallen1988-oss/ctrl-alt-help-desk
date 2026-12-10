@@ -351,6 +351,8 @@ export const settingsSchema = z.object({
     start: z.number().int().min(0).max(23),
     end: z.number().int().min(1).max(24),
     days: z.array(z.number().int().min(0).max(6)),
+    // Days when the SLA clock stops, like a weekend (Town holidays)
+    holidays: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), name: z.string().trim().max(60) })).max(300).default([]),
   }),
   teamsNotifySla: z.boolean(),
   // Auto-assignment (Freshservice Dispatch'r / round robin)

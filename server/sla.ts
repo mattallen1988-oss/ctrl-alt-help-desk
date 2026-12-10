@@ -11,8 +11,16 @@ function use24x7(bh: BH, priority: string) {
   return !bh.enabled || priority === "critical" || bh.days.length === 0 || bh.end <= bh.start;
 }
 
+export const ymdLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** True when the day is on the holiday list (the SLA clock stops, like a weekend). */
+export function isHoliday(day: Date, bh: BH): boolean {
+  const ymd = ymdLocal(day);
+  return (bh.holidays ?? []).some((h) => h.date === ymd);
+}
+
 function windowFor(day: Date, bh: BH): [number, number] | null {
-  if (!bh.days.includes(day.getDay())) return null;
+  if (!bh.days.includes(day.getDay()) || isHoliday(day, bh)) return null;
   const s = new Date(day);
   s.setHours(bh.start, 0, 0, 0);
   const e = new Date(day);

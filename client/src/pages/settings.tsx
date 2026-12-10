@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { api, queryClient } from "@/lib/queryClient";
 import { PageHeader, cap } from "@/components/common";
+import { HolidayCalendar } from "@/components/holiday-calendar";
 import { Copy, KeyRound, Send, PlugZap, Monitor } from "lucide-react";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -394,6 +395,7 @@ export default function SettingsPage() {
                       );
                     })}
                   </div>
+                  <HolidayCalendar value={d.businessHours.holidays ?? []} onChange={(h) => up("businessHours", { ...d.businessHours, holidays: h })} />
                 </>
               ) : null}
             </div>

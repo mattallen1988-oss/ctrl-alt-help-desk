@@ -293,7 +293,7 @@ function defaultSettings(): AppSettings {
       low: { response: 24, resolve: 120 },
     },
     slaWarnMinutes: 60,
-    businessHours: { enabled: true, start: 8, end: 17, days: [1, 2, 3, 4, 5] },
+    businessHours: { enabled: true, start: 8, end: 17, days: [1, 2, 3, 4, 5], holidays: [] },
     teamsNotifySla: true,
     assignmentMode: "none",
     categoryAssignees: {},

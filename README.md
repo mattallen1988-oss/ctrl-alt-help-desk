@@ -919,6 +919,7 @@ In Power Automate, use the **HTTP** action with the same URL, header, and JSON b
 - Duplicate reports? Merge them into one ticket instead of closing them by hand, so every requester still gets the updates.
 - Canned responses support `{{requester.first_name}}`, `{{requester.name}}`, `{{ticket.id}}`, `{{ticket.subject}}`, `{{agent.name}}`, and `{{asset.tag}}`.
 - Critical tickets always run their SLA around the clock. Other priorities follow business hours if turned on.
+- **Holidays:** under Settings, SLA, Business hours, add days when the clock stops like a weekend. The Add federal holidays buttons fill in the United States federal list for this year or next (Saturday holidays move to Friday, Sunday to Monday). Edit the list to match the Town, such as the day after Thanksgiving, then select Save changes. Due dates already set on open tickets are not recalculated. On-call paging treats a holiday as after hours.
 
 ## Backups
 

@@ -5,7 +5,7 @@ import { PRIORITIES, TICKET_TYPES, type Ticket } from "@shared/schema";
 import { sqlite, ticketStore, commentStore, getSettings, userStore, now } from "./storage";
 import { notifyTeams, postTeamsCard, ticketUrl } from "./teams";
 import { sendMail, layout, mailReady, appLink } from "./mailer";
-import { initialDueDates, slaStates } from "./sla";
+import { initialDueDates, slaStates, isHoliday } from "./sla";
 import { audit } from "./audit";
 import { pushTo } from "./push";
 import { phonePage } from "./publicsafety";
@@ -152,7 +152,7 @@ export function applyRules(ticketId: number, trigger: (typeof TRIGGERS)[number])
 const isAfterHours = (d = new Date()) => {
   const bh = getSettings().businessHours;
   if (!bh.enabled) return true; // with no business hours defined, someone always covers
-  return !bh.days.includes(d.getDay()) || d.getHours() < bh.start || d.getHours() >= bh.end;
+  return !bh.days.includes(d.getDay()) || isHoliday(d, bh) || d.getHours() < bh.start || d.getHours() >= bh.end;
 };
 
 type Shift = { id: number; team: string; user_id: number; role: string; starts: string; ends: string };
