@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { EmptyState, PageHeader, cap } from "@/components/common";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
+import { Expiries, daysText, LEVEL_CLASS, type Expiry } from "@/components/expiries";
 import { AssetPicker, type PickedAsset } from "@/components/snipe-pickers";
 import { api, queryClient } from "@/lib/queryClient";
 
@@ -100,6 +101,7 @@ export function TechServicesPage() {
                     {s.url ? <div><dt className="text-xs text-muted-foreground">Address</dt><dd><a className="text-primary underline wrap-anywhere" href={s.url} target="_blank" rel="noreferrer noopener">{s.url}</a></dd></div> : null}
                     {s.runbook ? <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Runbook and notes</dt><dd className="whitespace-pre-wrap wrap-anywhere">{s.runbook}</dd></div> : null}
                     <div className="sm:col-span-2"><ServiceAssets id={s.id} admin={admin} /></div>
+                    <ServiceExpiries id={s.id} />
                     {s.status.direct.concat(s.status.via).length ? (
                       <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Open notices</dt>
                         <dd>{s.status.direct.map((n) => <Link key={n.id} href="/outages" className="block underline">{n.title} ({n.impact === "outage" ? "outage" : "degraded"})</Link>)}
@@ -111,6 +113,7 @@ export function TechServicesPage() {
             ))}
           </section>
         ))}
+        <Expiries admin={admin} services={(data ?? []).filter((s) => !s.retired).map((s) => ({ id: s.id, name: s.name }))} />
       </div>
 
       <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
@@ -207,6 +210,19 @@ function ServiceAssets({ id, admin }: { id: number; admin: boolean }) {
           <AssetPicker value={pick} onChange={(a) => { if (a) add.mutate(a.assetId); else setPick(null); }} />
         </div>
       ) : <p className="text-xs text-muted-foreground">Set up Snipe-IT in Settings to link assets.</p>) : null}
+    </div>
+  );
+}
+
+/** Domains and certificates that belong to one service. */
+function ServiceExpiries({ id }: { id: number }) {
+  const { data } = useQuery<Expiry[]>({ queryKey: ["/api/tech-expiries"] });
+  const mine = (data ?? []).filter((e) => e.serviceId === id);
+  if (!mine.length) return null;
+  return (
+    <div className="sm:col-span-2" data-testid={`expiries-tech-${id}`}>
+      <dt className="text-xs text-muted-foreground">Domains and certificates</dt>
+      <dd className="space-y-1">{mine.map((e) => <div key={e.id} className="flex flex-wrap items-center gap-2 text-xs"><span className="font-medium">{e.name}</span><span className={`rounded px-1.5 py-0.5 ${LEVEL_CLASS[e.level]}`}>{daysText(e)}</span></div>)}</dd>
     </div>
   );
 }

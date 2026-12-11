@@ -36,3 +36,18 @@ The public status page does not name internal services.
 5. On a ticket that has an asset but no service, the Technical service card suggests the services that asset supports. One click sets it.
 
 The status shown is the Snipe-IT status label, not live monitoring. Outage notices still drive service status.
+
+## Domains and certificates
+
+At the bottom of the Technical services page, administrators can track domain names and website certificates so nothing lapses.
+
+1. Click Track one.
+2. Choose Website certificate or Domain name, and type the host name. Add :port if the certificate is not on port 443. Optionally pick the service it belongs to.
+3. Leave Check automatically on. Certificates are read from the server itself, including self signed ones. Domains are read from the public registration record (RDAP, the Registration Data Access Protocol). The help desk rechecks about once a day, and the refresh button checks right away.
+4. Turn automatic checking off to type the date yourself. Use this for names the registry does not report.
+5. Each item shows the days left: green over 30, amber within 30, red within 7 and dark red once expired.
+6. Teams gets one alert at 30, 14 and 7 days, and one when the item expires. If the date moves later after a renewal, the alerts start over.
+7. Items linked to a service also show on that service.
+
+If a check fails, the item stays and shows the reason. Some registries, and some country domains, do not publish an end date, so use a typed date for those. Certificate checks run from the help desk server, so it must be able to reach the host. Checks only read the end date and do not change anything.
+

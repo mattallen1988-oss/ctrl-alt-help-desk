@@ -40,6 +40,7 @@ import { registerApprovers } from "./approvers";
 import { registerWatchers, isCc, ccName } from "./watchers";
 import { registerPublicSafety } from "./publicsafety";
 import { registerTechServices, servicesForAsset } from "./tech-services";
+import { registerTechExpiries } from "./tech-expiries";
 import { registerTemplates, buildFromTemplate, templateInput } from "./templates";
 import { registerRequester, requesterEmailOf, requesterProfile } from "./requester";
 import { registerMerge, lockMerged, mergeInfo, portalComments, mainTicket } from "./merge";
@@ -584,6 +585,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerWorkspace(app,requireAgent,requireAdmin);
   registerTemplates(app, requireAgent, requireAdmin);
   registerTechServices(app, requireAgent, requireAdmin);
+  registerTechExpiries(app, requireAgent, requireAdmin);
   registerAutomation(app, requireAgent, requireAdmin);
   registerAssetLife(app, requireAgent);
   registerGovernance(app, requireAgent, requireAdmin);

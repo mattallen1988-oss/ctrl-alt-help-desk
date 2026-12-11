@@ -214,6 +214,7 @@ export function registerTechServices(app: Express, agent: RequestHandler, admin:
       sqlite.prepare("DELETE FROM tech_service_deps WHERE service_id=? OR depends_on=?").run(r.id, r.id);
       sqlite.prepare("DELETE FROM ticket_service WHERE service_id=?").run(r.id);
       sqlite.prepare("DELETE FROM tech_service_assets WHERE service_id=?").run(r.id);
+      sqlite.prepare("UPDATE tech_expiries SET service_id=NULL WHERE service_id=?").run(r.id);
       sqlite.prepare("UPDATE outage_posts SET service_id=NULL WHERE service_id=?").run(r.id);
       sqlite.prepare("DELETE FROM tech_services WHERE id=?").run(r.id);
     })();
