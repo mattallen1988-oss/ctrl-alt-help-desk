@@ -6,6 +6,7 @@ import { sqlite, ticketStore, getSettings, now } from "./storage";
 import { terms } from "./workspace-features";
 import { audit } from "./audit";
 import { ticketUrl } from "./teams";
+import { saveVersion, kbSnapshot, listVersions, readVersion } from "./versions";
 
 sqlite.exec(`CREATE TABLE IF NOT EXISTS kb_meta (article_id INTEGER PRIMARY KEY, shown INTEGER NOT NULL DEFAULT 0, reviewed TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS kb_sources (article_id INTEGER PRIMARY KEY, ticket_id INTEGER NOT NULL);
@@ -34,6 +35,28 @@ export function registerKnowledge(app: Express, agent: RequestHandler, admin: Re
       return json(body);
     };
     next();
+  });
+  // Keep the state an edit is about to replace
+  app.put("/api/kb/:id", admin, (req, _res, next) => { const k = kbSnapshot(Number(req.params.id)); if (k) saveVersion("kb", Number(req.params.id), k.title, k.snapshot, req.user!.name); next(); });
+  app.get("/api/kb/:id/versions", admin, (req, res) => {
+    const id = Number(req.params.id), k = kbSnapshot(id);
+    if (!k) return res.status(404).json({ message: "Article not found" });
+    res.json(listVersions("kb", id, k.snapshot));
+  });
+  app.get("/api/kb/:id/versions/:vid", admin, (req, res) => {
+    const v = readVersion("kb", Number(req.params.id), Number(req.params.vid));
+    if (!v) return res.status(404).json({ message: "Version not found" });
+    res.json(v);
+  });
+  app.post("/api/kb/:id/versions/:vid/restore", admin, (req, res) => {
+    const id = Number(req.params.id), cur = kbSnapshot(id), v = readVersion("kb", id, Number(req.params.vid));
+    if (!cur || !v) return res.status(404).json({ message: "Version not found" });
+    saveVersion("kb", id, cur.title, cur.snapshot, req.user!.name, "Before a restore");
+    const x = v.snapshot;
+    sqlite.prepare("UPDATE kb_articles SET title=?,keywords=?,body=?,audience=? WHERE id=?").run(x.title, x.keywords, x.body, x.audience, id);
+    ensure(id); sqlite.prepare("UPDATE kb_meta SET reviewed=? WHERE article_id=?").run(now(), id);
+    audit(req.user, "kb.restore", `${x.title} (version from ${v.changedAt})`, req.ip);
+    res.json({ ok: true });
   });
   app.put("/api/kb/:id", admin, (req, _res, next) => { ensure(Number(req.params.id)); sqlite.prepare("UPDATE kb_meta SET reviewed=? WHERE article_id=?").run(now(), Number(req.params.id)); next(); });
   // The widget runs on other pages, so these read and vote routes allow any origin. They carry no cookies and no private data.

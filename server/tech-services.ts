@@ -6,6 +6,7 @@ import { z } from "zod";
 import { sqlite, getSettings, now, ticketStore, commentStore } from "./storage";
 import { audit } from "./audit";
 import { snipeit, snipeConfigured } from "./snipeit";
+import { unlinkService } from "./documents";
 
 export const CRITICALITY = ["critical", "high", "normal", "low"] as const;
 export const HOURS = ["24x7", "business"] as const;
@@ -215,6 +216,7 @@ export function registerTechServices(app: Express, agent: RequestHandler, admin:
       sqlite.prepare("DELETE FROM ticket_service WHERE service_id=?").run(r.id);
       sqlite.prepare("DELETE FROM tech_service_assets WHERE service_id=?").run(r.id);
       sqlite.prepare("UPDATE tech_expiries SET service_id=NULL WHERE service_id=?").run(r.id);
+      unlinkService(r.id);
       sqlite.prepare("UPDATE outage_posts SET service_id=NULL WHERE service_id=?").run(r.id);
       sqlite.prepare("DELETE FROM tech_services WHERE id=?").run(r.id);
     })();

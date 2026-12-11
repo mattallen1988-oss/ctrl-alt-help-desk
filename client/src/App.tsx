@@ -14,6 +14,7 @@ import TicketDetailPage from "@/pages/ticket-detail";
 import AssetsPage from "@/pages/assets";
 import { ApprovalInbox } from "@/components/procurement";
 import {KnowledgePage} from "@/components/workspace-tools";
+import DocumentsPage from "@/pages/documents";
 import ReportsPage from "@/pages/reports";
 import ManagerPage from "@/pages/manager";
 import ReviewPage from "@/pages/review";
@@ -64,6 +65,8 @@ function AgentRoutes() {
         <Route path="/approvals" component={G("finance", ApprovalInbox)} />
         <Route path="/access" component={G("access", AccessPage)} />
         <Route path="/knowledge" component={G("knowledge", KnowledgePage)}/>
+        <Route path="/documents" component={G("knowledge", DocumentsPage)} />
+        <Route path="/documents/:id" component={G("knowledge", DocumentsPage)} />
         <Route path="/tasks" component={G("workflows", TeamTasksPage)} />
         <Route path="/workflows" component={G("workflows", WorkflowsPage)} />
         <Route path="/projects" component={G("projects", ProjectsPage)} />

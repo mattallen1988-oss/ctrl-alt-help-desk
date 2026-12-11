@@ -151,6 +151,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       { area: "tickets", href: "/outages", label: "Outages", icon: Activity },
       { area: "tickets", href: "/review", label: "Weekly review", icon: ClipboardCheck },
       { area: "knowledge", href: "/knowledge", label: "Knowledge base", icon: Layers },
+      { area: "knowledge", href: "/documents", label: "Documents", icon: FileText },
       { area: "canned", href: "/canned", label: "Canned responses", icon: MessageSquareText },
       { area: "publicsafety", href: "/public-safety", label: "Public safety", icon: Siren },
       { area: "automation", href: "/automation", label: "Automation", icon: Zap },

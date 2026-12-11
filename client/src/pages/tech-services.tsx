@@ -102,6 +102,7 @@ export function TechServicesPage() {
                     {s.runbook ? <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Runbook and notes</dt><dd className="whitespace-pre-wrap wrap-anywhere">{s.runbook}</dd></div> : null}
                     <div className="sm:col-span-2"><ServiceAssets id={s.id} admin={admin} /></div>
                     <ServiceExpiries id={s.id} />
+                    <ServiceDocuments id={s.id} />
                     {s.status.direct.concat(s.status.via).length ? (
                       <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Open notices</dt>
                         <dd>{s.status.direct.map((n) => <Link key={n.id} href="/outages" className="block underline">{n.title} ({n.impact === "outage" ? "outage" : "degraded"})</Link>)}
@@ -223,6 +224,19 @@ function ServiceExpiries({ id }: { id: number }) {
     <div className="sm:col-span-2" data-testid={`expiries-tech-${id}`}>
       <dt className="text-xs text-muted-foreground">Domains and certificates</dt>
       <dd className="space-y-1">{mine.map((e) => <div key={e.id} className="flex flex-wrap items-center gap-2 text-xs"><span className="font-medium">{e.name}</span><span className={`rounded px-1.5 py-0.5 ${LEVEL_CLASS[e.level]}`}>{daysText(e)}</span></div>)}</dd>
+    </div>
+  );
+}
+
+function ServiceDocuments({ id }: { id: number }) {
+  const { data } = useQuery<{ id: number; title: string; typeName: string }[]>({ queryKey: ["/api/documents", { service: id }] });
+  if (!data?.length) return null;
+  return (
+    <div className="mt-3" data-testid={`service-docs-${id}`}>
+      <h4 className="text-sm font-medium">Documents</h4>
+      <ul className="mt-1 space-y-1 text-sm">
+        {data.map((d) => <li key={d.id}><a className="text-primary underline" href={`#/documents/${d.id}`}>{d.title}</a> <span className="text-xs text-muted-foreground">{d.typeName}</span></li>)}
+      </ul>
     </div>
   );
 }
