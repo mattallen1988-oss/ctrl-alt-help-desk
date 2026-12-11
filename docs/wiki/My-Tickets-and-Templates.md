@@ -1,4 +1,4 @@
-# My tickets and ticket templates
+# My tickets and the service catalog
 
 ## My tickets
 
@@ -13,20 +13,24 @@ Requesters open **My tickets** from the top of the request portal (`/#/my`). The
 
 Sessions last 12 hours. Once signed in, the request form pre-fills name, phone, department and shift from the last ticket.
 
-## Ticket templates
+## Service catalog
 
-Admins open **Admin > Ticket templates**. Each template is a card on the request portal, for example "Printer or copier problem". A template has:
+Admins open **Admin > Service catalog**. Each service is a card on the request portal, for example "Printer or copier problem". A service has:
 
 1. A name and a short description.
 2. Type, priority, category and team, which the requester never has to pick.
 3. Up to 12 short questions: short answer, long answer, pick one, yes or no, or date. Each can be required and can have help text.
 4. An optional question whose answer is added to the ticket subject, such as "Printer or copier problem: 2nd floor copy room".
+5. Optional catalog details: a service group (the portal shows services under group headings), a typical time such as "2 business days", a cost note, a short "what is included" line, and search words. With more than six services the portal shows a search box.
+6. An optional workflow that starts on its own when the service is requested, from the portal or by an agent. Only workflows that are shown on the portal and do not need employee details can be linked. Deleting a workflow clears the link.
+
+The typical time is a promise shown to staff, not a timer. SLA clocks still come from priority. Approvals are not part of the catalog yet; use a workflow step or the approvals on the ticket.
 
 ![Request picker](images/request-picker.png)
 
 ![Template editor](images/template-editor.png)
 
-Six starter templates are included. Turn one off with its switch, reorder with the arrows, or delete it. Tickets already created are never changed. The portal always keeps a **Something else** card for the open form. Agents can start from the same templates on the New ticket page, and the agent keeps control of type, priority, category and team.
+Six starter services are included (existing ones gain a group and a typical time once, if they have none). Turn one off with its switch, reorder with the arrows, or delete it. Tickets already created are never changed. The portal always keeps a **Something else** card for the open form. Agents can start from the same templates on the New ticket page, and the agent keeps control of type, priority, category and team.
 
 ## Attachments on the request form
 

@@ -19,6 +19,7 @@ import { SignIn } from "@/pages/my";
 import {Contacts,Suggestions,blankContact} from "@/components/workspace-tools";
 import { WorkflowPersonFields, blankPerson, personPayload, type PersonDraft, type WorkflowKind } from "@/components/workflows";
 import { TemplateFields, type PortalTemplate } from "@/components/template-fields";
+import { CatalogList } from "@/components/catalog-list";
 
 type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean; requireSignIn?: boolean; helpUrl?: string };
 
@@ -314,18 +315,7 @@ export function PortalPage() {
             <h1 className="text-lg font-semibold">How can IT help?</h1>
             <p className="text-sm text-muted-foreground">Pick the closest match. We will ask only what we need.</p>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {templates.map((t) => (
-              <button key={t.id} type="button" onClick={() => setPicked(t.id)} className="flex flex-col items-start gap-1 rounded-lg border bg-background p-4 text-left hover-elevate" data-testid={`button-template-${t.id}`}>
-                <span className="text-sm font-medium">{t.name}</span>
-                {t.description ? <span className="text-xs text-muted-foreground">{t.description}</span> : null}
-              </button>
-            ))}
-            <button type="button" onClick={() => setPicked("free")} className="flex flex-col items-start gap-1 rounded-lg border border-dashed bg-background p-4 text-left hover-elevate" data-testid="button-template-free">
-              <span className="text-sm font-medium">Something else</span>
-              <span className="text-xs text-muted-foreground">Describe it in your own words</span>
-            </button>
-          </div>
+          <CatalogList templates={templates} onPick={setPicked} />
           <p className="text-center text-xs text-muted-foreground">
             Already sent one? <Link href="/my" className="text-primary">See my tickets</Link>
           </p>

@@ -3,7 +3,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 
 export type TplField = { id: string; label: string; kind: "text" | "longtext" | "choice" | "yesno" | "date"; required: boolean; options: string[]; help: string };
-export type PortalTemplate = { id: number; name: string; description: string; icon: string; type: "incident" | "request"; fields: TplField[] };
+export type PortalTemplate = { id: number; name: string; description: string; icon: string; type: "incident" | "request"; fields: TplField[]; serviceGroup?: string; eta?: string; cost?: string; includes?: string; keywords?: string };
 
 const sel = "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
 

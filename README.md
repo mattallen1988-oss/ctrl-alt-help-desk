@@ -329,7 +329,7 @@ An admin can enter the Microsoft sign-in (Entra), Intune and remote support cons
 Each account has a role, and each role sets one of three levels for every area of the help desk: None, View or Edit. Open Settings, then Roles to see the matrix.
 
 - Areas: Tickets, Assets (Snipe-IT), Knowledge base, Workflows and team tasks, Projects, changes and problems, Budgets, quotes and contracts, Access register, Public safety, Reports, Automation, Canned responses, Wallboard.
-- Admin always has everything. Settings, Agents, Audit log, Recurring tickets and Ticket templates stay admin only for every other role.
+- Admin always has everything. Settings, Agents, Audit log, Recurring tickets and the Service catalog stay admin only for every other role.
 - Ready-made roles: Agent (full access, cannot be changed, same as before), Help desk technician, Public safety technician, Manager, Finance and Read-only. Change what they allow, or make your own with New role.
 - Pick a role for each person on the Agents page. A role that is in use cannot be deleted. The last active admin cannot be demoted.
 - Menu items for areas a person cannot reach are hidden, and the server also refuses the request, so a typed address does not get around it. Changes apply on the person's next click.
@@ -575,7 +575,7 @@ The Snipe-IT API token needs permission to view and check out licenses.
 
 Each alert opens only once per asset and date. Set a value to 0 to turn that check off. **Check assets now** runs it immediately.
 
-## My tickets and ticket templates
+## My tickets and the service catalog
 
 **My tickets** (`/#/my`) lets requesters see every request they sent, with status, who is handling it, and a "Waiting for your reply" flag. They can reply, rate the result and add files from the same page. There are two ways to sign in, and neither needs an agent account:
 
@@ -594,7 +594,7 @@ Turn on **Require sign-in** in Settings, General, under Request portal. Staff th
 - The setting will not turn on unless Microsoft sign-in, or email sending plus the Public URL, is set up. Email intake, Teams commands and the API are not affected. Status links in emails still work without signing in.
 - Device lookup on the form uses only the signed-in person's own devices.
 
-**Admin > Ticket templates** defines the request types shown as cards on the portal, such as "Printer or copier problem". Each template has up to 12 short questions (short answer, long answer, pick one, yes or no, date) and sets the type, priority, category and team, so the requester never picks those. Six starter templates are included. Agents can start from the same templates on the New ticket page. Requesters can also attach up to 5 files (15 MB each) when they submit.
+**Admin > Service catalog** (formerly Ticket templates) defines the services shown as cards on the portal, such as "Printer or copier problem". Services can be grouped, show a typical time, cost note and what is included, be found by search words, and start a workflow on their own when requested. Each template has up to 12 short questions (short answer, long answer, pick one, yes or no, date) and sets the type, priority, category and team, so the requester never picks those. Six starter templates are included. Agents can start from the same templates on the New ticket page. Requesters can also attach up to 5 files (15 MB each) when they submit.
 
 ## Satisfaction follow-ups
 

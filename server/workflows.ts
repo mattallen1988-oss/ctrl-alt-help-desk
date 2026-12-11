@@ -324,6 +324,7 @@ export function registerWorkflows(
   app.delete("/api/workflows/:wid", admin, (req, res) => {
     // Running and past workflows keep their own copy of the steps
     sqlite.prepare("UPDATE workflow_runs SET template=NULL WHERE template=?").run(req.params.wid);
+    sqlite.prepare("UPDATE ticket_templates SET workflow_id=NULL WHERE workflow_id=?").run(req.params.wid);
     const r = sqlite.prepare("DELETE FROM workflow_templates WHERE id=?").run(req.params.wid);
     if (!r.changes) return res.status(404).json({ message: "Workflow not found" });
     res.json({ ok: true });

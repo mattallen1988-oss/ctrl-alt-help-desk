@@ -742,6 +742,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         const built = buildFromTemplate(body.templateId, body.answers, body.description);
         body.description = built.description;
         if (!body.subject) body.subject = built.subject;
+        if (!body.workflowId && built.workflowId) body.workflowId = built.workflowId;
       } else if (body.subject.length < 3) return res.status(400).json({ message: "subject: Add a short subject" });
       if (body.workflowId) assertStartable(body.workflowId);
       const actor = { id: req.user!.id, name: req.user!.name };
@@ -948,6 +949,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       // A template supplies the text and the routing; without one the requester writes the subject
       const built = body.templateId ? buildFromTemplate(body.templateId, body.answers, body.description) : null;
       if (!built && body.subject.length < 3) return res.status(400).json({ message: "subject: Add a short subject" });
+      // A catalog item can start its own workflow; a workflow chosen on the form wins
+      const wfId = body.workflowId ?? built?.workflowId ?? null;
       if (body.workflowId) assertStartable(body.workflowId, { portal: true });
       const { ticket, accessKey } = await createTicketFlow(
         {
@@ -967,7 +970,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         "portal",
         { id: null, name: body.name },
       );
-      startAfterCreate(ticket.id, body.workflowId, { id: null, name: body.name }, true, body.workflowPerson ?? null);
+      startAfterCreate(ticket.id, wfId, { id: null, name: body.name }, true, body.workflowPerson ?? null);
       // "This affects me too" on a known issue links the report to the major incident
       if (body.majorId) {
         const m = ticketStore.raw(body.majorId);

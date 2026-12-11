@@ -169,7 +169,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/agents", label: "Agents", icon: Users },
     { href: "/approvers", label: "Approvers", icon: CheckCheck },
     { href: "/recurring", label: "Recurring tickets", icon: Repeat },
-    { href: "/templates", label: "Ticket templates", icon: ClipboardList },
+    { href: "/templates", label: "Service catalog", icon: ClipboardList },
     { href: "/health", label: "System health", icon: HeartPulse },
     { href: "/audit", label: "Audit log", icon: ScrollText },
   ];
