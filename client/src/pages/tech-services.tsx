@@ -17,7 +17,7 @@ import { api, queryClient } from "@/lib/queryClient";
 export type Notice = { id: number; title: string; impact: string; service?: string };
 export type TechService = {
   id: number; name: string; description: string; category: string; criticality: "critical" | "high" | "normal" | "low"; hours: "24x7" | "business";
-  owner: string; team: string; vendor: string; recovery: string; cjis: boolean; url: string; runbook: string; retired: boolean;
+  owner: string; team: string; vendor: string; vendorRep: string; vendorPhone: string; vendorEmail: string; vendorAccount: string; recovery: string; cjis: boolean; url: string; runbook: string; retired: boolean;
   dependsOn: number[]; dependents: number[]; openTickets: number;
   status: { level: "ok" | "degraded" | "outage" | "affected"; direct: Notice[]; via: Notice[] };
 };
@@ -28,7 +28,7 @@ const clean = (m: string) => m.replace(/^\d+:\s*/, "");
 const CRIT_CLASS: Record<string, string> = { critical: "bg-red-100 text-red-900", high: "bg-amber-100 text-amber-900", normal: "bg-muted", low: "bg-muted text-muted-foreground" };
 export const STATUS_TEXT: Record<string, string> = { ok: "No known issues", degraded: "Degraded", outage: "Outage", affected: "Affected by a dependency" };
 export const STATUS_CLASS: Record<string, string> = { ok: "bg-emerald-100 text-emerald-900", degraded: "bg-amber-100 text-amber-900", outage: "bg-red-100 text-red-900", affected: "bg-amber-100 text-amber-900" };
-const blank = (): Form => ({ name: "", description: "", category: "", criticality: "normal", hours: "business", owner: "", team: "", vendor: "", recovery: "", cjis: false, url: "", runbook: "", retired: false, dependsOn: [] });
+const blank = (): Form => ({ name: "", description: "", category: "", criticality: "normal", hours: "business", owner: "", team: "", vendor: "", vendorRep: "", vendorPhone: "", vendorEmail: "", vendorAccount: "", recovery: "", cjis: false, url: "", runbook: "", retired: false, dependsOn: [] });
 
 export function TechServicesPage() {
   const { user } = useAuth();
@@ -49,7 +49,7 @@ export function TechServicesPage() {
   const remove = useMutation({ mutationFn: (id: number) => api("DELETE", `/api/tech-services/${id}`), onSuccess: inv });
   const groups = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const hit = (data ?? []).filter((s) => words.every((w) => [s.name, s.description, s.category, s.owner, s.team, s.vendor].join(" ").toLowerCase().includes(w)));
+    const hit = (data ?? []).filter((s) => words.every((w) => [s.name, s.description, s.category, s.owner, s.team, s.vendor, s.vendorRep].join(" ").toLowerCase().includes(w)));
     const map = new Map<string, TechService[]>();
     for (const s of hit) { const g = s.retired ? "Retired" : s.category || "Other"; map.set(g, [...(map.get(g) ?? []), s]); }
     return Array.from(map.entries()).sort((a, b) => Number(a[0] === "Retired") - Number(b[0] === "Retired") || a[0].localeCompare(b[0]));
@@ -90,7 +90,10 @@ export function TechServicesPage() {
                 </div>
                 {open === s.id ? (
                   <dl className="grid gap-x-6 gap-y-1 border-t p-3 text-sm sm:grid-cols-2" data-testid={`detail-tech-${s.id}`}>
-                    <Info k="Owner" v={s.owner} /><Info k="Support team" v={s.team} /><Info k="Vendor" v={s.vendor} />
+                    <Info k="Owner" v={s.owner} /><Info k="Support team" v={s.team} /><Info k="Vendor" v={s.vendor} /><Info k="Vendor rep" v={s.vendorRep} />
+                    {s.vendorPhone ? <div><dt className="text-xs text-muted-foreground">Vendor phone</dt><dd><a className="text-primary underline" href={`tel:${s.vendorPhone.replace(/[^+\d]/g, "")}`}>{s.vendorPhone}</a></dd></div> : null}
+                    {s.vendorEmail ? <div><dt className="text-xs text-muted-foreground">Vendor email</dt><dd><a className="text-primary underline wrap-anywhere" href={`mailto:${s.vendorEmail}`}>{s.vendorEmail}</a></dd></div> : null}
+                    <Info k="Account or contract number" v={s.vendorAccount} />
                     <Info k="Hours" v={s.hours === "24x7" ? "Around the clock" : "Business hours"} /><Info k="Recovery target" v={s.recovery} />
                     <Info k="Depends on" v={s.dependsOn.map((i) => names.get(i)).filter(Boolean).join(", ")} />
                     <Info k="Affects if down" v={s.dependents.map((i) => names.get(i)).filter(Boolean).join(", ")} />
@@ -125,6 +128,10 @@ export function TechServicesPage() {
                 <div className="space-y-1.5"><Label htmlFor="ts-owner">Owner (optional)</Label><Input id="ts-owner" maxLength={80} value={edit.owner} onChange={(e) => set({ owner: e.target.value })} /></div>
                 <div className="space-y-1.5"><Label htmlFor="ts-team">Support team (optional)</Label><select id="ts-team" className={control} value={edit.team} onChange={(e) => set({ team: e.target.value })}><option value="">None</option>{(settings?.supportTeams ?? []).map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}</select></div>
                 <div className="space-y-1.5"><Label htmlFor="ts-vendor">Vendor (optional)</Label><Input id="ts-vendor" maxLength={80} value={edit.vendor} onChange={(e) => set({ vendor: e.target.value })} /></div>
+                <div className="space-y-1.5"><Label htmlFor="ts-rep">Vendor rep (optional)</Label><Input id="ts-rep" maxLength={80} value={edit.vendorRep} onChange={(e) => set({ vendorRep: e.target.value })} data-testid="input-tech-rep" /></div>
+                <div className="space-y-1.5"><Label htmlFor="ts-vphone">Vendor phone (optional)</Label><Input id="ts-vphone" type="tel" maxLength={40} value={edit.vendorPhone} onChange={(e) => set({ vendorPhone: e.target.value })} /></div>
+                <div className="space-y-1.5"><Label htmlFor="ts-vemail">Vendor email (optional)</Label><Input id="ts-vemail" type="email" maxLength={120} value={edit.vendorEmail} onChange={(e) => set({ vendorEmail: e.target.value })} /></div>
+                <div className="space-y-1.5"><Label htmlFor="ts-vacct">Account or contract number (optional)</Label><Input id="ts-vacct" maxLength={80} value={edit.vendorAccount} onChange={(e) => set({ vendorAccount: e.target.value })} /></div>
                 <div className="space-y-1.5"><Label htmlFor="ts-url">Address (optional)</Label><Input id="ts-url" maxLength={300} placeholder="https://" value={edit.url} onChange={(e) => set({ url: e.target.value })} /></div>
               </div>
               {others.length ? (

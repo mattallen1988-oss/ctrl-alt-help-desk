@@ -8,7 +8,7 @@ Open **Workspace > Technical services**. Everyone who can view Assets can read i
 
 1. Name, what it does, and a group such as Infrastructure or Public safety.
 2. How critical it is (Critical, High, Normal, Low) and its hours (around the clock or business hours).
-3. Owner, support team, vendor, a recovery target such as "Back within 4 hours", and an address.
+3. Owner, support team, vendor with its rep, phone, email and account or contract number (phone and email are tap-to-call and tap-to-email), a recovery target such as "Back within 4 hours", and an address.
 4. Whether it handles CJIS (Criminal Justice Information Services) data. This is a label only.
 5. Which other services it depends on. Loops are refused.
 6. Runbook notes. Do not store passwords here.

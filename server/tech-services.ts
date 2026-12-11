@@ -24,6 +24,9 @@ CREATE INDEX IF NOT EXISTS idx_tsa_asset ON tech_service_assets(asset_id);
 CREATE TABLE IF NOT EXISTS ticket_service (ticket_id INTEGER PRIMARY KEY, service_id INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_ticket_service_svc ON ticket_service(service_id);
 `);
+for (const c of ["vendor_rep", "vendor_phone", "vendor_email", "vendor_account"]) {
+  if (!(sqlite.prepare("PRAGMA table_info(tech_services)").all() as { name: string }[]).some((x) => x.name === c)) sqlite.exec(`ALTER TABLE tech_services ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+}
 
 const text = (n: number) => z.string().trim().max(n).default("");
 const schema = z.object({
@@ -35,6 +38,10 @@ const schema = z.object({
   owner: text(80),
   team: text(60),
   vendor: text(80),
+  vendorRep: text(80),
+  vendorPhone: text(40),
+  vendorEmail: text(120).refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter a valid email address"),
+  vendorAccount: text(80),
   recovery: text(60),
   cjis: z.boolean().default(false),
   url: text(300).refine((v) => !v || /^https?:\/\//i.test(v), "Use a web address that starts with http:// or https://"),
@@ -43,7 +50,7 @@ const schema = z.object({
   dependsOn: z.array(z.number().int().positive()).max(30).default([]),
 });
 
-type Row = { id: number; name: string; description: string; category: string; criticality: string; hours: string; owner: string; team: string; vendor: string; recovery: string; cjis: number; url: string; runbook: string; retired: number; created: string; updated: string };
+type Row = { id: number; name: string; description: string; category: string; criticality: string; hours: string; owner: string; team: string; vendor: string; vendor_rep: string; vendor_phone: string; vendor_email: string; vendor_account: string; recovery: string; cjis: number; url: string; runbook: string; retired: number; created: string; updated: string };
 const bad = (message: string) => Object.assign(new Error(message), { status: 400 });
 const rows = () => sqlite.prepare("SELECT * FROM tech_services ORDER BY retired, name").all() as Row[];
 const one = (id: number) => sqlite.prepare("SELECT * FROM tech_services WHERE id=?").get(id) as Row | undefined;
@@ -83,7 +90,7 @@ function status(id: number, notices: Open[], e = edges()) {
 const OPEN_STATES = "('resolved','closed')";
 function view(r: Row, e: ReturnType<typeof edges>, notices: Open[], counts: Map<number, number>) {
   return {
-    id: r.id, name: r.name, description: r.description, category: r.category, criticality: r.criticality, hours: r.hours, owner: r.owner, team: r.team, vendor: r.vendor,
+    id: r.id, name: r.name, description: r.description, category: r.category, criticality: r.criticality, hours: r.hours, owner: r.owner, team: r.team, vendor: r.vendor, vendorRep: r.vendor_rep, vendorPhone: r.vendor_phone, vendorEmail: r.vendor_email, vendorAccount: r.vendor_account,
     recovery: r.recovery, cjis: !!r.cjis, url: r.url, runbook: r.runbook, assetCount: assetCounts().get(r.id) ?? 0, retired: !!r.retired, updated: r.updated,
     dependsOn: e.filter((k) => k.s === r.id).map((k) => k.d),
     dependents: Array.from(downstream(r.id, e)),
@@ -158,7 +165,7 @@ export function registerTechServices(app: Express, agent: RequestHandler, admin:
     const ins = sqlite.prepare("INSERT INTO tech_service_deps(service_id,depends_on) VALUES(?,?)");
     for (const d of deps) ins.run(id, d);
   };
-  const cols = (d: z.infer<typeof schema>) => [d.name, d.description, d.category, d.criticality, d.hours, d.owner, d.team, d.vendor, d.recovery, d.cjis ? 1 : 0, d.url, d.runbook, d.retired ? 1 : 0] as const;
+  const cols = (d: z.infer<typeof schema>) => [d.name, d.description, d.category, d.criticality, d.hours, d.owner, d.team, d.vendor, d.vendorRep, d.vendorPhone, d.vendorEmail, d.vendorAccount, d.recovery, d.cjis ? 1 : 0, d.url, d.runbook, d.retired ? 1 : 0] as const;
 
   app.get("/api/tech-services", agent, (_req, res) => res.json(list()));
 
@@ -169,7 +176,7 @@ export function registerTechServices(app: Express, agent: RequestHandler, admin:
       const deps = check(d, null);
       const t = now();
       const id = sqlite.transaction(() => {
-        const r = sqlite.prepare("INSERT INTO tech_services(name,description,category,criticality,hours,owner,team,vendor,recovery,cjis,url,runbook,retired,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(...cols(d), t, t);
+        const r = sqlite.prepare("INSERT INTO tech_services(name,description,category,criticality,hours,owner,team,vendor,vendor_rep,vendor_phone,vendor_email,vendor_account,recovery,cjis,url,runbook,retired,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(...cols(d), t, t);
         setDeps(Number(r.lastInsertRowid), deps);
         return Number(r.lastInsertRowid);
       })();
@@ -189,7 +196,7 @@ export function registerTechServices(app: Express, agent: RequestHandler, admin:
     try {
       const deps = check(d, id);
       sqlite.transaction(() => {
-        sqlite.prepare("UPDATE tech_services SET name=?,description=?,category=?,criticality=?,hours=?,owner=?,team=?,vendor=?,recovery=?,cjis=?,url=?,runbook=?,retired=?,updated=? WHERE id=?").run(...cols(d), now(), id);
+        sqlite.prepare("UPDATE tech_services SET name=?,description=?,category=?,criticality=?,hours=?,owner=?,team=?,vendor=?,vendor_rep=?,vendor_phone=?,vendor_email=?,vendor_account=?,recovery=?,cjis=?,url=?,runbook=?,retired=?,updated=? WHERE id=?").run(...cols(d), now(), id);
         setDeps(id, deps);
       })();
       audit(req.user, "techservice.update", d.name, req.ip);

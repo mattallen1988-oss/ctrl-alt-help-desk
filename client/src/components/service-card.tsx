@@ -43,6 +43,9 @@ export function ServiceCard({ ticketId }: { ticketId: number }) {
             <span className={`rounded px-1.5 py-0.5 ${STATUS_CLASS[s.status.level]}`}>{STATUS_TEXT[s.status.level]}</span>
           </div>
           {s.owner || s.team ? <p>{[s.owner && `Owner: ${s.owner}`, s.team && `Team: ${s.team}`].filter(Boolean).join(" · ")}</p> : null}
+          {s.vendor || s.vendorRep || s.vendorPhone ? (
+            <p data-testid="service-vendor">Vendor: {[s.vendor, s.vendorRep].filter(Boolean).join(", ")}{s.vendorPhone ? <> · <a className="text-primary underline" href={`tel:${s.vendorPhone.replace(/[^+\d]/g, "")}`}>{s.vendorPhone}</a></> : null}{s.vendorEmail ? <> · <a className="text-primary underline wrap-anywhere" href={`mailto:${s.vendorEmail}`}>{s.vendorEmail}</a></> : null}</p>
+          ) : null}
           {s.recovery ? <p>Recovery target: {s.recovery}</p> : null}
           {s.dependsOnNames.length ? <p>Depends on: {s.dependsOnNames.join(", ")}</p> : null}
           {s.affectsNames.length ? <p>If down, also affects: {s.affectsNames.join(", ")}</p> : null}

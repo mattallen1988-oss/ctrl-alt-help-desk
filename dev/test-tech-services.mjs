@@ -76,6 +76,12 @@ try {
   list = await call(admin, "GET", "/api/tech-services");
   assert.ok(list.every((s) => s.status.level === "ok"), "resolving clears the impact");
 
+  // Vendor contact and rep
+  await call(admin, "PUT", `/api/tech-services/${mail.id}`, { name: mail.name, dependsOn: [ad.id], cjis: true, vendor: "Microsoft", vendorRep: "Jo Reed", vendorPhone: "800-555-0100", vendorEmail: "jo@example.com", vendorAccount: "EA-1234" });
+  const vm = (await call(tech, "GET", "/api/tech-services")).find((s) => s.id === mail.id);
+  assert.deepEqual([vm.vendorRep, vm.vendorPhone, vm.vendorEmail, vm.vendorAccount], ["Jo Reed", "800-555-0100", "jo@example.com", "EA-1234"]);
+  await call(admin, "PUT", `/api/tech-services/${mail.id}`, { name: mail.name, dependsOn: [ad.id], vendorEmail: "not an email" }, 400);
+
   // Snipe-IT assets linked to a service
   await call(tech, "POST", `/api/tech-services/${net.id}/assets`, { assetId: 7 }, 403);
   await call(admin, "POST", `/api/tech-services/${net.id}/assets`, { assetId: 99999 }, 404);
