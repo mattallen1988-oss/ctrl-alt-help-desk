@@ -17,11 +17,12 @@ CREATE INDEX IF NOT EXISTS idx_outage_updates_post ON outage_updates(post_id);
 `);
 
 try { sqlite.exec("ALTER TABLE outage_posts ADD COLUMN portal INTEGER NOT NULL DEFAULT 1"); } catch { /* already there */ }
+try { sqlite.exec("ALTER TABLE outage_posts ADD COLUMN service_id INTEGER"); } catch { /* already there */ }
 
 const STATES = ["investigating", "identified", "monitoring", "resolved"] as const;
-const create = z.object({ title: z.string().trim().min(3).max(120), impact: z.enum(["degraded", "outage"]), body: z.string().trim().min(3).max(1000), portal: z.boolean().default(true) });
+const create = z.object({ title: z.string().trim().min(3).max(120), impact: z.enum(["degraded", "outage"]), body: z.string().trim().min(3).max(1000), portal: z.boolean().default(true), serviceId: z.number().int().positive().nullable().optional() });
 const update = z.object({ state: z.enum(STATES), body: z.string().trim().min(3).max(1000) });
-type Post = { id: number; title: string; impact: string; state: string; started_at: string; resolved_at: string | null; created_by: string; portal: number };
+type Post = { id: number; title: string; impact: string; state: string; started_at: string; resolved_at: string | null; created_by: string; portal: number; service_id?: number | null };
 type Upd = { id: number; post_id: number; state: string; body: string; author: string; created_at: string };
 
 function withUpdates(posts: Post[], withAuthor: boolean) {
@@ -29,7 +30,7 @@ function withUpdates(posts: Post[], withAuthor: boolean) {
   const marks = posts.map(() => "?").join(",");
   const ups = sqlite.prepare(`SELECT * FROM outage_updates WHERE post_id IN (${marks}) ORDER BY id DESC`).all(...posts.map((p) => p.id)) as Upd[];
   return posts.map((p) => ({
-    id: p.id, title: p.title, impact: p.impact, state: p.state, startedAt: p.started_at, resolvedAt: p.resolved_at, ...(withAuthor ? { createdBy: p.created_by, portal: !!p.portal } : {}),
+    id: p.id, title: p.title, impact: p.impact, state: p.state, startedAt: p.started_at, resolvedAt: p.resolved_at, ...(withAuthor ? { createdBy: p.created_by, portal: !!p.portal, serviceId: p.service_id ?? null, serviceName: p.service_id ? (sqlite.prepare("SELECT name FROM tech_services WHERE id=?").get(p.service_id) as { name: string } | undefined)?.name ?? null : null } : {}),
     updates: ups.filter((u) => u.post_id === p.id).map((u) => ({ id: u.id, state: u.state, body: u.body, createdAt: u.created_at, ...(withAuthor ? { author: u.author } : {}) })),
   }));
 }
@@ -56,7 +57,8 @@ export function registerOutages(app: Express, agent: RequestHandler, admin: Requ
     const p = create.safeParse(req.body);
     if (!p.success) return bad(res, p.error);
     const who = req.user!.name, t = now();
-    const id = Number(sqlite.prepare("INSERT INTO outage_posts(title,impact,state,started_at,created_by,portal) VALUES(?,?,?,?,?,?)").run(p.data.title, p.data.impact, "investigating", t, who, p.data.portal ? 1 : 0).lastInsertRowid);
+    if (p.data.serviceId && !sqlite.prepare("SELECT 1 FROM tech_services WHERE id=?").get(p.data.serviceId)) return res.status(400).json({ message: "serviceId: That service no longer exists" });
+    const id = Number(sqlite.prepare("INSERT INTO outage_posts(title,impact,state,started_at,created_by,portal,service_id) VALUES(?,?,?,?,?,?,?)").run(p.data.title, p.data.impact, "investigating", t, who, p.data.portal ? 1 : 0, p.data.serviceId ?? null).lastInsertRowid);
     sqlite.prepare("INSERT INTO outage_updates(post_id,state,body,author,created_at) VALUES(?,?,?,?,?)").run(id, "investigating", p.data.body, who, t);
     audit(req.user ?? null, "outage.create", `${p.data.title}${p.data.portal ? "" : " (internal only)"}`, req.ip);
     res.status(201).json(withUpdates([sqlite.prepare("SELECT * FROM outage_posts WHERE id=?").get(id) as Post], true)[0]);

@@ -575,6 +575,10 @@ The Snipe-IT API token needs permission to view and check out licenses.
 
 Each alert opens only once per asset and date. Set a value to 0 to turn that check off. **Check assets now** runs it immediately.
 
+## Technical services
+
+**Workspace > Technical services** lists the systems IT runs (email, network, dispatch) with a criticality, hours, owner, support team, vendor, recovery target, CJIS label, runbook notes and what each depends on. Administrators edit it; anyone who can view Assets can read it. Pick a service on a ticket, and pick the affected service when posting an outage notice: everything that depends on it shows as affected until the notice is resolved. Status comes only from posted notices, and asset tags are plain text. See the wiki page Technical services.
+
 ## My tickets and the service catalog
 
 **My tickets** (`/#/my`) lets requesters see every request they sent, with status, who is handling it, and a "Waiting for your reply" flag. They can reply, rate the result and add files from the same page. There are two ways to sign in, and neither needs an agent account:

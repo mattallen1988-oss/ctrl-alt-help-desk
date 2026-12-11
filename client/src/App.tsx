@@ -23,6 +23,7 @@ import OutagesPage from "@/pages/outages";
 import SettingsPage from "@/pages/settings";
 import { AccountPage, AgentsPage, CannedPage } from "@/pages/admin";
 import { TemplatesPage } from "@/pages/templates";
+import { TechServicesPage } from "@/pages/tech-services";
 import { MyTicketsPage, MySignInPage, MyTicketPage } from "@/pages/my";
 import { DiagnosticsPage, ApprovePage, LoginPage, PortalPage, StatusPage, ServiceStatusPage } from "@/pages/public";
 import { AutomationPage } from "@/pages/automation";
@@ -73,6 +74,7 @@ function AgentRoutes() {
         <Route path="/budgets" component={G("finance", BudgetsPage)} />
         <Route path="/vendors" component={G("finance", VendorsPage)} />
         <Route path="/public-safety" component={G("publicsafety", PublicSafetyPage)} />
+        <Route path="/tech-services" component={G("assets", TechServicesPage)} />
         <Route path="/outages" component={G("tickets", OutagesPage)} />
         <Route path="/review" component={G("tickets", ReviewPage)} />
         <Route path="/manager" component={G("reports", ManagerPage)} />

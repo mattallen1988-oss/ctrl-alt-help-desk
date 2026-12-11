@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import {
   Inbox,
   ClipboardList,
+  Network,
   User as UserIcon,
   UserX,
   AlarmClock,
@@ -158,6 +159,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { area: "finance", href: "/approvals", label: "Approvals", icon: CheckCheck },
     { area: "access", href: "/access", label: "Access register", icon: ShieldCheck },
     { area: "assets", href: "/assets", label: "Assets", icon: HardDrive },
+    { area: "assets", href: "/tech-services", label: "Technical services", icon: Network },
     { area: "tickets", href: "/outages", label: "Outages", icon: Siren },
     { area: "tickets", href: "/review", label: "Weekly review", icon: ClipboardCheck },
     { area: "reports", href: "/manager", label: "Manager dashboard", icon: LayoutDashboard },

@@ -5,6 +5,7 @@
 - [Using the Help Desk](Using-the-Help-Desk)
 - [Approvals and Access](Approvals-and-Access)
 - [My tickets and service catalog](My-Tickets-and-Templates)
+- [Technical services](Technical-Services)
 - [Workflows](Workflows)
 - [Integrations](Integrations)
 - [Import from ITarian](Import-from-ITarian)
