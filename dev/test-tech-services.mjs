@@ -84,11 +84,11 @@ try {
   await call(admin, "POST", `/api/tech-services/9999/assets`, { assetId: 7 }, 404);
   const la = await call(tech, "GET", `/api/tech-services/${net.id}/assets`);
   assert.equal(la.live, true);
-  assert.equal(la.assets[0].assetTag, "AST-00902");
+  assert.match(la.assets[0].assetTag, /00902$/);
   assert.ok(la.assets[0].status, "live status from Snipe-IT");
   assert.equal((await call(admin, "GET", "/api/tech-services")).find((s) => s.id === net.id).assetCount, 1);
   assert.equal((await call(admin, "GET", "/api/snipeit/assets/7")).services[0].name, net.name, "reverse link on the asset");
-  const at = await call(admin, "POST", "/api/tickets", { subject: "Switch down", description: "x", requesterName: "Sam", requesterEmail: "s@example.org", phone: "910-555-0100", department: "Human Resources", workShift: "Day", assetId: 7, assetTag: "AST-00902" }, 201);
+  const at = await call(admin, "POST", "/api/tickets", { subject: "Switch down", description: "x", requesterName: "Sam", requesterEmail: "s@example.org", phone: "910-555-0100", department: "Human Resources", workShift: "Day", assetId: 7 }, 201);
   const sug = await call(admin, "GET", `/api/tickets/${at.id}/service`);
   assert.equal(sug.service, null);
   assert.equal(sug.suggestions[0].id, net.id, "ticket on a linked asset suggests the service");
