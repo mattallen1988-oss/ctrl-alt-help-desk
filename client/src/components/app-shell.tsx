@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import {
   Inbox,
   ClipboardList,
+  Activity,
   Network,
   User as UserIcon,
   UserX,
@@ -144,34 +145,45 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/queue/resolved", label: "Resolved", icon: CheckCheck, test: "resolved" },
     { href: "/queue/all", label: "All tickets", icon: Layers, test: "all" },
   ];
-  const tools = [
-    { area: "workflows", href: "/tasks", label: "Team tasks", icon: ListChecks, count: stats?.teamTasks },
-    { area: "workflows", href: "/workflows", label: "Workflows", icon: GitBranch },
-    { area: "knowledge", href: "/knowledge",label:"Knowledge base",icon:Layers },
-    { area: "projects", href: "/projects", label: "Projects", icon: FolderKanban },
-    { area: "projects", href: "/changes", label: "Changes", icon: CalendarClock },
-    { area: "projects", href: "/problems", label: "Problems", icon: AlertTriangle },
-    { area: "finance", href: "/contracts", label: "Contracts", icon: FileText },
-    { area: "finance", href: "/budgets", label: "Budgets", icon: PiggyBank },
-    { area: "finance", href: "/vendors", label: "Vendors", icon: Store },
-    { area: "publicsafety", href: "/public-safety", label: "Public safety", icon: Siren },
-    { area: "automation", href: "/automation", label: "Automation", icon: Zap },
-    { area: "finance", href: "/approvals", label: "Approvals", icon: CheckCheck },
-    { area: "access", href: "/access", label: "Access register", icon: ShieldCheck },
-    { area: "assets", href: "/assets", label: "Assets", icon: HardDrive },
-    { area: "assets", href: "/tech-services", label: "Technical services", icon: Network },
-    { area: "tickets", href: "/outages", label: "Outages", icon: Siren },
-    { area: "tickets", href: "/review", label: "Weekly review", icon: ClipboardCheck },
-    { area: "reports", href: "/manager", label: "Manager dashboard", icon: LayoutDashboard },
-    { area: "reports", href: "/reports", label: "Reports", icon: BarChart3 },
-    { area: "canned", href: "/canned", label: "Canned responses", icon: MessageSquareText },
+  // Workspace links in logical groups; a group with nothing the user may open is hidden
+  const toolGroups: { label: string; items: { area: string; href: string; label: string; icon: typeof Inbox; count?: number }[] }[] = [
+    { label: "Service desk", items: [
+      { area: "tickets", href: "/outages", label: "Outages", icon: Activity },
+      { area: "tickets", href: "/review", label: "Weekly review", icon: ClipboardCheck },
+      { area: "knowledge", href: "/knowledge", label: "Knowledge base", icon: Layers },
+      { area: "canned", href: "/canned", label: "Canned responses", icon: MessageSquareText },
+      { area: "publicsafety", href: "/public-safety", label: "Public safety", icon: Siren },
+      { area: "automation", href: "/automation", label: "Automation", icon: Zap },
+    ] },
+    { label: "Work and planning", items: [
+      { area: "workflows", href: "/tasks", label: "Team tasks", icon: ListChecks, count: stats?.teamTasks },
+      { area: "workflows", href: "/workflows", label: "Workflows", icon: GitBranch },
+      { area: "projects", href: "/projects", label: "Projects", icon: FolderKanban },
+      { area: "projects", href: "/changes", label: "Changes", icon: CalendarClock },
+      { area: "projects", href: "/problems", label: "Problems", icon: AlertTriangle },
+    ] },
+    { label: "Assets and systems", items: [
+      { area: "assets", href: "/assets", label: "Assets", icon: HardDrive },
+      { area: "assets", href: "/tech-services", label: "Technical services", icon: Network },
+      { area: "access", href: "/access", label: "Access register", icon: ShieldCheck },
+    ] },
+    { label: "Money and vendors", items: [
+      { area: "finance", href: "/approvals", label: "Approvals", icon: CheckCheck },
+      { area: "finance", href: "/budgets", label: "Budgets", icon: PiggyBank },
+      { area: "finance", href: "/contracts", label: "Contracts", icon: FileText },
+      { area: "finance", href: "/vendors", label: "Vendors", icon: Store },
+    ] },
+    { label: "Reports", items: [
+      { area: "reports", href: "/manager", label: "Manager dashboard", icon: LayoutDashboard },
+      { area: "reports", href: "/reports", label: "Reports", icon: BarChart3 },
+    ] },
   ];
   const admin = [
     { href: "/settings", label: "Settings", icon: Settings },
     { href: "/agents", label: "Agents", icon: Users },
     { href: "/approvers", label: "Approvers", icon: CheckCheck },
-    { href: "/recurring", label: "Recurring tickets", icon: Repeat },
     { href: "/templates", label: "Service catalog", icon: ClipboardList },
+    { href: "/recurring", label: "Recurring tickets", icon: Repeat },
     { href: "/health", label: "System health", icon: HeartPulse },
     { href: "/audit", label: "Audit log", icon: ScrollText },
   ];
@@ -222,21 +234,34 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
+            {toolGroups.map((g) => {
+              const items = g.items.filter((t) => can(t.area));
+              if (!items.length) return null;
+              return (
+                <SidebarGroup key={g.label} data-testid={`nav-group-${g.label.toLowerCase().replace(/\s+/g, "-")}`}>
+                  <SidebarGroupLabel>{g.label}</SidebarGroupLabel>
+                  <SidebarGroupContent>
+                    <SidebarMenu>
+                      {items.map((t) => (
+                        <SidebarMenuItem key={t.href}>
+                          <SidebarMenuButton asChild isActive={isActive(t.href)} tooltip={t.label}>
+                            <Link href={t.href} data-testid={`link-${t.label.toLowerCase().replace(/\s+/g, "-")}`}>
+                              <t.icon />
+                              <span>{t.label}</span>
+                            </Link>
+                          </SidebarMenuButton>
+                          {t.count ? <SidebarMenuBadge data-testid="count-team-tasks">{t.count}</SidebarMenuBadge> : null}
+                        </SidebarMenuItem>
+                      ))}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </SidebarGroup>
+              );
+            })}
             <SidebarGroup>
-              <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+              <SidebarGroupLabel>Requesters</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {tools.filter((t) => can(t.area)).map((t) => (
-                    <SidebarMenuItem key={t.href}>
-                      <SidebarMenuButton asChild isActive={isActive(t.href)} tooltip={t.label}>
-                        <Link href={t.href} data-testid={`link-${t.label.toLowerCase().replace(/\s+/g, "-")}`}>
-                          <t.icon />
-                          <span>{t.label}</span>
-                        </Link>
-                      </SidebarMenuButton>
-                      {"count" in t && t.count ? <SidebarMenuBadge data-testid="count-team-tasks">{t.count}</SidebarMenuBadge> : null}
-                    </SidebarMenuItem>
-                  ))}
                   <SidebarMenuItem>
                     <SidebarMenuButton asChild tooltip="Request portal">
                       <a href="#/submit" target="_blank" rel="noreferrer" data-testid="link-portal">
