@@ -10,13 +10,16 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const PORT = 15328, base = `http://127.0.0.1:${PORT}`;
 const dir = await mkdtemp(join(tmpdir(), "techsvc-"));
-let child;
+let child, mock;
+const SNIPE = 15329;
 const call = async (token, method, url, body, expect = 200) => {
   const r = await fetch(base + url, { method, headers: { ...(token ? { Authorization: "Bearer " + token } : {}), "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   const t = await r.text(); assert.equal(r.status, expect, `${method} ${url} ${r.status} ${t.slice(0, 200)}`); return t ? JSON.parse(t) : null;
 };
 try {
-  child = spawn(process.execPath, ["dist/index.cjs"], { stdio: "ignore", env: { ...process.env, PORT: String(PORT), NODE_ENV: "production", DATA_DIR: dir, SEED_DEMO: "false", ADMIN_EMAIL: "admin@example.org", ADMIN_PASSWORD: "isolated-password" } });
+  mock = spawn(process.execPath, ["dev/mock-snipeit.mjs"], { stdio: "ignore", env: { ...process.env, MOCK_PORT: String(SNIPE) } });
+  await delay(400);
+  child = spawn(process.execPath, ["dist/index.cjs"], { stdio: "ignore", env: { ...process.env, PORT: String(PORT), NODE_ENV: "production", DATA_DIR: dir, SEED_DEMO: "false", SNIPEIT_URL: `http://127.0.0.1:${SNIPE}`, SNIPEIT_API_TOKEN: "mock-token", ADMIN_EMAIL: "admin@example.org", ADMIN_PASSWORD: "isolated-password" } });
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + "/api/health")).ok) break; } catch {} await delay(80); }
   const admin = (await call(null, "POST", "/api/auth/login", { email: "admin@example.org", password: "isolated-password" })).token;
   await call(admin, "POST", "/api/users", { email: "tech@example.org", name: "Terry Tech", password: "tech-password-1", role: "agent" }, 201);
@@ -73,6 +76,26 @@ try {
   list = await call(admin, "GET", "/api/tech-services");
   assert.ok(list.every((s) => s.status.level === "ok"), "resolving clears the impact");
 
+  // Snipe-IT assets linked to a service
+  await call(tech, "POST", `/api/tech-services/${net.id}/assets`, { assetId: 7 }, 403);
+  await call(admin, "POST", `/api/tech-services/${net.id}/assets`, { assetId: 99999 }, 404);
+  await call(admin, "POST", `/api/tech-services/${net.id}/assets`, { assetId: 7 }, 201);
+  await call(admin, "POST", `/api/tech-services/${net.id}/assets`, { assetId: 7 }, 409);
+  await call(admin, "POST", `/api/tech-services/9999/assets`, { assetId: 7 }, 404);
+  const la = await call(tech, "GET", `/api/tech-services/${net.id}/assets`);
+  assert.equal(la.live, true);
+  assert.equal(la.assets[0].assetTag, "AST-00902");
+  assert.ok(la.assets[0].status, "live status from Snipe-IT");
+  assert.equal((await call(admin, "GET", "/api/tech-services")).find((s) => s.id === net.id).assetCount, 1);
+  assert.equal((await call(admin, "GET", "/api/snipeit/assets/7")).services[0].name, net.name, "reverse link on the asset");
+  const at = await call(admin, "POST", "/api/tickets", { subject: "Switch down", description: "x", requesterName: "Sam", requesterEmail: "s@example.org", phone: "910-555-0100", department: "Human Resources", workShift: "Day", assetId: 7, assetTag: "AST-00902" }, 201);
+  const sug = await call(admin, "GET", `/api/tickets/${at.id}/service`);
+  assert.equal(sug.service, null);
+  assert.equal(sug.suggestions[0].id, net.id, "ticket on a linked asset suggests the service");
+  await call(admin, "DELETE", `/api/tech-services/${net.id}/assets/7`);
+  await call(admin, "DELETE", `/api/tech-services/${net.id}/assets/7`, undefined, 404);
+  assert.deepEqual((await call(admin, "GET", `/api/tickets/${at.id}/service`)).suggestions, []);
+
   // Retire, edit, and delete clean up links
   await call(admin, "PUT", `/api/tech-services/${mail.id}`, { name: "Email and Teams", dependsOn: [ad.id], retired: true });
   assert.equal((await call(admin, "GET", "/api/tech-services")).find((s) => s.id === mail.id).retired, true);
@@ -84,5 +107,6 @@ try {
   console.log("Technical service catalog tests passed");
 } finally {
   child?.kill();
+  mock?.kill();
   if (child) await once(child, "exit").catch(() => {});
 }

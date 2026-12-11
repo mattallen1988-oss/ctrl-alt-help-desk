@@ -22,7 +22,7 @@ export default function AssetsPage() {
     queryKey: ["/api/snipeit/status"],
   });
   const { data: rows, isFetching, error } = useQuery<Row[]>({ queryKey: ["/api/snipeit/assets", { q: dq }], enabled: dq.length >= 2 });
-  const { data: detail, isLoading: dLoading } = useQuery<{ asset: SnipeAsset; tickets: TicketWithAssignee[] }>({
+  const { data: detail, isLoading: dLoading } = useQuery<{ asset: SnipeAsset; tickets: TicketWithAssignee[]; services?: { id: number; name: string; criticality: string; retired: boolean }[] }>({
     queryKey: ["/api/snipeit/assets", sel],
     enabled: sel !== null,
   });
@@ -136,6 +136,14 @@ export default function AssetsPage() {
                 <a href={detail.asset.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary" data-testid="link-asset-snipeit">
                   Open in Snipe-IT <ExternalLink className="size-3" />
                 </a>
+              ) : null}
+              {detail.services?.length ? (
+                <div className="space-y-1 border-t pt-3" data-testid="asset-services">
+                  <div className="text-xs font-semibold">Technical services using this asset</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {detail.services.map((x) => <Link key={x.id} href="/tech-services" className="rounded border px-1.5 py-0.5 text-xs hover-elevate">{x.name} <span className="text-muted-foreground">({x.criticality})</span></Link>)}
+                  </div>
+                </div>
               ) : null}
               <div className="space-y-1 border-t pt-3">
                 <div className="text-xs font-semibold">Ticket history ({detail.tickets.length})</div>

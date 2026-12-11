@@ -39,7 +39,7 @@ import { registerQuotes } from "./quotes";
 import { registerApprovers } from "./approvers";
 import { registerWatchers, isCc, ccName } from "./watchers";
 import { registerPublicSafety } from "./publicsafety";
-import { registerTechServices } from "./tech-services";
+import { registerTechServices, servicesForAsset } from "./tech-services";
 import { registerTemplates, buildFromTemplate, templateInput } from "./templates";
 import { registerRequester, requesterEmailOf, requesterProfile } from "./requester";
 import { registerMerge, lockMerged, mergeInfo, portalComments, mainTicket } from "./merge";
@@ -888,7 +888,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/snipeit/assets/:id", requireAgent, async (req, res) => {
     try {
       const asset = await snipeit.getAsset(id(req));
-      res.json({ asset, tickets: ticketStore.list({ view: "all", assetId: asset.id }) });
+      res.json({ asset, tickets: ticketStore.list({ view: "all", assetId: asset.id }), services: servicesForAsset(asset.id) });
     } catch (e) {
       snipeErr(res, e);
     }

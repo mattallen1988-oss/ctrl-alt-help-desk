@@ -8,7 +8,7 @@ Open **Workspace > Technical services**. Everyone who can view Assets can read i
 
 1. Name, what it does, and a group such as Infrastructure or Public safety.
 2. How critical it is (Critical, High, Normal, Low) and its hours (around the clock or business hours).
-3. Owner, support team, vendor, a recovery target such as "Back within 4 hours", an address, and Snipe-IT asset tags typed in as text.
+3. Owner, support team, vendor, a recovery target such as "Back within 4 hours", and an address.
 4. Whether it handles CJIS (Criminal Justice Information Services) data. This is a label only.
 5. Which other services it depends on. Loops are refused.
 6. Runbook notes. Do not store passwords here.
@@ -26,3 +26,13 @@ The public status page does not name internal services.
 - Status comes only from outage notices staff post. Nothing is monitored automatically.
 - Asset tags are text, not live links to Snipe-IT.
 - The catalog does not change ticket routing or SLA clocks.
+
+## Linking Snipe-IT assets
+
+1. Open Technical services and click a service to expand it.
+2. Under Snipe-IT assets, search by tag, name or serial number and pick the asset. Administrators only; up to 40 per service.
+3. Each linked asset shows its Snipe-IT status, location and assignee, with a link to Snipe-IT. If Snipe-IT is unreachable, the last saved tag and name show instead.
+4. On the Assets page, an asset lists the services it supports.
+5. On a ticket that has an asset but no service, the Technical service card suggests the services that asset supports. One click sets it.
+
+The status shown is the Snipe-IT status label, not live monitoring. Outage notices still drive service status.

@@ -577,7 +577,7 @@ Each alert opens only once per asset and date. Set a value to 0 to turn that che
 
 ## Technical services
 
-**Workspace > Technical services** lists the systems IT runs (email, network, dispatch) with a criticality, hours, owner, support team, vendor, recovery target, CJIS label, runbook notes and what each depends on. Administrators edit it; anyone who can view Assets can read it. Pick a service on a ticket, and pick the affected service when posting an outage notice: everything that depends on it shows as affected until the notice is resolved. Status comes only from posted notices, and asset tags are plain text. See the wiki page Technical services.
+**Workspace > Technical services** lists the systems IT runs (email, network, dispatch) with a criticality, hours, owner, support team, vendor, recovery target, CJIS label, runbook notes and what each depends on. Administrators edit it; anyone who can view Assets can read it. Pick a service on a ticket, and pick the affected service when posting an outage notice: everything that depends on it shows as affected until the notice is resolved. Administrators can link Snipe-IT assets to a service with the asset search; the service then shows each asset's live Snipe-IT status, location and assignee, the Assets page lists the services an asset supports, and a ticket on a linked asset offers those services in one click. Status comes only from posted notices; the asset status shown is the Snipe-IT status, not monitoring. See the wiki page Technical services.
 
 ## My tickets and the service catalog
 

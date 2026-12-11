@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { api, queryClient } from "@/lib/queryClient";
 import { STATUS_CLASS, STATUS_TEXT, type TechService } from "@/pages/tech-services";
 
-type Data = { service: (TechService & { dependsOnNames: string[]; affectsNames: string[] }) | null };
+type Data = { service: (TechService & { dependsOnNames: string[]; affectsNames: string[] }) | null; suggestions?: { id: number; name: string; criticality: string }[] };
 const control = "flex h-8 w-full rounded-md border border-input bg-background px-2 text-sm";
 
 /** The technical service a ticket is about, with owner, what it affects, and any open notice. */
@@ -27,6 +27,12 @@ export function ServiceCard({ ticketId }: { ticketId: number }) {
           <option value="">Not set</option>
           {choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
+      ) : null}
+      {!s && data?.suggestions?.length ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="service-suggestions">
+          <span className="text-muted-foreground">This asset runs:</span>
+          {data.suggestions.map((x) => <button key={x.id} type="button" className="rounded border px-1.5 py-0.5 hover-elevate" disabled={set.isPending} onClick={() => set.mutate(x.id)} data-testid={`button-suggest-service-${x.id}`}>{x.name}</button>)}
+        </div>
       ) : null}
       {set.isError ? <p role="alert" className="text-xs text-destructive">{(set.error as Error).message.replace(/^\d+:\s*/, "")}</p> : null}
       {s ? (
