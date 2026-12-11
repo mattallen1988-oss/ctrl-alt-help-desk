@@ -6,6 +6,8 @@
 - [Approvals and Access](Approvals-and-Access)
 - [My tickets and service catalog](My-Tickets-and-Templates)
 - [Technical services](Technical-Services)
+- [Documents and history](Documents)
+- [SharePoint import](SharePoint-Import)
 - [Workflows](Workflows)
 - [Integrations](Integrations)
 - [Import from ITarian](Import-from-ITarian)
