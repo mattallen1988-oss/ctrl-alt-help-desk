@@ -24,6 +24,7 @@ import { registerAutomation, applyRules, pageOnCall, supervisorNotice } from "./
 import { registerHandoff } from "./handoff";
 import { registerManager } from "./manager";
 import { registerCouncil } from "./council";
+import { registerAi } from "./ai";
 import { registerReview } from "./review";
 import { registerHealth } from "./health";
 import { registerOutages } from "./outages";
@@ -617,6 +618,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerHandoff(app, requireAgent);
   registerManager(app, requireAgent);
   registerCouncil(app, requireAgent);
+  registerAi(app, requireAgent, requireAdmin);
   registerReview(app, requireAgent);
   registerOutages(app, requireAgent, requireAdmin);
   registerRelated(app, requireAgent);

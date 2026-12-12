@@ -15,6 +15,7 @@
 - [Reports](Reports)
 - [Ticket visibility](Ticket-Visibility)
 - [Changes and problems](Changes-and-Problems)
+- [AI helpers](AI-Helpers)
 
 - [Automation and Governance](Automation-and-Governance)
 - [Gantt and Budgets](Gantt-and-Budgets)

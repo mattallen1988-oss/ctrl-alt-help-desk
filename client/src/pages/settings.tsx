@@ -12,6 +12,7 @@ import { GovernancePanel } from "@/components/governance";
 import { EmailIntakePanel } from "@/components/email-intake-panel";
 import { ImportPanel } from "@/components/import-panel";
 import { RolesPanel } from "@/components/roles-panel";
+import { AiPanel } from "@/components/ai-panel";
 import { VisibilityPanel } from "@/components/visibility-panel";
 import { MaintenancePanel } from "@/components/maintenance-panel";
 import { IdentitySettingsForm } from "@/components/identity-settings-form";
@@ -174,6 +175,7 @@ export default function SettingsPage() {
           <TabsTrigger value="requester-mail" data-testid="tab-requester-mail">Requester emails</TabsTrigger>
           <TabsTrigger value="governance" data-testid="tab-governance">Costs, retention &amp; backup</TabsTrigger>
           <TabsTrigger value="roles" data-testid="tab-roles">Roles</TabsTrigger>
+          <TabsTrigger value="ai" data-testid="tab-ai">AI helpers</TabsTrigger>
           <TabsTrigger value="visibility" data-testid="tab-visibility">Visibility</TabsTrigger>
           <TabsTrigger value="maintenance" data-testid="tab-maintenance">Maintenance</TabsTrigger>
           <TabsTrigger value="wallboard" data-testid="tab-wallboard">Wallboard</TabsTrigger>
@@ -184,6 +186,7 @@ export default function SettingsPage() {
         <TabsContent value="email" className="max-w-4xl"><EmailIntakePanel /></TabsContent>
         <TabsContent value="import" className="max-w-4xl"><ImportPanel /></TabsContent>
         <TabsContent value="roles" className="max-w-5xl"><RolesPanel /></TabsContent>
+        <TabsContent value="ai" className="max-w-4xl"><AiPanel /></TabsContent>
         <TabsContent value="visibility" className="max-w-4xl"><VisibilityPanel /></TabsContent>
         <TabsContent value="maintenance" className="max-w-4xl"><MaintenancePanel /></TabsContent>
         <TabsContent value="wallboard" className="max-w-4xl">

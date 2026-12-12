@@ -1,0 +1,24 @@
+# Optional: a model server for the AI helpers. Off unless you ask for it.
+# Use it next to your normal file:
+#   docker compose -f docker-compose.https.yml -f docker-compose.ai.yml up -d
+# Then pull a model once:
+#   docker exec ollama ollama pull llama3.1:8b
+# In Settings, AI helpers, keep the address http://ollama:11434 and turn the helpers on.
+# The model server has no published port, so only the help desk container can reach it.
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    # For an NVIDIA graphics card, uncomment:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+volumes:
+  ollama:

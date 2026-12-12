@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import type { CannedResponse, Comment, PublicUser, SnipeAsset, TicketWithAssignee } from "@shared/schema";
 import { PRIORITIES, STATUSES } from "@shared/schema";
 import { Button } from "@/components/ui/button";
+import { AiHelpers } from "@/components/ai-helpers";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -413,6 +414,7 @@ export default function TicketDetailPage() {
             </div>
           ) : null}
 
+          {merged ? null : <div className="order-4"><AiHelpers ticketId={t.id} onDraft={(text) => { setBody((b) => (b ? `${b}\n\n${text}` : text)); setKind("reply"); textRef.current?.focus(); }} /></div>}
           {/* Composer (merged tickets are read-only) */}
           {merged ? null : (
           <div className={`order-5 rounded-md border ${kind === "note" ? "border-amber-300 dark:border-amber-500/40" : ""}`}>
