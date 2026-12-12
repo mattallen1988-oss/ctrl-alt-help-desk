@@ -3,6 +3,8 @@
 Administrators can pull files from a SharePoint document library into the knowledge base as draft articles. The help desk only reads SharePoint. Nothing there is changed.
 
 ## One-time setup (a Microsoft 365 administrator)
+
+![SharePoint setup dialog](images/sharepoint-setup.png)
 1. Open the Microsoft Entra admin center, App registrations, New registration. Name it Help Desk SharePoint. Leave the redirect address empty.
 2. Open API permissions, Add a permission, Microsoft Graph, Application permissions. Add Sites.Read.All. To limit access to one site, use Sites.Selected instead and grant that site to the app.
 3. Choose Grant admin consent.

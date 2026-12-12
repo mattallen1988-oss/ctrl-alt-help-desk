@@ -13,7 +13,7 @@ A workflow is a checklist of steps, each owned by a support team, attached to on
 
 ## Edit templates (admin)
 
-Open **Workspace > Workflows** and choose **Edit** on a template, or **New workflow** to build one. Give each step a title, a team and short instructions, and set its stage.
+Open **Work and planning > Workflows** and choose **Edit** on a template, or **New workflow** to build one. Give each step a title, a team and short instructions, and set its stage.
 
 ## Teams alerts
 

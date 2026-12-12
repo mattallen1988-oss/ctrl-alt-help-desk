@@ -162,7 +162,7 @@ For email-created tickets, configure the existing Teams workflow under **Setting
 
 ### Knowledge base and contact details
 
-Open **Workspace > Knowledge base**. Admins create or edit an article, enter a title, keywords and instructions, then choose **Draft**, **Agents only** or **Public portal and agents**. The portal, agent intake and ticket detail show up to three articles based on matching subject words against titles and keywords. Drafts are never suggested; internal articles are never returned by the public suggestion endpoint. Public articles can be read without signing in: do not publish internal procedures or credentials.
+Open **Service desk > Knowledge base**. Admins create or edit an article, enter a title, keywords and instructions, then choose **Draft**, **Agents only** or **Public portal and agents**. The portal, agent intake and ticket detail show up to three articles based on matching subject words against titles and keywords. Drafts are never suggested; internal articles are never returned by the public suggestion endpoint. Public articles can be read without signing in: do not publish internal procedures or credentials.
 
 Both intake forms require **Phone number**, **Department** and **Work shift** under **Contact and scheduling**. Department is a drop-down. To change the list, open **Settings > General > Departments** and enter one department per line, then click **Save changes**. The server only accepts departments from that list on the portal and agent forms. Entra and Snipe-IT values are matched to the list ignoring case; anything that does not match is cleared so the requester picks from the list. Tickets created from email, Teams or the REST API keep whatever department they send, and agents can edit contact details from the ticket sidebar. Shift is entered manually; this integration does not infer a work schedule.
 
@@ -544,7 +544,7 @@ Purchase and permission requests can go to someone who has no help desk account,
 
 ## Access register and offboarding
 
-- **Workspace > Access register** lists every grant marked as granted, with person, system, level, who granted it and when it ends. Filter by Active, Removed or All.
+- **Assets and systems > Access register** lists every grant marked as granted, with person, system, level, who granted it and when it ends. Filter by Active, Removed or All.
 - Each ticket's sidebar shows **Access on record** for the requester. For an offboarding ticket, search the departing person's name or email and use **Mark as removed** on each grant.
 
 ## Periodic access reviews
@@ -577,9 +577,11 @@ Each alert opens only once per asset and date. Set a value to 0 to turn that che
 
 ## Technical services
 
-**Workspace > Technical services** lists the systems IT runs (email, network, dispatch) with a criticality, hours, owner, support team, vendor with rep, phone, email and account number, recovery target, CJIS label, runbook notes and what each depends on. Administrators edit it; anyone who can view Assets can read it. Pick a service on a ticket, and pick the affected service when posting an outage notice: everything that depends on it shows as affected until the notice is resolved. Administrators can link Snipe-IT assets to a service with the asset search; the service then shows each asset's live Snipe-IT status, location and assignee, the Assets page lists the services an asset supports, and a ticket on a linked asset offers those services in one click. Status comes only from posted notices; the asset status shown is the Snipe-IT status, not monitoring. Domain names and website certificates can be tracked at the bottom of the page: end dates are read automatically (certificates from the server, domains from the public RDAP registration record) or typed in, with Teams alerts at 30, 14 and 7 days and on expiry. See the wiki page Technical services.
+**Assets and systems > Technical services** lists the systems IT runs (email, network, dispatch) with a criticality, hours, owner, support team, vendor with rep, phone, email and account number, recovery target, CJIS label, runbook notes and what each depends on. Administrators edit it; anyone who can view Assets can read it. Pick a service on a ticket, and pick the affected service when posting an outage notice: everything that depends on it shows as affected until the notice is resolved. Administrators can link Snipe-IT assets to a service with the asset search; the service then shows each asset's live Snipe-IT status, location and assignee, the Assets page lists the services an asset supports, and a ticket on a linked asset offers those services in one click. Status comes only from posted notices; the asset status shown is the Snipe-IT status, not monitoring. Domain names and website certificates can be tracked at the bottom of the page: end dates are read automatically (certificates from the server, domains from the public RDAP registration record) or typed in, with Teams alerts at 30, 14 and 7 days and on expiry. See the wiki page Technical services.
 
 **Service desk > Documents** holds records with fields you define (network configurations, vendor records, servers, procedures), optionally tied to a technical service. Every change keeps the earlier version with a line by line comparison and a restore button; administrators get the same history on knowledge base articles (recorded from the first edit after installing). Do not store passwords in documents. See the wiki page Documents and version history.
+
+![Documents with version history](docs/wiki/images/document-history.png)
 
 **Knowledge base > Import from SharePoint** (administrators) reads Word, text, Markdown and HTML files from a SharePoint library through Microsoft Graph and creates draft articles, with a Re-import button per article. It needs an Entra app registration with the Sites.Read.All or Sites.Selected application permission and admin consent. Text only (no images or table formatting), 10 MB and 20,000 character limits, read-only, and tested only against a stand-in for Graph. See the wiki page SharePoint import.
 
@@ -643,7 +645,7 @@ A workflow is a checklist of steps, each owned by a support team, attached to on
 
 ### Build or edit a template (admin)
 
-1. Go to Workspace, then Workflows. Select New workflow, or Edit on an existing one.
+1. Go to Work and planning, then Workflows. Select New workflow, or Edit on an existing one.
 2. Enter a name and a description. The description is shown to staff on the request portal, so list what they should include (employee name, start date, supervisor).
 3. Set the toggles:
    - Available to start: turn off to retire a template without deleting it.
@@ -667,7 +669,7 @@ Any of these work. A ticket can have only one running workflow at a time.
 
 ### Work the steps
 
-1. Open Workspace, then Team tasks. It lists the ready steps for every team you belong to; the sidebar count shows how many.
+1. Open Work and planning, then Team tasks. It lists the ready steps for every team you belong to; the sidebar count shows how many.
 2. Open the ticket. In the Workflow panel each ready step has:
    - Mark done, with an optional note (for example the new username).
    - Skip, which requires a reason (for example "Role does not use GIS").
@@ -744,7 +746,7 @@ The satisfaction survey is only offered on the main ticket.
 
 ## Automation, projects and governance
 
-These tools are in the left menu under Workspace.
+These tools are in the left menu under Service desk, Work and planning, Assets and systems, and Money and vendors.
 
 ### Automation rules, on call and SLA escalation (Automation)
 - Rules sort and route tickets. Each rule has conditions (subject contains, department is, and so on) and actions (set priority, send to a team, assign, post to Teams, email, add a note). Rules run in order, and each sees the earlier changes. Use the arrows to reorder. Each rule shows how many tickets it matched.
@@ -839,7 +841,7 @@ If the consumable has a purchase cost in Snipe-IT, the issue also adds a cost to
 ### Request approval for a purchase
 
 1. Open **Approvals and supplies > Request purchase approval**. Enter the purchase, estimated total in USD and another active help desk agent as reviewer.
-2. The reviewer signs in and opens **Workspace > Approvals**, selects the ticket and chooses **Review purchase**. They approve or decline and can include a reason.
+2. The reviewer signs in and opens **Money and vendors > Approvals**, selects the ticket and chooses **Review purchase**. They approve or decline and can include a reason.
 3. The ticket retains the request and decision. Approval is internal only: it does not order anything, change inventory, send an external notification, or close the ticket. Issue existing stock separately.
 
 ### Request approval for a permission
@@ -853,7 +855,7 @@ Use this when someone needs access to a system, for example Editor rights in Arc
    - **Who needs it**: filled in with the ticket requester. Change it if the access is for someone else, such as a new hire.
    - **Remove access on** (optional): for temporary access. See **Temporary access and removal**.
    - **Approver**: another active help desk agent, or **Someone else, by email** for a supervisor without a login. You can't approve your own request.
-3. Click **Send for approval**. The request shows on the ticket as **Pending**, and the approver sees it in **Workspace > Approvals**.
+3. Click **Send for approval**. The request shows on the ticket as **Pending**, and the approver sees it in **Money and vendors > Approvals**.
 4. The approver opens the ticket, chooses **Review permission**, and approves or declines with an optional note.
 5. Approval does not change anything in the other system. Whoever sets up the access does it there, then clicks **Mark as granted** on the ticket. The status changes to **Granted** with their name and the time.
 6. Every step (requested, approved or declined, granted) is written to the ticket's activity log, so the ticket serves as the audit record of who asked, who approved and who granted the access.

@@ -20,7 +20,7 @@ Use this when someone needs access to a system, such as ArcGIS, a records system
 
 ## Access register
 
-**Workspace > Access register** lists who has been granted which access. Look up a person on any ticket under **Access on record**. During offboarding, the register shows everything to remove. **Run access review now** opens review tickets for each system owner, and reviews can repeat on a schedule under **Settings > Automation**.
+**Assets and systems > Access register** lists who has been granted which access. Look up a person on any ticket under **Access on record**. During offboarding, the register shows everything to remove. **Run access review now** opens review tickets for each system owner, and reviews can repeat on a schedule under **Settings > Automation**.
 
 ## Issue consumables
 

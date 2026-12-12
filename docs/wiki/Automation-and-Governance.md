@@ -1,6 +1,6 @@
 # Automation, projects and governance
 
-These tools are in the left menu under Workspace.
+These tools are in the left menu under Service desk, Work and planning, Assets and systems, and Money and vendors.
 
 ### Automation rules, on call and SLA escalation (Automation)
 - Rules sort and route tickets. Each rule has conditions (subject contains, department is, and so on) and actions (set priority, send to a team, assign, post to Teams, email, add a note). Rules run in order, and each sees the earlier changes. Use the arrows to reorder. Each rule shows how many tickets it matched.

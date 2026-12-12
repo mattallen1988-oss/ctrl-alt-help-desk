@@ -5,8 +5,12 @@
 ![Sidebar navigation](images/sidebar.png)
 
 - **Queues:** Open, Assigned to me, My teams, Unassigned, SLA at risk, Resolved and All tickets. The numbers show live counts.
-- **Workspace:** Team tasks, Workflows, Knowledge base, Approvals, Access register, Assets, Reports, Canned responses and a link to the request portal.
-- **Admin:** Settings, Agents, Recurring tickets and the Audit log. These show for admins.
+- **Service desk:** Outages, Weekly review, Knowledge base, Documents, Canned responses, Public safety and Automation.
+- **Work and planning:** Team tasks, Workflows, Projects, Changes and Problems.
+- **Assets and systems:** Assets, Technical services and the Access register.
+- **Money and vendors:** Approvals, Budgets, Contracts and Vendors.
+- **Reports:** Manager dashboard and Reports. Help and guides and a link to the request portal sit at the bottom.
+- **Admin:** Settings, Agents, Approvers, Service catalog, Recurring tickets, System health and the Audit log. These show for admins.
 
 ## The ticket queue
 
@@ -40,7 +44,7 @@ When a ticket arrives, the help desk matches its subject and description against
 
 ![Knowledge base](images/knowledge-base.png)
 
-Admins create articles under **Workspace > Knowledge base**. Each article is a **Draft**, **Agents only**, or **Public portal and agents**. Add keywords so suggestions match well.
+Admins create articles under **Service desk > Knowledge base**. Each article is a **Draft**, **Agents only**, or **Public portal and agents**. Add keywords so suggestions match well.
 
 ## Articles from tickets
 

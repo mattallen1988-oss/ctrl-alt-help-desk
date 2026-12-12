@@ -2,7 +2,9 @@
 
 The technical service catalog lists the systems IT runs, such as email, the network or dispatch. It is separate from the [service catalog](My-Tickets-and-Templates), which is the menu staff request from.
 
-Open **Workspace > Technical services**. Everyone who can view Assets can read it. Only administrators add, edit or delete services.
+Open **Assets and systems > Technical services**. Everyone who can view Assets can read it. Only administrators add, edit or delete services.
+
+![Technical services page](images/tech-services.png)
 
 ## What each service records
 
