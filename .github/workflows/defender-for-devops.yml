@@ -26,8 +26,14 @@ on:
   schedule:
     - cron: '38 9 * * 1'
 
+permissions:
+  contents: read
+
 jobs:
   MSDO:
+    permissions:
+      contents: read
+      security-events: write
     # currently only windows latest is supported
     runs-on: windows-latest
 
@@ -42,6 +48,6 @@ jobs:
       uses: microsoft/security-devops-action@v1.6.0
       id: msdo
     - name: Upload results to Security tab
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@v4
       with:
         sarif_file: ${{ steps.msdo.outputs.sarifFile }}
