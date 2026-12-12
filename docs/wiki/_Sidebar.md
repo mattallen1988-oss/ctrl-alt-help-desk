@@ -19,4 +19,5 @@
 - [Vendor Quotes](Vendor-Quotes)
 - [Public Safety Extras](Public-Safety-Extras)
 - [Docker Deployment](Docker-Deployment)
+- [Portainer stack](Portainer-Stack)
 - [Backups and Restore Test](Backups-and-Restore-Test)

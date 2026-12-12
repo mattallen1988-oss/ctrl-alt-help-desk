@@ -61,7 +61,7 @@ docker compose -f docker-compose.https.yml exec caddy cat /data/caddy/pki/author
 
 ## Portainer
 
-If you manage the server with Portainer, use `docker-compose.portainer.yml`. It does not rely on a `.env` file next to the stack. Set the values in the stack's Environment variables section instead. HTTPS is handled by Caddy with automatic certificates, so set `HELPDESK_HOST` to your hostname.
+For step-by-step instructions see [Portainer stack](Portainer-Stack). If you manage the server with Portainer, use `docker-compose.portainer.yml`. It does not rely on a `.env` file next to the stack. Set the values in the stack's Environment variables section instead. HTTPS is handled by Caddy with automatic certificates, so set `HELPDESK_HOST` to your hostname.
 
 ## Limits
 

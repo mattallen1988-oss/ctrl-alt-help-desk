@@ -32,3 +32,4 @@ The full reference with every setting is in the repository [README](https://gith
 - [Vendor Quotes](Vendor-Quotes)
 - [Public Safety Extras](Public-Safety-Extras)
 - [Docker Deployment](Docker-Deployment)
+- [Portainer stack](Portainer-Stack)
