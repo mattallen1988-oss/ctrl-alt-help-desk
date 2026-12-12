@@ -177,6 +177,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { label: "Reports", items: [
       { area: "reports", href: "/manager", label: "Manager dashboard", icon: LayoutDashboard },
       { area: "reports", href: "/reports", label: "Reports", icon: BarChart3 },
+      { area: "reports", href: "/reports/council", label: "Monthly report", icon: BarChart3 },
     ] },
   ];
   const admin = [
@@ -188,7 +189,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: "/health", label: "System health", icon: HeartPulse },
     { href: "/audit", label: "Audit log", icon: ScrollText },
   ];
-  const isActive = (href: string) => (href === "/" ? location === "/" : location.startsWith(href));
+  const isActive = (href: string) => (href === "/" ? location === "/" : href === "/reports" ? location === "/reports" : location.startsWith(href));
 
   const style = { "--sidebar-width": "15rem", "--sidebar-width-icon": "3.25rem" } as React.CSSProperties;
 

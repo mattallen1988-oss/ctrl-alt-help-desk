@@ -6,6 +6,7 @@ import { sqlite, ticketStore, commentStore, getSettings, userStore, now } from "
 import { notifyTeams, postTeamsCard } from "./teams";
 import { sendMail, layout, mailReady, appLink } from "./mailer";
 import { audit } from "./audit";
+import { hiddenIds } from "./visibility";
 import { every, lastRun, markRun, localDate, addDays } from "./jobs";
 import { listAttachments } from "./attachments";
 
@@ -46,6 +47,13 @@ type Actor = { id: number | null; name: string };
 const actorOf = (req: Request): Actor => ({ id: req.user?.id ?? null, name: req.user?.name ?? "System" });
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-01-31").refine((d) => !Number.isNaN(Date.parse(d)), "Enter a real date");
 const first = (r: { error: z.ZodError }) => `${r.error.issues[0].path.join(".") || "input"}: ${r.error.issues[0].message}`;
+for (const stmt of [
+  "ALTER TABLE changes ADD COLUMN kind TEXT NOT NULL DEFAULT 'normal'",
+  "ALTER TABLE changes ADD COLUMN outcome TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE changes ADD COLUMN review_note TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE changes ADD COLUMN maintenance_id INTEGER",
+  "ALTER TABLE problems ADD COLUMN kb_article_id INTEGER",
+]) { try { sqlite.exec(stmt); } catch { /* column already there */ } }
 const activeUser = (id: number | null | undefined) => { if (id && !userStore.get(id)?.active) throw err(400, "ownerId: Choose an active agent"); };
 
 type Ctx = { updateTicket: (id: number, patch: Record<string, unknown>, actor: Actor, opts?: { quiet?: boolean }) => unknown };
@@ -301,25 +309,26 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
   });
 
   // ================================================================ changes
-  type C = { id: number; title: string; description: string; risk: string; rollback: string; status: string; requester_id: number | null; approver_id: number | null; decided_at: string | null; decision_note: string; starts: string; ends: string; ticket_id: number | null; created: string; updated: string };
+  type C = { id: number; title: string; description: string; risk: string; rollback: string; status: string; requester_id: number | null; approver_id: number | null; decided_at: string | null; decision_note: string; starts: string; ends: string; ticket_id: number | null; created: string; updated: string; kind: string; outcome: string; review_note: string; maintenance_id: number | null };
   const cView = (c: C) => ({ id: c.id, title: c.title, description: c.description, risk: c.risk, rollback: c.rollback, status: c.status, requesterName: c.requester_id ? userStore.get(c.requester_id)?.name ?? null : null,
-    approverName: c.approver_id ? userStore.get(c.approver_id)?.name ?? null : null, decidedAt: c.decided_at, decisionNote: c.decision_note, starts: c.starts, ends: c.ends, ticketId: c.ticket_id, conflicts: conflicts(c) });
+    approverName: c.approver_id ? userStore.get(c.approver_id)?.name ?? null : null, decidedAt: c.decided_at, decisionNote: c.decision_note, starts: c.starts, ends: c.ends, ticketId: c.ticket_id, kind: c.kind, outcome: c.outcome, reviewNote: c.review_note, maintenanceId: c.maintenance_id, conflicts: conflicts(c) });
   const conflicts = (c: { id: number; starts: string; ends: string }) =>
     (sqlite.prepare("SELECT id,title FROM changes WHERE id<>? AND status IN ('submitted','approved','scheduled') AND starts<? AND ends>?").all(c.id, c.ends, c.starts) as { id: number; title: string }[]);
   const cGet = (id: number) => { const c = sqlite.prepare("SELECT * FROM changes WHERE id=?").get(id) as C | undefined; if (!c) throw err(404, "Change not found"); return c; };
   const changeBody = z.object({
     title: z.string().trim().min(2, "Enter a title").max(150), description: z.string().trim().max(5000).default(""),
     risk: z.enum(["low", "medium", "high"]), rollback: z.string().trim().max(3000).default(""),
-    starts: z.string().datetime({ offset: true }), ends: z.string().datetime({ offset: true }), ticketId: z.number().int().positive().nullable().default(null),
+    kind: z.enum(["standard", "normal", "emergency"]).default("normal"), starts: z.string().datetime({ offset: true }), ends: z.string().datetime({ offset: true }), ticketId: z.number().int().positive().nullable().default(null),
   }).superRefine((v, c) => {
     if (Date.parse(v.ends) <= Date.parse(v.starts)) c.addIssue({ code: "custom", path: ["ends"], message: "The window must end after it starts" });
+    if (v.kind === "emergency" && v.description.length < 5) c.addIssue({ code: "custom", path: ["description"], message: "Say why this is an emergency" });
     if (v.risk !== "low" && v.rollback.length < 5) c.addIssue({ code: "custom", path: ["rollback"], message: "Medium and high risk changes need a rollback plan" });
   });
   app.get("/api/changes", agent, wrap(() => (sqlite.prepare("SELECT * FROM changes ORDER BY starts DESC LIMIT 300").all() as C[]).map(cView)));
   app.post("/api/changes", agent, wrap((req) => {
     const b = parse(changeBody, req.body);
     if (b.ticketId && !ticketStore.raw(b.ticketId)) throw err(400, "ticketId: Ticket not found");
-    const id = Number(sqlite.prepare("INSERT INTO changes(title,description,risk,rollback,status,requester_id,starts,ends,ticket_id,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(b.title, b.description, b.risk, b.rollback, "draft", req.user?.id ?? null, b.starts, b.ends, b.ticketId, now(), now()).lastInsertRowid);
+    const id = Number(sqlite.prepare("INSERT INTO changes(title,description,risk,rollback,status,requester_id,starts,ends,ticket_id,created,updated,kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(b.title, b.description, b.risk, b.rollback, "draft", req.user?.id ?? null, b.starts, b.ends, b.ticketId, now(), now(), b.kind).lastInsertRowid);
     audit(req.user, "change.create", b.title, req.ip);
     return cView(cGet(id));
   }, 201));
@@ -327,7 +336,7 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
     const c = cGet(Number(req.params.id));
     if (!["draft", "rejected"].includes(c.status)) throw err(409, "Only a draft or rejected change can be edited");
     const b = parse(changeBody, req.body);
-    sqlite.prepare("UPDATE changes SET title=?,description=?,risk=?,rollback=?,starts=?,ends=?,ticket_id=?,updated=? WHERE id=?").run(b.title, b.description, b.risk, b.rollback, b.starts, b.ends, b.ticketId, now(), c.id);
+    sqlite.prepare("UPDATE changes SET title=?,description=?,risk=?,rollback=?,starts=?,ends=?,ticket_id=?,kind=?,updated=? WHERE id=?").run(b.title, b.description, b.risk, b.rollback, b.starts, b.ends, b.ticketId, b.kind, now(), c.id);
     return cView(cGet(c.id));
   }));
   app.post("/api/changes/:id/submit", agent, wrap((req) => {
@@ -335,7 +344,7 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
     if (!["draft", "rejected"].includes(c.status)) throw err(409, "This change was already submitted");
     sqlite.prepare("UPDATE changes SET status='submitted',updated=? WHERE id=?").run(now(), c.id);
     audit(req.user, "change.submit", c.title, req.ip);
-    if (getSettings().teamsWebhookUrl) void postTeamsCard([{ type: "TextBlock", text: `Change awaiting approval: ${c.title}`, weight: "Bolder" }, { type: "TextBlock", text: `Risk ${c.risk}. Window ${c.starts} to ${c.ends}.`, wrap: true }], appLink("/changes") ? [{ type: "Action.OpenUrl", title: "Review changes", url: appLink("/changes")! }] : []).catch(() => {});
+    if (getSettings().teamsWebhookUrl) void postTeamsCard([{ type: "TextBlock", text: `${c.kind === "emergency" ? "EMERGENCY change" : "Change"} awaiting approval: ${c.title}`, weight: "Bolder" }, { type: "TextBlock", text: `Risk ${c.risk}. Window ${c.starts} to ${c.ends}.`, wrap: true }], appLink("/changes") ? [{ type: "Action.OpenUrl", title: "Review changes", url: appLink("/changes")! }] : []).catch(() => {});
     return cView(cGet(c.id));
   }));
   app.post("/api/changes/:id/decision", admin, wrap((req) => {
@@ -343,29 +352,62 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
     if (c.status !== "submitted") throw err(409, "Only a submitted change can be decided");
     const b = parse(z.object({ approve: z.boolean(), note: z.string().trim().max(1000).default("") }), req.body);
     if (!b.approve && !b.note) throw err(400, "note: Say why it was rejected");
-    if (b.approve && c.requester_id === req.user?.id && c.risk !== "low") throw err(403, "Another administrator must approve a medium or high risk change you requested");
+    if (b.approve && c.kind === "emergency" && !b.note) throw err(400, "note: An emergency approval needs a note saying why");
+    if (b.approve && c.requester_id === req.user?.id && c.risk !== "low" && c.kind !== "emergency") throw err(403, "Another administrator must approve a medium or high risk change you requested");
     sqlite.prepare("UPDATE changes SET status=?,approver_id=?,decided_at=?,decision_note=?,updated=? WHERE id=?").run(b.approve ? "approved" : "rejected", req.user!.id, now(), b.note, now(), c.id);
-    audit(req.user, b.approve ? "change.approve" : "change.reject", c.title, req.ip);
+    audit(req.user, b.approve ? (c.kind === "emergency" ? "change.emergency_approve" : "change.approve") : "change.reject", c.title, req.ip);
     return cView(cGet(c.id));
   }));
   app.post("/api/changes/:id/status", agent, wrap((req) => {
     const c = cGet(Number(req.params.id));
-    const b = parse(z.object({ status: z.enum(["scheduled", "completed", "failed", "cancelled"]) }), req.body);
+    const b = parse(z.object({ status: z.enum(["scheduled", "completed", "failed", "cancelled"]), outcome: z.enum(["successful", "issues", "backed_out", "failed"]).optional(), reviewNote: z.string().trim().max(2000).default("") }), req.body);
     const ok: Record<string, string[]> = { scheduled: ["approved"], completed: ["approved", "scheduled"], failed: ["approved", "scheduled"], cancelled: ["draft", "submitted", "approved", "scheduled", "rejected"] };
     if (!ok[b.status].includes(c.status)) throw err(409, `A ${c.status} change cannot be marked ${b.status}`);
-    sqlite.prepare("UPDATE changes SET status=?,updated=? WHERE id=?").run(b.status, now(), c.id);
+    let outcome = c.outcome;
+    if (b.status === "completed" || b.status === "failed") {
+      outcome = b.outcome ?? "";
+      const allowed = b.status === "completed" ? ["successful", "issues", "backed_out"] : ["failed", "backed_out"];
+      if (!allowed.includes(outcome)) throw err(400, "outcome: Record how it went before closing the change");
+      if (outcome !== "successful" && b.reviewNote.length < 3) throw err(400, "reviewNote: Say what went wrong");
+    }
+    sqlite.prepare("UPDATE changes SET status=?,outcome=?,review_note=?,updated=? WHERE id=?").run(b.status, outcome, b.status === "completed" || b.status === "failed" ? b.reviewNote : c.review_note, now(), c.id);
+    if (b.status === "completed" || b.status === "failed") audit(req.user, "change.review", `${c.title}: ${outcome}`, req.ip);
+    return cView(cGet(c.id));
+  }));
+  /** Agenda for the change advisory board (CAB) meeting, with text to paste into an email or the meeting invite. */
+  app.get("/api/changes/cab", agent, wrap(() => {
+    const all = (sqlite.prepare("SELECT * FROM changes ORDER BY starts").all() as C[]).map(cView);
+    const rank = (c: { kind: string }) => (c.kind === "emergency" ? 0 : 1);
+    const awaiting = all.filter((c) => c.status === "submitted").sort((a, b) => rank(a) - rank(b) || Date.parse(a.starts) - Date.parse(b.starts));
+    const soon = Date.now() + 14 * 86400000;
+    const upcoming = all.filter((c) => ["approved", "scheduled"].includes(c.status) && Date.parse(c.ends) > Date.now() && Date.parse(c.starts) < soon);
+    const review = all.filter((c) => ["approved", "scheduled"].includes(c.status) && Date.parse(c.ends) <= Date.now());
+    const fmt = (c: ReturnType<typeof cView>) => `#${c.id} ${c.kind === "emergency" ? "[EMERGENCY] " : ""}${c.title} (${c.risk} risk, ${new Date(c.starts).toLocaleString("en-US")} to ${new Date(c.ends).toLocaleString("en-US")}, requested by ${c.requesterName ?? "unknown"})${c.conflicts.length ? ` OVERLAPS ${c.conflicts.map((x) => "#" + x.id).join(", ")}` : ""}${c.rollback ? `\n    Rollback: ${c.rollback}` : ""}`;
+    const part = (h: string, rows: ReturnType<typeof cView>[], none: string) => `${h}\n${rows.length ? rows.map((r, i) => `${i + 1}. ${fmt(r)}`).join("\n") : none}`;
+    const text = [`Change advisory board agenda, ${new Date().toLocaleDateString("en-US")}`, part("Awaiting a decision", awaiting, "None."), part("Approved, next 14 days", upcoming, "None."), part("Past their window, still need to be closed with an outcome", review, "None.")].join("\n\n");
+    return { awaiting, upcoming, review, text };
+  }));
+  /** Publishes an approved change as a maintenance window: shows the banner and pauses SLA clocks. */
+  app.post("/api/changes/:id/maintenance", admin, wrap((req) => {
+    const c = cGet(Number(req.params.id));
+    if (!["approved", "scheduled"].includes(c.status)) throw err(409, "Only an approved change can be published as a maintenance window");
+    if (c.maintenance_id) throw err(409, "This change already has a maintenance window");
+    if (Date.parse(c.ends) - Date.parse(c.starts) > 14 * 86400000) throw err(400, "A window can last at most 14 days");
+    const r = sqlite.prepare("INSERT INTO maintenance_windows(title,message,starts_at,ends_at,pause_sla,show_banner,created_by,created_at) VALUES(?,?,?,?,1,1,?,?)").run(c.title.slice(0, 120), "", new Date(c.starts).toISOString(), new Date(c.ends).toISOString(), req.user!.name, now());
+    sqlite.prepare("UPDATE changes SET maintenance_id=?,updated=? WHERE id=?").run(Number(r.lastInsertRowid), now(), c.id);
+    audit(req.user, "change.maintenance", c.title, req.ip);
     return cView(cGet(c.id));
   }));
   app.delete("/api/changes/:id", admin, wrap((req) => { cGet(Number(req.params.id)); sqlite.prepare("DELETE FROM changes WHERE id=?").run(Number(req.params.id)); return { ok: true }; }));
 
   // ================================================================ problems
-  type PR = { id: number; title: string; description: string; status: string; root_cause: string; workaround: string; owner_id: number | null; created: string; updated: string; resolved_at: string | null };
-  const prView = (p: PR) => ({ id: p.id, title: p.title, description: p.description, status: p.status, rootCause: p.root_cause, workaround: p.workaround, ownerId: p.owner_id, ownerName: p.owner_id ? userStore.get(p.owner_id)?.name ?? null : null, created: p.created, resolvedAt: p.resolved_at,
-    tickets: (sqlite.prepare("SELECT ticket_id FROM problem_tickets WHERE problem_id=?").all(p.id) as { ticket_id: number }[]).map((r) => { const t = ticketStore.raw(r.ticket_id); return { id: r.ticket_id, subject: t?.subject ?? "", status: t?.status ?? "" }; }) });
+  type PR = { id: number; title: string; description: string; status: string; root_cause: string; workaround: string; owner_id: number | null; created: string; updated: string; resolved_at: string | null; kb_article_id: number | null };
+  const prView = (p: PR, viewer: { id: number; role: string } | null = null) => ({ kbArticleId: p.kb_article_id, id: p.id, title: p.title, description: p.description, status: p.status, rootCause: p.root_cause, workaround: p.workaround, ownerId: p.owner_id, ownerName: p.owner_id ? userStore.get(p.owner_id)?.name ?? null : null, created: p.created, resolvedAt: p.resolved_at,
+    tickets: (sqlite.prepare("SELECT ticket_id FROM problem_tickets WHERE problem_id=?").all(p.id) as { ticket_id: number }[]).filter((r) => !hiddenIds(viewer).includes(r.ticket_id)).map((r) => { const t = ticketStore.raw(r.ticket_id); return { id: r.ticket_id, subject: t?.subject ?? "", status: t?.status ?? "" }; }) });
   const prGet = (id: number) => { const p = sqlite.prepare("SELECT * FROM problems WHERE id=?").get(id) as PR | undefined; if (!p) throw err(404, "Problem not found"); return p; };
   const problemBody = z.object({ title: z.string().trim().min(2, "Enter a title").max(150), description: z.string().trim().max(5000).default(""), status: z.enum(["investigating", "known_error", "resolved"]).default("investigating"),
     rootCause: z.string().trim().max(3000).default(""), workaround: z.string().trim().max(3000).default(""), ownerId: z.number().int().positive().nullable().default(null), ticketIds: z.array(z.number().int().positive()).max(100).default([]) });
-  app.get("/api/problems", agent, wrap(() => (sqlite.prepare("SELECT * FROM problems ORDER BY (status='resolved'), id DESC").all() as PR[]).map(prView)));
+  app.get("/api/problems", agent, wrap((req) => (sqlite.prepare("SELECT * FROM problems ORDER BY (status='resolved'), id DESC").all() as PR[]).map((p) => prView(p, req.user ?? null))));
   app.post("/api/problems", agent, wrap((req) => {
     const b = parse(problemBody, req.body); activeUser(b.ownerId);
     for (const id of b.ticketIds) if (!ticketStore.raw(id)) throw err(400, `ticketIds: Ticket #${id} not found`);
@@ -375,7 +417,7 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
       return pid;
     })();
     audit(req.user, "problem.create", b.title, req.ip);
-    return prView(prGet(id));
+    return prView(prGet(id), req.user ?? null);
   }, 201));
   app.put("/api/problems/:id", agent, wrap((req) => {
     const p = prGet(Number(req.params.id));
@@ -383,16 +425,16 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
     if (b.status === "known_error" && !b.workaround) throw err(400, "workaround: A known error needs a workaround");
     if (b.status === "resolved" && !b.rootCause) throw err(400, "rootCause: Record the root cause before resolving");
     sqlite.prepare("UPDATE problems SET title=?,description=?,status=?,root_cause=?,workaround=?,owner_id=?,updated=?,resolved_at=? WHERE id=?").run(b.title, b.description, b.status, b.rootCause, b.workaround, b.ownerId, now(), b.status === "resolved" ? p.resolved_at ?? now() : null, p.id);
-    return prView(prGet(p.id));
+    return prView(prGet(p.id), req.user ?? null);
   }));
   app.post("/api/problems/:id/tickets", agent, wrap((req) => {
     const p = prGet(Number(req.params.id));
     const b = parse(z.object({ ticketId: z.number().int().positive() }), req.body);
     if (!ticketStore.raw(b.ticketId)) throw err(404, "Ticket not found");
     sqlite.prepare("INSERT OR IGNORE INTO problem_tickets VALUES(?,?)").run(p.id, b.ticketId);
-    return prView(prGet(p.id));
+    return prView(prGet(p.id), req.user ?? null);
   }));
-  app.delete("/api/problems/:id/tickets/:ticket", agent, wrap((req) => { sqlite.prepare("DELETE FROM problem_tickets WHERE problem_id=? AND ticket_id=?").run(Number(req.params.id), Number(req.params.ticket)); return prView(prGet(Number(req.params.id))); }));
+  app.delete("/api/problems/:id/tickets/:ticket", agent, wrap((req) => { sqlite.prepare("DELETE FROM problem_tickets WHERE problem_id=? AND ticket_id=?").run(Number(req.params.id), Number(req.params.ticket)); return prView(prGet(Number(req.params.id)), req.user ?? null); }));
   /** Resolves every linked open ticket with a note pointing to the root cause. */
   app.post("/api/problems/:id/resolve-tickets", agent, wrap((req) => {
     const p = prGet(Number(req.params.id));
@@ -406,7 +448,20 @@ export function registerItsm(app: Express, agent: RequestHandler, admin: Request
     }
     return { resolved: n };
   }));
-  app.get("/api/tickets/:id/problems", agent, wrap((req) => (sqlite.prepare("SELECT p.* FROM problems p JOIN problem_tickets l ON l.problem_id=p.id WHERE l.ticket_id=?").all(Number(req.params.id)) as PR[]).map((p) => ({ id: p.id, title: p.title, status: p.status }))));
+  app.get("/api/tickets/:id/problems", agent, wrap((req) => (sqlite.prepare("SELECT p.* FROM problems p JOIN problem_tickets l ON l.problem_id=p.id WHERE l.ticket_id=?").all(Number(req.params.id)) as PR[]).map((p) => ({ id: p.id, title: p.title, status: p.status, workaround: p.status === "known_error" ? p.workaround : "" }))));
+  /** Known errors with a workaround, newest first. Used for the list and the banner on a matching ticket. */
+  app.get("/api/known-errors", agent, wrap(() => (sqlite.prepare("SELECT * FROM problems WHERE status='known_error' ORDER BY updated DESC").all() as PR[]).map((p) => ({ id: p.id, title: p.title, workaround: p.workaround, kbArticleId: p.kb_article_id }))));
+  /** Copies the workaround into the knowledge base as a draft article that someone reviews before it goes public. */
+  app.post("/api/problems/:id/publish-kb", agent, wrap((req) => {
+    const p = prGet(Number(req.params.id));
+    if (!p.workaround) throw err(400, "workaround: Write the workaround first");
+    if (p.kb_article_id && sqlite.prepare("SELECT id FROM kb_articles WHERE id=?").get(p.kb_article_id)) throw err(409, "A knowledge base draft already exists for this problem");
+    const kw = Array.from(new Set(p.title.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])).slice(0, 12).join(" ");
+    const id = Number(sqlite.prepare("INSERT INTO kb_articles(title,keywords,body,audience) VALUES(?,?,?,'draft')").run(`Known issue: ${p.title}`.slice(0, 150), kw, `Workaround:\n${p.workaround}${p.description ? `\n\nAbout the issue:\n${p.description}` : ""}`).lastInsertRowid);
+    sqlite.prepare("UPDATE problems SET kb_article_id=?,updated=? WHERE id=?").run(id, now(), p.id);
+    audit(req.user, "problem.publish_kb", p.title, req.ip);
+    return prView(prGet(p.id), req.user ?? null);
+  }));
 
   // ================================================================ contracts
   type K = { id: number; vendor: string; name: string; kind: string; renews: string; cost_cents: number; notice_days: number; owner_id: number | null; notes: string; asset_tag: string; alerted: string | null };

@@ -25,3 +25,18 @@ Weekly review (sidebar, under Tickets) replaces opening every ticket in its own 
 3. Mark reviewed (with an optional note), Snooze 7 days, or Add as ticket note (a private note on the ticket). Marking reviewed does not edit the ticket.
 4. A reviewed or snoozed ticket leaves the list and comes back on its own if it changes afterwards. Show reviewed lists them again, and Undo clears the mark.
 5. Finish review shows the week in numbers and the notes you left. Copy text, Save review (kept as a record), or Save and post to Teams.
+
+## Monthly report for council and auditors
+
+Open Monthly report in the left menu. Pick a month. The page shows requests received and resolved, tickets still open, major incidents, first response and resolution on time, median hours to resolve, satisfaction, top categories and departments, changes and problems.
+
+![Monthly report](images/monthly-report.png)
+
+- Print or save as PDF uses the browser print dialog. The menus are hidden when printing.
+- CSV downloads the same numbers for a spreadsheet.
+- The report holds counts and percentages only. It never shows ticket subjects or requester names.
+- Asset counts come from Snipe-IT and are not part of it.
+
+### Auditor role
+
+Settings, Roles has an Auditor (reports only) role. It can open reports and nothing else: no tickets, no assets, no knowledge base. The manager dashboard hides its list of oldest tickets for this role.

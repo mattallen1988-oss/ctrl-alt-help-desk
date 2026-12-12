@@ -34,6 +34,7 @@ const PRESETS: { key: string; label: string; access: Access; locked?: boolean }[
   { key: "public_safety", label: "Public safety technician", access: mk({ tickets: 2, assets: 2, knowledge: 2, workflows: 2, publicsafety: 2, canned: 2, wallboard: 1, projects: 1 }) },
   { key: "manager", label: "Manager", access: mk({ tickets: 1, assets: 1, knowledge: 1, workflows: 1, projects: 2, finance: 1, access: 1, publicsafety: 1, reports: 2, wallboard: 1 }) },
   { key: "finance", label: "Finance", access: mk({ tickets: 1, finance: 2, reports: 1 }) },
+  { key: "auditor", label: "Auditor (reports only)", access: mk({ reports: 1 }) },
   { key: "viewer", label: "Read-only", access: mk({ tickets: 1, knowledge: 1, wallboard: 1, workflows: 1, projects: 1 }) },
 ];
 

@@ -1,4 +1,6 @@
 // Automation: no-code rules, on-call paging with backup escalation, and SLA escalations.
+import { isLocked } from "./visibility";
+const shown = (t: { id: number; subject: string }) => (isLocked(t.id) ? "Restricted ticket" : t.subject);
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { PRIORITIES, TICKET_TYPES, type Ticket } from "@shared/schema";
@@ -132,7 +134,7 @@ export function applyRules(ticketId: number, trigger: (typeof TRIGGERS)[number])
         } else if (a.type === "notify_teams") { notifyTeams(ticketStore.get(ticketId)!, "rule", { snippet: `Rule "${r.name}": ${a.value}` }); did.push("alerted Teams"); }
         else if (a.type === "email" && mailReady()) {
           const link = appLink(`/tickets/${ticketId}`);
-          void sendMail([a.value], `Ticket #${ticketId}: ${cur.subject}`, layout(`Rule alert: ${r.name}`, [`Ticket #${ticketId}: ${cur.subject}`, ...(a.value ? [] : [])], link ? { href: link, label: "Open ticket" } : undefined), "rule-alert");
+          void sendMail([a.value], `Ticket #${ticketId}: ${shown(cur)}`, layout(`Rule alert: ${r.name}`, [`Ticket #${ticketId}: ${shown(cur)}`, ...(a.value ? [] : [])], link ? { href: link, label: "Open ticket" } : undefined), "rule-alert");
           did.push(`emailed ${a.value}`);
         } else if (a.type === "add_note") { commentStore.add({ ticketId, kind: "note", authorId: null, authorName: "Automation", body: a.value, minutes: 0 }); did.push("added a note"); }
       } catch (e) {
@@ -167,12 +169,12 @@ function pageUser(ticketId: number, userId: number, escalated: boolean) {
   const u = userStore.get(userId);
   const t = ticketStore.get(ticketId);
   if (!u || !t) return;
-  pushTo(userId, { title: escalated ? "Escalated page" : "You are on call", body: `#${ticketId} ${t.subject}`, url: `./#/tickets/${ticketId}`, tag: `page-${ticketId}` }, "oncall");
-  void phonePage(userId, ticketId, escalated ? "ESCALATED" : "On call", `#${ticketId} ${t.subject} (${t.priority})`);
+  pushTo(userId, { title: escalated ? "Escalated page" : "You are on call", body: `#${ticketId} ${shown(t)}`, url: `./#/tickets/${ticketId}`, tag: `page-${ticketId}` }, "oncall");
+  void phonePage(userId, ticketId, escalated ? "ESCALATED" : "On call", `#${ticketId} ${shown(t)} (${t.priority})`);
   notifyTeams(t, escalated ? "escalated" : "oncall", { snippet: escalated ? `No response. Paging backup ${u.name}.` : `Paging on-call ${u.name} for ${t.team || "the help desk"}.` });
   if (mailReady() && u.email) {
     const link = appLink(`/tickets/${ticketId}`);
-    void sendMail([u.email], `[On-call] Ticket #${ticketId}: ${t.subject}`, layout(escalated ? "Escalated page: no one has responded" : "You are on call: new ticket", [`#${ticketId} ${t.subject}`, `Priority: ${t.priority}. Requester: ${t.requesterName || t.requesterEmail}.`], link ? { href: link, label: "Open ticket" } : undefined), "oncall");
+    void sendMail([u.email], `[On-call] Ticket #${ticketId}: ${shown(t)}`, layout(escalated ? "Escalated page: no one has responded" : "You are on call: new ticket", [`#${ticketId} ${shown(t)}`, `Priority: ${t.priority}. Requester: ${t.requesterName || t.requesterEmail}.`], link ? { href: link, label: "Open ticket" } : undefined), "oncall");
   }
 }
 
@@ -216,7 +218,7 @@ export function supervisorNotice(ticketId: number, what: string) {
   const sup = supervisors();
   if (!t || !sup.length || !mailReady()) return;
   const link = appLink(`/tickets/${ticketId}`);
-  void sendMail(sup.map((u) => u.email), `[SLA breach] Ticket #${t.id}: ${t.subject}`, layout("An SLA was breached", [`#${t.id} ${t.subject}`, what, `Priority ${t.priority}. Assigned to ${t.assigneeId ? userStore.get(t.assigneeId)?.name : "no one"}.`], link ? { href: link, label: "Open ticket" } : undefined), "sla-supervisor");
+  void sendMail(sup.map((u) => u.email), `[SLA breach] Ticket #${t.id}: ${shown(t)}`, layout("An SLA was breached", [`#${t.id} ${shown(t)}`, what, `Priority ${t.priority}. Assigned to ${t.assigneeId ? userStore.get(t.assigneeId)?.name : "no one"}.`], link ? { href: link, label: "Open ticket" } : undefined), "sla-supervisor");
 }
 
 const pct = (created: string, due: string | null) => (due ? ((Date.now() - Date.parse(created)) / Math.max(1, Date.parse(due) - Date.parse(created))) * 100 : 0);
@@ -244,7 +246,7 @@ async function dailySummary() {
   const s = getSettings();
   const over = ticketStore.slaCandidates().filter((t) => { const st = slaStates(t, s.slaWarnMinutes); return st.responseSla === "breached" || st.resolutionSla === "breached"; });
   if (!over.length) return;
-  const lines = over.slice(0, 25).map((t) => `#${t.id} ${t.subject} (${t.priority}, ${t.assigneeId ? userStore.get(t.assigneeId)?.name : "unassigned"})`);
+  const lines = over.slice(0, 25).map((t) => `#${t.id} ${shown(t)} (${t.priority}, ${t.assigneeId ? userStore.get(t.assigneeId)?.name : "unassigned"})`);
   if (s.teamsWebhookUrl) await postTeamsCard([{ type: "TextBlock", text: `Overdue tickets: ${over.length}`, weight: "Bolder", color: "Attention" }, { type: "TextBlock", text: lines.join("\n"), wrap: true }], ticketUrl(over[0].id) ? [{ type: "Action.OpenUrl", title: "Open help desk", url: ticketUrl(over[0].id).replace(/\/tickets\/\d+$/, "/") }] : []).catch((e) => console.warn("[summary]", (e as Error).message));
   const sup = supervisors();
   if (sup.length && mailReady()) void sendMail(sup.map((u) => u.email), `Overdue tickets: ${over.length}`, layout(`${over.length} overdue ticket${over.length === 1 ? "" : "s"}`, lines), "sla-summary");

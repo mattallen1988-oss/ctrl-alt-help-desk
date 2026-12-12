@@ -208,39 +208,75 @@ export function ProjectsPage() {
 }
 
 // ------------------------------------------------------------------ changes
-type Change = { id: number; title: string; description: string; risk: string; rollback: string; status: string; requesterName: string | null; approverName: string | null; decisionNote: string; starts: string; ends: string; ticketId: number | null; conflicts: { id: number; title: string }[] };
+type Change = { id: number; title: string; description: string; risk: string; rollback: string; status: string; requesterName: string | null; approverName: string | null; decisionNote: string; starts: string; ends: string; ticketId: number | null; kind: string; outcome: string; reviewNote: string; maintenanceId: number | null; conflicts: { id: number; title: string }[] };
+type Cab = { awaiting: Change[]; upcoming: Change[]; review: Change[]; text: string };
+const OUTCOME: Record<string, string> = { successful: "Successful", issues: "Done with issues", backed_out: "Backed out", failed: "Failed" };
+
+function MonthCalendar({ rows }: { rows: Change[] }) {
+  const [m, setM] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
+  const first = m.getDay(), days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+  const cells = Array.from({ length: Math.ceil((first + days) / 7) * 7 }, (_, i) => { const n = i - first + 1; return n >= 1 && n <= days ? n : 0; });
+  const on = (n: number) => rows.filter((c) => { const a = new Date(m.getFullYear(), m.getMonth(), n), b = new Date(a.getTime() + 86400000); return Date.parse(c.starts) < b.getTime() && Date.parse(c.ends) > a.getTime() && !["draft", "rejected", "cancelled"].includes(c.status); });
+  return (
+    <div data-testid="change-calendar">
+      <div className="mb-2 flex items-center gap-2"><Button size="sm" variant="outline" onClick={() => setM(new Date(m.getFullYear(), m.getMonth() - 1, 1))}>Previous</Button><strong className="min-w-32 text-center text-sm">{m.toLocaleString([], { month: "long", year: "numeric" })}</strong><Button size="sm" variant="outline" onClick={() => setM(new Date(m.getFullYear(), m.getMonth() + 1, 1))}>Next</Button></div>
+      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-md border bg-border text-xs">
+        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <div key={d} className="bg-muted p-1 text-center font-medium">{d}</div>)}
+        {cells.map((n, i) => <div key={i} className="min-h-16 bg-background p-1">{n ? <><div className="text-muted-foreground">{n}</div>{on(n).map((c) => <div key={c.id} title={`${c.title} (${label(c.status)})`} className={`mt-0.5 truncate rounded px-1 ${c.kind === "emergency" ? "bg-red-600 text-white" : c.conflicts.length ? "bg-amber-200 text-black" : "bg-primary/15"}`}>{c.title}</div>)}</> : null}</div>)}
+      </div>
+    </div>
+  );
+}
+
+function CabAgenda() {
+  const { toast } = useToast();
+  const q = useQuery<Cab>({ queryKey: ["/api/changes/cab"] });
+  if (!q.data) return <p className="text-sm text-muted-foreground">Loading...</p>;
+  const part = (h: string, rows: Change[]) => <section><h3 className="mb-1 text-sm font-semibold">{h} ({rows.length})</h3>{rows.length ? <ul className="space-y-1 text-sm">{rows.map((c) => <li key={c.id} className="rounded-md border p-2">#{c.id} {c.kind === "emergency" ? <strong className="text-red-600">EMERGENCY </strong> : null}{c.title} <span className="text-xs text-muted-foreground">({c.risk} risk, {new Date(c.starts).toLocaleString()}{c.conflicts.length ? `, overlaps ${c.conflicts.map((x) => "#" + x.id).join(", ")}` : ""})</span></li>)}</ul> : <p className="text-xs text-muted-foreground">None.</p>}</section>;
+  return (
+    <div className="space-y-4" data-testid="cab-agenda">
+      <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(q.data!.text).then(() => toast({ title: "Agenda copied" }))} data-testid="button-copy-agenda">Copy agenda as text</Button>
+      {part("Awaiting a decision", q.data.awaiting)}{part("Approved, next 14 days", q.data.upcoming)}{part("Past their window, close with an outcome", q.data.review)}
+    </div>
+  );
+}
 const RISK_TONE: Record<string, string> = { low: "", medium: "border-amber-500 text-amber-700 dark:text-amber-300", high: "border-red-500 text-red-700 dark:text-red-300" };
 
 export function ChangesPage() {
   const { user } = useAuth(); const isAdmin = user?.role === "admin";
   const q = useQuery<Change[]>({ queryKey: ["/api/changes"] });
-  const s = useSave(["/api/changes"]);
+  const s = useSave(["/api/changes", "/api/changes/cab"]);
   const [add, setAdd] = useState(false), [decide, setDecide] = useState<Change | null>(null), [note, setNote] = useState("");
+  const [close, setClose] = useState<{ c: Change; status: "completed" | "failed" } | null>(null), [outcome, setOutcome] = useState("successful"), [rnote, setRnote] = useState("");
   const st = new Date(); st.setHours(st.getHours() + 24, 0, 0, 0);
-  const blank = () => ({ title: "", description: "", risk: "low", rollback: "", starts: localInput(st), ends: localInput(new Date(st.getTime() + 2 * 3600000)), ticketId: "" });
+  const blank = () => ({ title: "", description: "", risk: "low", rollback: "", starts: localInput(st), ends: localInput(new Date(st.getTime() + 2 * 3600000)), ticketId: "", kind: "normal" });
   const [f, setF] = useState(blank());
   const create = useMutation({
-    mutationFn: () => api("POST", "/api/changes", { title: f.title, description: f.description, risk: f.risk, rollback: f.rollback, starts: new Date(f.starts).toISOString(), ends: new Date(f.ends).toISOString(), ticketId: f.ticketId ? Number(f.ticketId) : null }),
+    mutationFn: () => api("POST", "/api/changes", { title: f.title, description: f.description, risk: f.risk, kind: f.kind, rollback: f.rollback, starts: new Date(f.starts).toISOString(), ends: new Date(f.ends).toISOString(), ticketId: f.ticketId ? Number(f.ticketId) : null }),
     ...useSave(["/api/changes"], () => { setAdd(false); setF(blank()); }),
   });
   const submit = useMutation({ mutationFn: (id: number) => api("POST", `/api/changes/${id}/submit`), ...s });
   const status = useMutation({ mutationFn: ({ id, status }: { id: number; status: string }) => api("POST", `/api/changes/${id}/status`, { status }), ...s });
+  const closeIt = useMutation({ mutationFn: () => api("POST", `/api/changes/${close!.c.id}/status`, { status: close!.status, outcome, reviewNote: rnote }), ...useSave(["/api/changes", "/api/changes/cab"], () => { setClose(null); setRnote(""); }) });
+  const publish = useMutation({ mutationFn: (id: number) => api("POST", `/api/changes/${id}/maintenance`), ...s });
   const decision = useMutation({ mutationFn: ({ id, approve }: { id: number; approve: boolean }) => api("POST", `/api/changes/${id}/decision`, { approve, note }), ...useSave(["/api/changes"], () => { setDecide(null); setNote(""); }) });
   const del = useMutation({ mutationFn: (id: number) => api("DELETE", `/api/changes/${id}`), ...s });
   const rows = q.data ?? [];
   const upcoming = rows.filter((c) => ["submitted", "approved", "scheduled"].includes(c.status) && Date.parse(c.ends) > Date.now()).sort((a, b) => Date.parse(a.starts) - Date.parse(b.starts));
   const row = (c: Change) => (
     <div key={c.id} className="rounded-md border p-3" data-testid={`row-change-${c.id}`}>
-      <div className="flex flex-wrap items-center gap-2"><span className="font-medium wrap-anywhere">{c.title}</span><Pill>{label(c.status)}</Pill><Pill tone={RISK_TONE[c.risk]}>{cap(c.risk)} risk</Pill>{c.conflicts.length ? <Pill tone="border-red-500 text-red-700 dark:text-red-300"><AlertTriangle className="mr-1 inline size-3" />Overlaps {c.conflicts.length}</Pill> : null}</div>
+      <div className="flex flex-wrap items-center gap-2"><span className="font-medium wrap-anywhere">{c.title}</span><Pill>{label(c.status)}</Pill><Pill tone={RISK_TONE[c.risk]}>{cap(c.risk)} risk</Pill>{c.kind === "emergency" ? <Pill tone="border-red-500 text-red-700 dark:text-red-300">Emergency</Pill> : c.kind === "standard" ? <Pill>Standard</Pill> : null}{c.outcome ? <Pill>{OUTCOME[c.outcome] ?? c.outcome}</Pill> : null}{c.conflicts.length ? <Pill tone="border-red-500 text-red-700 dark:text-red-300"><AlertTriangle className="mr-1 inline size-3" />Overlaps {c.conflicts.length}</Pill> : null}</div>
       <div className="mt-1 text-xs text-muted-foreground">{new Date(c.starts).toLocaleString()} to {new Date(c.ends).toLocaleString()} · {c.requesterName ?? "Unknown"}{c.approverName ? ` · decided by ${c.approverName}` : ""}{c.ticketId ? <> · <Link href={`/tickets/${c.ticketId}`} className="text-primary hover:underline">ticket #{c.ticketId}</Link></> : null}</div>
       {c.conflicts.length ? <div className="mt-1 text-xs">Conflicts with: {c.conflicts.map((x) => `#${x.id} ${x.title}`).join(", ")}</div> : null}
       {c.rollback ? <div className="mt-1 text-xs"><strong>Rollback:</strong> {c.rollback}</div> : null}
       {c.decisionNote ? <div className="mt-1 text-xs"><strong>Decision note:</strong> {c.decisionNote}</div> : null}
+      {c.reviewNote ? <div className="mt-1 text-xs"><strong>Review:</strong> {c.reviewNote}</div> : null}
+      {c.maintenanceId ? <div className="mt-1 text-xs">Published as a maintenance window.</div> : null}
       <div className="mt-2 flex flex-wrap gap-2">
         {c.status === "draft" ? <Button size="sm" onClick={() => submit.mutate(c.id)}>Submit for approval</Button> : null}
         {c.status === "submitted" && isAdmin ? <Button size="sm" onClick={() => { setDecide(c); setNote(""); }}>Review</Button> : null}
         {c.status === "approved" ? <Button size="sm" variant="outline" onClick={() => status.mutate({ id: c.id, status: "scheduled" })}>Mark scheduled</Button> : null}
-        {["approved", "scheduled"].includes(c.status) ? <><Button size="sm" variant="outline" onClick={() => status.mutate({ id: c.id, status: "completed" })}>Completed</Button><Button size="sm" variant="outline" onClick={() => status.mutate({ id: c.id, status: "failed" })}>Failed</Button></> : null}
+        {["approved", "scheduled"].includes(c.status) ? <><Button size="sm" variant="outline" onClick={() => { setClose({ c, status: "completed" }); setOutcome("successful"); }} data-testid={`button-complete-${c.id}`}>Completed</Button><Button size="sm" variant="outline" onClick={() => { setClose({ c, status: "failed" }); setOutcome("failed"); }}>Failed</Button>{isAdmin && !c.maintenanceId ? <Button size="sm" variant="outline" onClick={() => publish.mutate(c.id)} data-testid={`button-publish-${c.id}`}>Publish maintenance window</Button> : null}</> : null}
         {["draft", "submitted", "approved", "scheduled"].includes(c.status) ? <Button size="sm" variant="ghost" onClick={() => status.mutate({ id: c.id, status: "cancelled" })}>Cancel</Button> : null}
         {isAdmin ? <Button size="icon" variant="ghost" className="size-8" aria-label="Delete change" onClick={() => confirm("Delete this change record?") && del.mutate(c.id)}><Trash2 className="size-4" /></Button> : null}
       </div>
@@ -251,7 +287,9 @@ export function ChangesPage() {
       <PageHeader title="Changes" description="Plan work that could disrupt people, get it approved, and avoid scheduling two changes on top of each other." actions={<Button size="sm" onClick={() => setAdd(true)} data-testid="button-add-change"><Plus /> New change</Button>} />
       <div className="p-4 md:p-6">
         <Tabs defaultValue="calendar">
-          <TabsList><TabsTrigger value="calendar">Upcoming</TabsTrigger><TabsTrigger value="all">All changes</TabsTrigger></TabsList>
+          <TabsList><TabsTrigger value="calendar">Upcoming</TabsTrigger><TabsTrigger value="month" data-testid="tab-change-calendar">Calendar</TabsTrigger><TabsTrigger value="cab" data-testid="tab-cab">CAB agenda</TabsTrigger><TabsTrigger value="all">All changes</TabsTrigger></TabsList>
+          <TabsContent value="month" className="pt-4"><MonthCalendar rows={rows} /></TabsContent>
+          <TabsContent value="cab" className="pt-4"><CabAgenda /></TabsContent>
           <TabsContent value="calendar" className="space-y-2 pt-4">{!upcoming.length ? <EmptyState icon={<CalendarClock className="size-6" />} title="Nothing scheduled" body="Submitted and approved changes show here in date order." /> : upcoming.map(row)}</TabsContent>
           <TabsContent value="all" className="space-y-2 pt-4">{q.isLoading ? <p className="text-sm text-muted-foreground">Loading...</p> : rows.length ? rows.map(row) : <p className="text-sm text-muted-foreground">No changes yet.</p>}</TabsContent>
         </Tabs>
@@ -260,16 +298,22 @@ export function ChangesPage() {
         <DialogHeader><DialogTitle>New change</DialogTitle><DialogDescription>Medium and high risk changes need a rollback plan, and cannot be approved by the person who requested them.</DialogDescription></DialogHeader>
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
           <Field id="c-title" label="What is changing"><Input id="c-title" required minLength={2} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} data-testid="input-change-title" /></Field>
-          <Field id="c-desc" label="Details (optional)"><Textarea id="c-desc" rows={2} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
+          <Field id="c-desc" label={f.kind === "emergency" ? "Why is this an emergency" : "Details (optional)"}><Textarea id="c-desc" rows={2} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
           <div className="grid gap-3 sm:grid-cols-2"><Field id="c-start" label="Starts"><Input id="c-start" type="datetime-local" required value={f.starts} onChange={(e) => setF({ ...f, starts: e.target.value })} /></Field><Field id="c-end" label="Ends"><Input id="c-end" type="datetime-local" required value={f.ends} onChange={(e) => setF({ ...f, ends: e.target.value })} /></Field></div>
-          <div className="grid gap-3 sm:grid-cols-2"><Field id="c-risk" label="Risk"><select id="c-risk" className={control} value={f.risk} onChange={(e) => setF({ ...f, risk: e.target.value })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></Field><Field id="c-ticket" label="Ticket number (optional)"><Input id="c-ticket" inputMode="numeric" value={f.ticketId} onChange={(e) => setF({ ...f, ticketId: e.target.value.replace(/\D/g, "") })} /></Field></div>
+          <div className="grid gap-3 sm:grid-cols-2"><Field id="c-kind" label="Type"><select id="c-kind" className={control} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} data-testid="select-change-kind"><option value="normal">Normal</option><option value="standard">Standard (routine, pre-approved style)</option><option value="emergency">Emergency (fix now, review after)</option></select></Field><Field id="c-risk" label="Risk"><select id="c-risk" className={control} value={f.risk} onChange={(e) => setF({ ...f, risk: e.target.value })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></Field><Field id="c-ticket" label="Ticket number (optional)"><Input id="c-ticket" inputMode="numeric" value={f.ticketId} onChange={(e) => setF({ ...f, ticketId: e.target.value.replace(/\D/g, "") })} /></Field></div>
           {f.risk !== "low" ? <Field id="c-roll" label="Rollback plan"><Textarea id="c-roll" rows={2} required minLength={5} value={f.rollback} onChange={(e) => setF({ ...f, rollback: e.target.value })} /></Field> : null}
           <div><Button disabled={create.isPending}>Save draft</Button></div>
         </form>
       </DialogContent></Dialog>
+      <Dialog open={!!close} onOpenChange={(o) => !o && setClose(null)}><DialogContent>
+        <DialogHeader><DialogTitle>How did it go: {close?.c.title}</DialogTitle><DialogDescription>Record the result so the review is on file.</DialogDescription></DialogHeader>
+        <select className={control} aria-label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)} data-testid="select-outcome">{(close?.status === "failed" ? ["failed", "backed_out"] : ["successful", "issues", "backed_out"]).map((o) => <option key={o} value={o}>{OUTCOME[o]}</option>)}</select>
+        <Textarea rows={3} value={rnote} onChange={(e) => setRnote(e.target.value)} placeholder={outcome === "successful" ? "Review note (optional)" : "What went wrong"} aria-label="Review note" data-testid="input-review-note" />
+        <div><Button disabled={closeIt.isPending} onClick={() => closeIt.mutate()} data-testid="button-save-outcome">Save and close change</Button></div>
+      </DialogContent></Dialog>
       <Dialog open={!!decide} onOpenChange={(o) => !o && setDecide(null)}><DialogContent>
         <DialogHeader><DialogTitle>Review: {decide?.title}</DialogTitle><DialogDescription>{decide ? `${cap(decide.risk)} risk, ${new Date(decide.starts).toLocaleString()}` : ""}</DialogDescription></DialogHeader>
-        <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" aria-label="Decision note" />
+        <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder={decide?.kind === "emergency" ? "Note (required for an emergency)" : "Note (optional)"} aria-label="Decision note" />
         <div className="flex gap-2"><Button disabled={decision.isPending} onClick={() => decision.mutate({ id: decide!.id, approve: true })}>Approve</Button><Button variant="outline" disabled={decision.isPending} onClick={() => decision.mutate({ id: decide!.id, approve: false })}>Deny</Button></div>
       </DialogContent></Dialog>
     </div>
@@ -277,7 +321,7 @@ export function ChangesPage() {
 }
 
 // ------------------------------------------------------------------ problems
-type Problem = { id: number; title: string; description: string; status: string; rootCause: string; workaround: string; ownerName: string | null; ownerId: number | null; tickets: { id: number; subject: string; status: string }[] };
+type Problem = { kbArticleId?: number | null; id: number; title: string; description: string; status: string; rootCause: string; workaround: string; ownerName: string | null; ownerId: number | null; tickets: { id: number; subject: string; status: string }[] };
 export function ProblemsPage() {
   const q = useQuery<Problem[]>({ queryKey: ["/api/problems"] });
   const agents = useAgents();
@@ -291,12 +335,15 @@ export function ProblemsPage() {
   const put = useMutation({ mutationFn: ({ p, b }: { p: Problem; b: Partial<Problem> }) => api("PUT", `/api/problems/${p.id}`, { title: p.title, description: p.description, status: p.status, rootCause: p.rootCause, workaround: p.workaround, ownerId: p.ownerId, ...b }), ...s });
   const link = useMutation({ mutationFn: (id: number) => api("POST", `/api/problems/${id}/tickets`, { ticketId: Number(tk[id]) }), ...s });
   const unlink = useMutation({ mutationFn: ({ id, t }: { id: number; t: number }) => api("DELETE", `/api/problems/${id}/tickets/${t}`), ...s });
+  const publishKb = useMutation({ mutationFn: (id: number) => api("POST", `/api/problems/${id}/publish-kb`), ...s });
+  const [onlyKnown, setOnlyKnown] = useState(false);
   const resolveAll = useMutation({ mutationFn: (id: number) => api("POST", `/api/problems/${id}/resolve-tickets`, {}), ...useSave(["/api/problems", "/api/tickets"]) });
   return (
     <div>
       <PageHeader title="Problems" description="Find the root cause behind repeat tickets. Resolve the problem once, then close every linked ticket." actions={<Button size="sm" onClick={() => setAdd(true)} data-testid="button-add-problem"><Plus /> New problem</Button>} />
       <div className="space-y-2 p-4 md:p-6">
-        {q.isLoading ? <p className="text-sm text-muted-foreground">Loading...</p> : !q.data?.length ? <EmptyState icon={<AlertTriangle className="size-6" />} title="No problems recorded" body="Open one when the same issue keeps coming back." /> : q.data.map((p) => (
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyKnown} onChange={(e) => setOnlyKnown(e.target.checked)} data-testid="filter-known-errors" />Show known errors only</label>
+        {q.isLoading ? <p className="text-sm text-muted-foreground">Loading...</p> : !q.data?.length ? <EmptyState icon={<AlertTriangle className="size-6" />} title="No problems recorded" body="Open one when the same issue keeps coming back." /> : q.data.filter((p) => !onlyKnown || p.status === "known_error").map((p) => (
           <details key={p.id} className="rounded-md border p-3" data-testid={`row-problem-${p.id}`}>
             <summary className="flex cursor-pointer flex-wrap items-center gap-2"><span className="font-medium wrap-anywhere">{p.title}</span><Pill>{label(p.status)}</Pill><span className="text-xs text-muted-foreground">{p.tickets.length} tickets{p.ownerName ? ` · ${p.ownerName}` : ""}</span></summary>
             <div className="mt-3 grid gap-3 text-sm">
@@ -306,6 +353,7 @@ export function ProblemsPage() {
                 <Field id={`pr-wa-${p.id}`} label="Workaround"><Textarea id={`pr-wa-${p.id}`} rows={2} defaultValue={p.workaround} onBlur={(e) => e.target.value !== p.workaround && put.mutate({ p, b: { workaround: e.target.value } })} /></Field>
               </div>
               <div className="flex flex-wrap items-center gap-2"><Label htmlFor={`pr-st-${p.id}`}>Status</Label><select id={`pr-st-${p.id}`} className={control + " w-auto"} value={p.status} onChange={(e) => put.mutate({ p, b: { status: e.target.value } })}><option value="investigating">Investigating</option><option value="known_error">Known error</option><option value="resolved">Resolved</option></select>
+                <Button size="sm" variant="outline" disabled={!p.workaround || !!p.kbArticleId} title={!p.workaround ? "Write a workaround first" : undefined} onClick={() => publishKb.mutate(p.id)} data-testid={`button-kb-${p.id}`}>{p.kbArticleId ? "KB draft saved" : "Save workaround to knowledge base"}</Button>
                 <Button size="sm" variant="outline" disabled={p.status !== "resolved"} title={p.status !== "resolved" ? "Set the status to Resolved first" : undefined} onClick={() => confirm(`Resolve and close the ${p.tickets.length} open linked tickets? Requesters get a reply.`) && resolveAll.mutate(p.id)}>Resolve linked tickets</Button></div>
               <ul className="space-y-1">{p.tickets.map((t) => <li key={t.id} className="flex items-center gap-2"><Link href={`/tickets/${t.id}`} className="text-primary hover:underline">#{t.id}</Link><span className="flex-1 truncate">{t.subject}</span><StatusPill status={t.status} /><Button size="icon" variant="ghost" className="size-7" aria-label="Unlink" onClick={() => unlink.mutate({ id: p.id, t: t.id })}><Trash2 className="size-4" /></Button></li>)}</ul>
               <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); link.mutate(p.id); }}><Input className="w-40" inputMode="numeric" placeholder="Ticket number" aria-label="Ticket number to link" value={tk[p.id] ?? ""} onChange={(e) => setTk({ ...tk, [p.id]: e.target.value.replace(/\D/g, "") })} /><Button size="sm" variant="outline" disabled={!tk[p.id]}>Link ticket</Button></form>

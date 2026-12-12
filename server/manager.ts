@@ -1,7 +1,9 @@
 // Manager dashboard: one read-only summary of backlog, SLA, satisfaction and workload,
 // compared with the previous period, with plain-language highlights.
+import { hiddenIds } from "./visibility";
 import type { Express, RequestHandler } from "express";
 import { sqlite } from "./storage";
+import { accessFor } from "./access-control";
 
 type R = {
   id: number; subject: string; status: string; priority: string; category: string; team: string; department: string;
@@ -43,19 +45,21 @@ function groupRows(all: R[], from: number, to: number, key: (r: R) => string, li
   }).sort((a, b) => b.created - a.created).slice(0, limit);
 }
 
-export function managerSummary(days: number) {
+export function managerSummary(days: number, viewer: { id: number; role: string } | null = null) {
+  const hid = new Set(hiddenIds(viewer));
   const nowMs = Date.now(), from = nowMs - days * DAY, to = nowMs + 1000;
   const all = sqlite.prepare(`SELECT t.id,t.subject,t.status,t.priority,t.category,t.team,t.department,t.created_at,t.resolved_at,t.first_response_at,t.first_response_due,t.resolution_due,t.sla_paused_at,t.csat,u.name AS assignee
     FROM tickets t LEFT JOIN users u ON u.id=t.assignee_id WHERE t.merged_into IS NULL AND (t.created_at>=? OR t.resolved_at IS NULL OR t.resolved_at>=?)`)
     .all(new Date(nowMs - Math.max(2 * days, 57) * DAY).toISOString(), new Date(nowMs - Math.max(2 * days, 57) * DAY).toISOString()) as R[];
   const cur = stats(all, from, to), prev = stats(all, from - days * DAY, from);
   const open = all.filter(isOpen);
+  const visibleOpen = open.filter((r) => !hid.has(r.id));
   const age = (r: R) => (nowMs - t(r.created_at)) / DAY;
   const breached = open.filter((r) => r.resolution_due && !r.sla_paused_at && t(r.resolution_due) < nowMs);
   const backlog = {
     open: open.length, unassigned: open.filter((r) => !r.assignee).length, urgent: open.filter((r) => r.priority === "critical" || r.priority === "high").length,
     over7: open.filter((r) => age(r) > 7).length, over30: open.filter((r) => age(r) > 30).length, breached: breached.length,
-    oldest: open.slice().sort((a, b) => t(a.created_at) - t(b.created_at)).slice(0, 5).map((r) => ({ id: r.id, subject: r.subject, priority: r.priority, status: r.status, assignee: r.assignee, ageDays: Math.floor(age(r)) })),
+    oldest: visibleOpen.slice().sort((a, b) => t(a.created_at) - t(b.created_at)).slice(0, 5).map((r) => ({ id: r.id, subject: r.subject, priority: r.priority, status: r.status, assignee: r.assignee, ageDays: Math.floor(age(r)) })),
   };
   const weeks = Array.from({ length: 8 }, (_, i) => {
     const end = to - (7 - i) * 7 * DAY, start = end - 7 * DAY;
@@ -92,6 +96,9 @@ export function managerSummary(days: number) {
 export function registerManager(app: Express, agent: RequestHandler) {
   app.get("/api/reports/manager", agent, (req, res) => {
     const days = Math.min(365, Math.max(7, Math.round(Number(req.query.days)) || 30));
-    res.json(managerSummary(days));
+    const sum = managerSummary(days, req.user ?? null);
+    // Someone without ticket access (an auditor) gets counts but no ticket subjects
+    if (req.user && req.user.role !== "admin" && accessFor(req.user.role).tickets < 1) sum.backlog.oldest = [];
+    res.json(sum);
   });
 }

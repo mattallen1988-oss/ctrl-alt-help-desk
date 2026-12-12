@@ -124,7 +124,7 @@ try {
   assert.equal((await req("GET", "/api/changes", admin)).find((x) => x.id === c2.id).conflicts[0].id, c1.id);
   await req("POST", `/api/changes/${c1.id}/decision`, admin, { approve: true });
   await req("PUT", `/api/changes/${c1.id}`, tech, ch, 409);
-  await req("POST", `/api/changes/${c1.id}/status`, tech, { status: "completed" });
+  await req("POST", `/api/changes/${c1.id}/status`, tech, { status: "completed", outcome: "successful" });
   await req("POST", `/api/changes/${c1.id}/status`, tech, { status: "scheduled" }, 409);
 
   // ---- problems

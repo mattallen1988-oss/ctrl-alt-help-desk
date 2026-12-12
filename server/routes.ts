@@ -6,6 +6,7 @@ import {registerWorkspace,supportUrl,intuneReady} from "./workspace-features";
 import { registerWallboard } from "./wallboard";
 import { loadMailConfig, registerMailConfig } from "./mail-config";
 import { loadIdentityConfig, registerIdentityConfig } from "./identity-config";
+import { visibilityGuard, registerVisibility, hiddenIds, teamRestricted, canSeeUser } from "./visibility";
 import { registerAccessControl, enforceAccess, accessFor, roleExists } from "./access-control";
 import { registerMaintenance, applyEndedWindows, slaPausedByMaintenance } from "./maintenance";
 import { createEmailWorker, type MailReceipt, type MailFile } from "./email-intake";
@@ -22,6 +23,7 @@ import { registerProcurement } from "./procurement";
 import { registerAutomation, applyRules, pageOnCall, supervisorNotice } from "./automation";
 import { registerHandoff } from "./handoff";
 import { registerManager } from "./manager";
+import { registerCouncil } from "./council";
 import { registerReview } from "./review";
 import { registerHealth } from "./health";
 import { registerOutages } from "./outages";
@@ -222,8 +224,11 @@ function pickTeam(category: string, explicit?: string): string {
 function pickAssignee(category: string, team: string, explicit: number | null | undefined): number | null {
   if (explicit) return explicit;
   const s = getSettings();
+  // A restricted team's tickets may only go to that team's members
+  const only = teamRestricted(team) ? s.supportTeams.find((t) => t.name === team)?.members ?? [] : null;
   const byCat = s.categoryAssignees[category];
-  if (byCat && userStore.get(byCat)?.active) return byCat;
+  if (byCat && userStore.get(byCat)?.active && (!only || only.includes(byCat))) return byCat;
+  if (only) return s.assignmentMode === "load_balanced" && only.length ? ticketStore.leastLoadedAgent(only) : null;
   if (s.assignmentMode === "load_balanced") {
     // Prefer the team's members; fall back to everyone if the team has no active members
     const members = s.supportTeams.find((t) => t.name === team)?.members ?? [];
@@ -408,6 +413,7 @@ function updateTicketFlow(ticketId: number, patch: z.infer<typeof updateTicketSc
   if (next.assigneeId) {
     const u = userStore.get(next.assigneeId);
     if (!u || !u.active) throw Object.assign(new Error("That agent does not exist or is inactive"), { status: 400 });
+    if (!canSeeUser(next.assigneeId, ticketId)) throw Object.assign(new Error("assigneeId: That person is not allowed to see this ticket. Choose someone on the team or with CJIS clearance"), { status: 400 });
   }
   if (next.category && !s.categories.includes(next.category)) {
     throw Object.assign(new Error("Unknown category"), { status: 400 });
@@ -531,6 +537,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.use("/api", authenticate);
   app.use("/api", enforceMfa);
   app.use("/api", enforceAccess);
+  app.use("/api", visibilityGuard);
+  registerVisibility(app, requireAdmin);
   registerAccessControl(app, requireAdmin, requireAgent);
   loadMailConfig();
   loadIdentityConfig();
@@ -608,6 +616,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerMaintenance(app, requireAgent, requireAdmin);
   registerHandoff(app, requireAgent);
   registerManager(app, requireAgent);
+  registerCouncil(app, requireAgent);
   registerReview(app, requireAgent);
   registerOutages(app, requireAgent, requireAdmin);
   registerRelated(app, requireAgent);
@@ -722,7 +731,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // ----- Tickets -----
-  app.get("/api/stats", requireAgent, (req, res) => res.json({ ...ticketStore.stats(req.user!.id), teamTasks: openTaskCount(req.user!.id) }));
+  app.get("/api/stats", requireAgent, (req, res) => res.json({ ...ticketStore.stats(req.user!.id, hiddenIds(req.user)), teamTasks: openTaskCount(req.user!.id) }));
 
   app.get("/api/tickets", requireAgent, (req, res) => {
     const q = req.query as Record<string, string | undefined>;
@@ -736,6 +745,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       assetId: q.assetId ? Number(q.assetId) : undefined,
       requesterEmail: q.requester || undefined,
       userId: req.user!.id,
+      hide: hiddenIds(req.user),
     };
     const snoozes = snoozeFor();
     res.json(ticketStore.list(f).map((t) => ({ ...t, snooze: snoozes.get(t.id) ?? null })));
@@ -772,7 +782,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       comments: commentStore.list(t.id),
       statusLink: getSettings().publicUrl ? `${getSettings().publicUrl.replace(/\/+$/, "")}/#/status/${t.id}/${raw.accessKey}` : `/#/status/${t.id}/${raw.accessKey}`,
       related: t.requesterEmail
-        ? ticketStore.list({ view: "all", requesterEmail: t.requesterEmail }).filter((x) => x.id !== t.id).slice(0, 5)
+        ? ticketStore.list({ view: "all", requesterEmail: t.requesterEmail, hide: hiddenIds(req.user) }).filter((x) => x.id !== t.id).slice(0, 5)
         : [],
       ...mergeInfo(raw),
     });
@@ -894,7 +904,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/snipeit/assets/:id", requireAgent, async (req, res) => {
     try {
       const asset = await snipeit.getAsset(id(req));
-      res.json({ asset, tickets: ticketStore.list({ view: "all", assetId: asset.id }), services: servicesForAsset(asset.id) });
+      res.json({ asset, tickets: ticketStore.list({ view: "all", assetId: asset.id, hide: hiddenIds(req.user) }), services: servicesForAsset(asset.id) });
     } catch (e) {
       snipeErr(res, e);
     }
@@ -1239,6 +1249,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const statusMatch = cmd.match(/^(?:status|ticket)\s+#?(\d+)$/) || cmd.match(/^#(\d+)$/);
     if (statusMatch) {
       const t = ticketStore.get(Number(statusMatch[1]));
+      if (t && hiddenIds(null).includes(t.id)) return res.json(teamsReply(`Ticket #${t.id} is restricted. Open it in the help desk.`));
       if (!t) return res.json(teamsReply(`Ticket #${statusMatch[1]} was not found.`));
       const url = ticketUrl(t.id);
       return res.json(

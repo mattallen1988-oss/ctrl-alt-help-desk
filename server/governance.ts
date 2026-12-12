@@ -1,5 +1,6 @@
 // Reporting and governance: CSV exports, scheduled report emails, cost per ticket and department,
 // records retention with legal holds, and backup and restore.
+import { hiddenIds, notHidden } from "./visibility";
 import express, { type Express, type RequestHandler, type Response } from "express";
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -84,7 +85,7 @@ function reportEmail(report: string, from: string, to: string): { subject: strin
   }
   if (report === "overdue") {
     const open = sqlite.prepare(`SELECT t.id,t.subject,t.priority,u.name AS assignee,t.resolution_due FROM tickets t LEFT JOIN users u ON u.id=t.assignee_id
-      WHERE t.merged_into IS NULL AND t.status NOT IN ('resolved','closed') AND t.sla_paused_at IS NULL AND t.resolution_due IS NOT NULL AND t.resolution_due<? ORDER BY t.resolution_due LIMIT 25`).all(new Date().toISOString()) as { id: number; subject: string; priority: string; assignee: string | null }[];
+      WHERE t.merged_into IS NULL AND t.status NOT IN ('resolved','closed') AND t.sla_paused_at IS NULL AND t.resolution_due IS NOT NULL AND t.resolution_due<?${notHidden(null, "t.id")} ORDER BY t.resolution_due LIMIT 25`).all(new Date().toISOString()) as { id: number; subject: string; priority: string; assignee: string | null }[];
     return { subject: `Overdue tickets: ${open.length}`, lines: open.length ? [`${open.length} open ticket${open.length === 1 ? " is" : "s are"} past the resolution deadline.`, ...open.map((t) => `#${t.id} ${t.subject} (${t.priority}, ${t.assignee ?? "unassigned"})`)] : ["No open tickets are past their deadline."], link: "/tickets", label: "Open tickets" };
   }
   const { a, b } = range({ from, to });
@@ -156,8 +157,9 @@ export function registerGovernance(app: Express, agent: RequestHandler, admin: R
   // exports
   app.get("/api/export/tickets.csv", agent, wrap((req, res) => {
     const { from, to, a, b } = range(req.query);
+    const hid = new Set(hiddenIds(req.user));
     csv(res, `tickets-${from}-to-${to}.csv`, toCsv(["Ticket", "Subject", "Status", "Priority", "Type", "Category", "Team", "Department", "Requester", "Assignee", "Opened", "Resolved", "Minutes logged", "First response on time", "Resolved on time"],
-      ticketRows(a, b).map((t) => [t.id, t.subject, t.status, t.priority, t.type, t.category, t.team, t.department, t.requester_email, t.assignee ?? "", t.created_at, t.resolved_at ?? "", t.minutes,
+      ticketRows(a, b).filter((t) => !hid.has(t.id)).map((t) => [t.id, t.subject, t.status, t.priority, t.type, t.category, t.team, t.department, t.requester_email, t.assignee ?? "", t.created_at, t.resolved_at ?? "", t.minutes,
         t.first_response_due ? (t.first_response_at && t.first_response_at <= t.first_response_due ? "yes" : "no") : "", t.resolution_due && t.resolved_at ? (t.resolved_at <= t.resolution_due ? "yes" : "no") : ""])));
   }));
   app.get("/api/export/costs.csv", agent, wrap((req, res) => {
@@ -189,7 +191,7 @@ export function registerGovernance(app: Express, agent: RequestHandler, admin: R
     audit(req.user, "governance.config", JSON.stringify(b.data), req.ip);
     return { laborRateCents: getCfg("laborRateCents", 0), retentionDays: getCfg("retentionDays", 0), eligible: retentionCandidates().length };
   }));
-  app.get("/api/holds", agent, wrap(() => sqlite.prepare("SELECT h.ticket_id AS ticketId,h.reason,h.held_by AS heldBy,h.created,t.subject FROM legal_holds h LEFT JOIN tickets t ON t.id=h.ticket_id ORDER BY h.created DESC").all()));
+  app.get("/api/holds", agent, wrap((req) => { const hid = new Set(hiddenIds(req.user)); return (sqlite.prepare("SELECT h.ticket_id AS ticketId,h.reason,h.held_by AS heldBy,h.created,t.subject FROM legal_holds h LEFT JOIN tickets t ON t.id=h.ticket_id ORDER BY h.created DESC").all() as { ticketId: number }[]).filter((h) => !hid.has(h.ticketId)); }));
   app.post("/api/tickets/:id/hold", admin, wrap((req) => {
     const t = ticketStore.raw(Number(req.params.id)); if (!t) throw err(404, "Ticket not found");
     const b = z.object({ reason: z.string().trim().min(3, "Enter a reason").max(300) }).safeParse(req.body);

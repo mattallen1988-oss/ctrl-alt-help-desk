@@ -1,4 +1,5 @@
 // Wallboard: a read-only summary for a wall display. It never returns requester names, emails or ticket text.
+import { hiddenIds } from "./visibility";
 import type { Express, RequestHandler } from "express";
 import { sqlite, getSettings } from "./storage";
 import { activeWindowTitles } from "./maintenance";
@@ -12,6 +13,7 @@ export function registerWallboard(app: Express, agent: RequestHandler) {
     const soon = iso(nowMs + getSettings().slaWarnMinutes * 60000);
     const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
     const hideSubjects = req.query.subjects === "0";
+    const hid = new Set(hiddenIds(req.user));
     const one = <T,>(sql: string, ...a: unknown[]) => sqlite.prepare(sql).get(...a) as T;
     const OPEN = "t.merged_into IS NULL AND t.status IN ('new','open','pending')";
 
@@ -45,7 +47,7 @@ export function registerWallboard(app: Express, agent: RequestHandler) {
       .map(({ r, s }) => ({
         id: r.id, priority: r.priority, status: r.status, team: r.team, assignee: r.assignee, sla: s, major: !!r.major,
         ageMinutes: Math.max(0, Math.round((nowMs - Date.parse(r.created_at)) / 60000)),
-        subject: hideSubjects ? "" : r.cjis ? "Restricted ticket" : r.subject.slice(0, 90),
+        subject: hideSubjects ? "" : r.cjis || hid.has(r.id) ? "Restricted ticket" : r.subject.slice(0, 90),
       }));
 
     const tally = (key: (r: Row) => string | null) => {

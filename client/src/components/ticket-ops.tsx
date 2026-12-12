@@ -22,7 +22,12 @@ export function TicketOps({ ticket, snipeit }: { ticket: Ticket; snipeit: boolea
   const id = ticket.id;
   const fail = (e: Error) => toast({ title: "That did not work", description: clean(e.message), variant: "destructive" });
   const project = useQuery<{ id: number; name: string; status: string } | null>({ queryKey: [`/api/tickets/${id}/project`] });
-  const problems = useQuery<{ id: number; title: string; status: string }[]>({ queryKey: [`/api/tickets/${id}/problems`] });
+  const problems = useQuery<{ id: number; title: string; status: string; workaround: string }[]>({ queryKey: [`/api/tickets/${id}/problems`] });
+  const makeProblem = useMutation({
+    mutationFn: () => api("POST", "/api/problems", { title: ticket.subject.slice(0, 150), ticketIds: [id] }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/tickets/${id}/problems`] }); queryClient.invalidateQueries({ queryKey: ["/api/problems"] }); toast({ title: "Problem record created", description: "Add the root cause and workaround on the Problems page." }); },
+    onError: fail,
+  });
   const costs = useQuery<{ id: number; cents: number; note: string; byName: string; category?: string }[]>({ queryKey: [`/api/tickets/${id}/costs`] });
   const hold = useQuery<{ reason: string; heldBy: string } | null>({ queryKey: [`/api/tickets/${id}/hold`] });
   const labels = useQuery<{ id: number; name: string; type: string }[]>({ queryKey: ["/api/snipeit/status-labels"], enabled: snipeit && !!ticket.assetId });
@@ -65,6 +70,8 @@ export function TicketOps({ ticket, snipeit }: { ticket: Ticket; snipeit: boolea
         {project.data ? <p>In project <Link href="/projects" className="text-primary hover:underline">{project.data.name}</Link> ({project.data.status.replace(/_/g, " ")}).</p> : <>
           <p className="text-muted-foreground">Turn a bigger request into a project with tasks. The requester sees progress, and this ticket closes.</p>
           <Button size="sm" variant="outline" disabled={merged} onClick={() => { setName(ticket.subject); setConv(true); }} data-testid="button-convert-project">Convert to project</Button></>}
+        {problems.data?.filter((p) => p.status === "known_error").map((p) => <div key={p.id} className="rounded-md border border-amber-500 p-2 text-xs" data-testid={`known-error-${p.id}`}><strong>Known error: {p.title}.</strong> Workaround: <span className="whitespace-pre-line wrap-anywhere">{p.workaround}</span></div>)}
+        {!problems.data?.length ? <Button size="sm" variant="outline" disabled={merged || makeProblem.isPending} onClick={() => makeProblem.mutate()} data-testid="button-make-problem">Create a problem from this ticket</Button> : null}
         {problems.data?.length ? <p className="text-xs">Linked problem: {problems.data.map((p) => <Link key={p.id} href="/problems" className="text-primary hover:underline">{p.title}</Link>)}</p> : null}
       </div>
 

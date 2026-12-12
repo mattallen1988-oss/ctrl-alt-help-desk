@@ -1,3 +1,4 @@
+import { isLocked } from "./visibility";
 import { decodeEntities, stripTags } from "./text";
 import { pushTicketEvent } from "./push";
 import crypto from "node:crypto";
@@ -84,7 +85,7 @@ export function buildTicketCard(
     },
     {
       type: "TextBlock",
-      text: `#${ticket.id}: ${ticket.subject}`,
+      text: `#${ticket.id}: ${isLocked(ticket.id) ? "Restricted ticket" : ticket.subject}`,
       size: "Medium",
       weight: "Bolder",
       wrap: true,
@@ -92,7 +93,7 @@ export function buildTicketCard(
     },
     { type: "FactSet", facts },
   ];
-  const snippet = (extra?.snippet ?? (event === "created" ? ticket.description : "")).trim();
+  const snippet = isLocked(ticket.id) ? "" : (extra?.snippet ?? (event === "created" ? ticket.description : "")).trim();
   if (snippet) {
     body.push({
       type: "TextBlock",

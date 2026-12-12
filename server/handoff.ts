@@ -1,6 +1,7 @@
 // On-call handoff notes. The person finishing a shift writes a short note for the next person.
 // The help desk adds a frozen snapshot of the urgent work at that moment, the next person is notified,
 // and acknowledging it records who read it and when.
+import { hiddenIds } from "./visibility";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, ticketStore, getSettings, userStore, now } from "./storage";
@@ -15,8 +16,8 @@ sqlite.exec(`CREATE TABLE IF NOT EXISTS oncall_handoffs (
 
 type Row = { id: number; team: string; author_id: number; author_name: string; body: string; snapshot: string; acks: string; created_at: string };
 
-function snapshot(team: string) {
-  const open = ticketStore.list({ view: "open", ...(team ? { team } : {}) });
+function snapshot(team: string, viewer: { id: number; role: string } | null = null) {
+  const open = ticketStore.list({ view: "open", ...(team ? { team } : {}), hide: hiddenIds(viewer) });
   const urgent = open.filter((t) => t.priority === "critical" || t.priority === "high" || t.major).slice(0, 12);
   const w = sqlite.prepare("SELECT title, ends_at FROM maintenance_windows WHERE cancelled=0 AND starts_at<=? AND ends_at>?").all(now(), now()) as { title: string; ends_at: string }[];
   const next = sqlite.prepare("SELECT title, starts_at FROM maintenance_windows WHERE cancelled=0 AND starts_at>? AND starts_at<? ORDER BY starts_at LIMIT 3").all(now(), new Date(Date.now() + 3 * 86400000).toISOString()) as { title: string; starts_at: string }[];
@@ -49,7 +50,7 @@ export function registerHandoff(app: Express, agent: RequestHandler) {
     if (!p.success) return res.status(400).json({ message: `${p.error.issues[0].path.join(".") || "input"}: ${p.error.issues[0].message}` });
     if (p.data.team && !getSettings().supportTeams.some((t) => t.name === p.data.team)) return res.status(400).json({ message: "team: Choose a support team or leave it for everyone" });
     const u = req.user!;
-    const id = Number(sqlite.prepare("INSERT INTO oncall_handoffs(team,author_id,author_name,body,snapshot,created_at) VALUES(?,?,?,?,?,?)").run(p.data.team, u.id, u.name, p.data.body, JSON.stringify(snapshot(p.data.team)), now()).lastInsertRowid);
+    const id = Number(sqlite.prepare("INSERT INTO oncall_handoffs(team,author_id,author_name,body,snapshot,created_at) VALUES(?,?,?,?,?,?)").run(p.data.team, u.id, u.name, p.data.body, JSON.stringify(snapshot(p.data.team, u)), now()).lastInsertRowid);
     audit(u, "oncall.handoff", p.data.team || "everyone", req.ip);
     // Tell whoever is on call now and whoever starts within a day, except the author
     const soon = new Date(Date.now() + 86400000);

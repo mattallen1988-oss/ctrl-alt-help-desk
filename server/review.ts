@@ -1,5 +1,6 @@
 // Weekly review: one queue of tickets to step through, with a reviewed marker, snooze, and a saved summary.
 // Reviewing never edits the ticket. A ticket comes back into the queue if it changes after it was reviewed or snoozed.
+import { hiddenIds } from "./visibility";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, now, wakeDay } from "./storage";
@@ -57,11 +58,13 @@ function shape(r: Row, nowMs: number, snoozedSet = new Set<number>()) {
   };
 }
 
-export function reviewQueue(opts: { all: boolean; team: string; showDone: boolean }) {
+export function reviewQueue(opts: { all: boolean; team: string; showDone: boolean }, hide: number[] = []) {
+  const hid = new Set(hide);
   const nowMs = Date.now(), weekAgo = new Date(nowMs - 7 * DAY).toISOString();
   const sn = snoozedIds();
   const rows = (sqlite.prepare(SELECT + " AND (t.status IN ('new','open','pending') OR (t.csat=-1 AND t.resolved_at>=?))").all(weekAgo) as Row[])
     .filter((r) => !opts.team || r.team === opts.team)
+    .filter((r) => !hid.has(r.id))
     .map((r) => shape(r, nowMs, sn))
     .filter((t) => (opts.all ? t.open : t.flags.some((f) => f !== "Snoozed") && !t.flags.includes("Snoozed")));
   const done = rows.filter((t) => t.state !== "todo");
@@ -100,7 +103,7 @@ export function registerReview(app: Express, agent: RequestHandler) {
   const find = (id: number) => sqlite.prepare("SELECT id, updated_at FROM tickets WHERE id=? AND merged_into IS NULL").get(id) as { id: number; updated_at: string } | undefined;
 
   app.get("/api/review", agent, (req, res) => {
-    res.json(reviewQueue({ all: req.query.all === "1", team: typeof req.query.team === "string" ? req.query.team.slice(0, 60) : "", showDone: req.query.showDone === "1" }));
+    res.json(reviewQueue({ all: req.query.all === "1", team: typeof req.query.team === "string" ? req.query.team.slice(0, 60) : "", showDone: req.query.showDone === "1" }, hiddenIds(req.user)));
   });
 
   const mark = (id: number, who: { id: number; name: string }, note: string, snoozeDays: number | null) => {

@@ -13,6 +13,8 @@
 - [Import from ITarian](Import-from-ITarian)
 - [Security and Admin](Security-and-Admin)
 - [Reports](Reports)
+- [Ticket visibility](Ticket-Visibility)
+- [Changes and problems](Changes-and-Problems)
 
 - [Automation and Governance](Automation-and-Governance)
 - [Gantt and Budgets](Gantt-and-Budgets)

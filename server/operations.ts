@@ -3,6 +3,7 @@
 // - recurring tickets (daily checks, monthly patching, yearly renewals)
 // - major incident mode (one parent incident, linked reports, one update for everyone)
 // - scheduled weekly report by email and Teams
+import { hiddenIds } from "./visibility";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, ticketStore, commentStore, userStore, getSettings, now } from "./storage";
@@ -334,7 +335,7 @@ export function registerOperations(app: Express, agent: RequestHandler, admin: R
       (SELECT COUNT(*) FROM tickets c WHERE c.linked_major=t.id) AS linked
       FROM tickets t WHERE t.major=1 AND t.merged_into IS NULL AND t.status NOT IN ('resolved','closed') ORDER BY t.id DESC`).all() as { id: number; subject: string; note: string; createdAt: string; linked: number; pub: number }[];
 
-  app.get("/api/majors", agent, (_req, res) => res.json(openMajors()));
+  app.get("/api/majors", agent, (req, res) => { const hid = new Set(hiddenIds(req.user)); res.json(openMajors().filter((m: any) => !hid.has(m.id))); });
   app.get("/api/public/known-issues", (_req, res) => {
     if (!getSettings().portalEnabled) return res.json([]);
     res.json(openMajors().filter((m) => m.pub === 1).map((m) => ({ id: m.id, message: m.note, since: m.createdAt })));

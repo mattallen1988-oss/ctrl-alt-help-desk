@@ -391,3 +391,9 @@ html.retro tr:hover td * { color: #fff !important; }
 html.retro a { text-decoration: underline; }
 html.retro ::-webkit-scrollbar { width: 16px; height: 16px; background: #dfdfdf; }
 html.retro ::-webkit-scrollbar-thumb { background: #c0c0c0; border: 2px solid #000; box-shadow: inset 1px 1px 0 #fff; }
+
+@media print {
+  [data-sidebar], [data-testid="sidebar"], header { display: none !important; }
+  [class*="peer"] > div[class*="fixed"] { display: none !important; }
+  body { background: #fff !important; }
+}

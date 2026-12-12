@@ -1,3 +1,4 @@
+import { isLocked, canSeeUser, LOCKED_TEXT } from "./visibility";
 import { wakeTicket } from "./snooze";
 // Web push alerts for the installable app. Keys are generated once and kept in the database.
 import type { Express, RequestHandler } from "express";
@@ -72,7 +73,7 @@ export function pushToWatchers(t: { id: number; subject: string }, event: string
     for (const w of rows) {
       if (w.id === assignee && (event === "reply" || event === "sla_breach")) continue;
       if (actorName && w.name === actorName) continue;
-      pushTo(w.id, { title: `${label} on #${t.id}`, body: (snippet || t.subject).slice(0, 120), url: `./#/tickets/${t.id}`, tag: `watch-${t.id}` }, "watching");
+      pushTo(w.id, { title: `${label} on #${t.id}`, body: (isLocked(t.id) ? LOCKED_TEXT : snippet || t.subject).slice(0, 120), url: `./#/tickets/${t.id}`, tag: `watch-${t.id}` }, "watching");
     }
   } catch (e) { console.warn("[push]", (e as Error).message); }
 }
@@ -83,11 +84,11 @@ export function pushTicketEvent(t: { id: number; subject: string }, event: strin
     if (event === "reply" || event === "reopened") wakeTicket(t.id, "The requester replied");
     const row = sqlite.prepare("SELECT assignee_id a FROM tickets WHERE id=?").get(t.id) as { a: number | null } | undefined;
     const url = `./#/tickets/${t.id}`;
-    if (event === "reply" && row?.a) pushTo(row.a, { title: `Reply on #${t.id}`, body: (snippet || t.subject).slice(0, 120), url, tag: `reply-${t.id}` }, "requester_reply");
-    else if ((event === "sla_warning" || event === "sla_breach") && row?.a) pushTo(row.a, { title: event === "sla_breach" ? `SLA missed on #${t.id}` : `SLA warning on #${t.id}`, body: t.subject, url, tag: `sla-${t.id}` }, "sla");
+    if (event === "reply" && row?.a) pushTo(row.a, { title: `Reply on #${t.id}`, body: (isLocked(t.id) ? LOCKED_TEXT : snippet || t.subject).slice(0, 120), url, tag: `reply-${t.id}` }, "requester_reply");
+    else if ((event === "sla_warning" || event === "sla_breach") && row?.a) pushTo(row.a, { title: event === "sla_breach" ? `SLA missed on #${t.id}` : `SLA warning on #${t.id}`, body: isLocked(t.id) ? LOCKED_TEXT : t.subject, url, tag: `sla-${t.id}` }, "sla");
     else if ((event === "created" || event === "email_created") && row && !row.a) {
       for (const u of sqlite.prepare("SELECT id FROM users WHERE active=1 AND role IN ('agent','admin')").all() as { id: number }[])
-        pushTo(u.id, { title: `Unassigned ticket #${t.id}`, body: t.subject, url, tag: `new-${t.id}` }, "unassigned");
+        if (canSeeUser(u.id, t.id)) pushTo(u.id, { title: `Unassigned ticket #${t.id}`, body: isLocked(t.id) ? LOCKED_TEXT : t.subject, url, tag: `new-${t.id}` }, "unassigned");
     }
   } catch (e) { console.warn("[push]", (e as Error).message); }
 }

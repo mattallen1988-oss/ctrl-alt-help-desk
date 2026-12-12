@@ -31,5 +31,7 @@ The full reference with every setting is in the repository [README](https://gith
 - [Gantt and Budgets](Gantt-and-Budgets)
 - [Vendor Quotes](Vendor-Quotes)
 - [Public Safety Extras](Public-Safety-Extras)
+- [Ticket visibility and the CJIS lock](Ticket-Visibility)
+- [Changes and problems](Changes-and-Problems)
 - [Docker Deployment](Docker-Deployment)
 - [Portainer stack](Portainer-Stack)
