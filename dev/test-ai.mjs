@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const PORT = 15353, MODEL = 15354, base = `http://127.0.0.1:${PORT}`;
+const auth = [];
 const dir = await mkdtemp(join(tmpdir(), "ai-"));
 let child, model; const seen = [];
 const call = async (token, method, url, body, expect = 200) => {
@@ -19,9 +20,10 @@ const call = async (token, method, url, body, expect = 200) => {
 try {
   model = http.createServer((req, res) => {
     let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
-      const j = JSON.parse(b || "{}"); seen.push({ url: req.url, body: j });
+      auth.push(req.headers.authorization ?? null); const j = JSON.parse(b || "{}"); seen.push({ url: req.url, body: j });
+      if (j.model === "nojson" && j.response_format) { res.statusCode = 400; return res.end("{}"); }
       const user = j.messages?.[1]?.content ?? "";
-      const text = j.format === "json" || j.response_format ? '{"category":"Printer","priority":"high","why":"Printer is down for a team."}' : user.includes("Say ready") ? "ready" : "Reset the spooler and try again.";
+      const text = j.format === "json" || j.response_format || (j.messages?.[0]?.content ?? "").includes("classify") ? '{"category":"Printer","priority":"high","why":"Printer is down for a team."}' : user.includes("Say ready") ? "ready" : "Reset the spooler and try again.";
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify(req.url === "/api/chat" ? { message: { content: text } } : { choices: [{ message: { content: text } }] }));
     });
@@ -65,6 +67,32 @@ try {
   const n = seen.length;
   await call(tech, "POST", `/api/tickets/${t2.id}/ai/summary`, {}, 403);
   assert.equal(seen.length, n, "nothing reached the model");
+
+  // Access key: sealed at rest, never shown again, only over https (or this machine), sent as a bearer token, can be removed
+  assert.ok(auth.every((a) => a === null), "no key, no header");
+  await call(admin, "PUT", "/api/settings/ai", { ...cfg, style: "openai", url: "http://192.168.1.5:1", apiKey: "sk-test-123" }, 400);
+  const keyed = { ...cfg, style: "openai", apiKey: "sk-test-123" };
+  const saved = await call(admin, "PUT", "/api/settings/ai", keyed);
+  assert.equal(saved.hasKey, true); assert.ok(!JSON.stringify(saved).includes("sk-test-123"));
+  assert.ok(!JSON.stringify(await call(admin, "GET", "/api/settings/ai")).includes("sk-test-123"));
+  const { readdirSync, readFileSync } = await import("node:fs");
+  for (const f of readdirSync(dir)) if (/\.(db|sqlite|db-wal)$/.test(f)) assert.ok(!readFileSync(join(dir, f)).includes("sk-test-123"), "key not stored as plain text");
+  await call(tech, "POST", `/api/tickets/${t1.id}/ai/summary`, {});
+  assert.equal(auth.at(-1), "Bearer sk-test-123");
+  await call(admin, "PUT", "/api/settings/ai", { ...cfg, style: "openai" }); // no key typed: the saved key stays
+  await call(tech, "POST", `/api/tickets/${t1.id}/ai/summary`, {});
+  assert.equal(auth.at(-1), "Bearer sk-test-123");
+  // Address that already ends in /v1 (Cloudflare Workers AI style)
+  await call(admin, "PUT", "/api/settings/ai", { ...cfg, style: "openai", url: `http://127.0.0.1:${MODEL}/v1` });
+  await call(tech, "POST", `/api/tickets/${t1.id}/ai/summary`, {});
+  assert.equal(seen.at(-1).url, "/v1/chat/completions");
+  // Hosted model without JSON mode: triage retries as plain text
+  await call(admin, "PUT", "/api/settings/ai", { ...cfg, style: "openai", model: "nojson", url: `http://127.0.0.1:${MODEL}/v1` });
+  assert.equal((await call(tech, "POST", `/api/tickets/${t1.id}/ai/triage`, {})).priority, "high");
+  await call(admin, "PUT", "/api/settings/ai", { ...cfg, style: "openai", clearKey: true });
+  await call(tech, "POST", `/api/tickets/${t1.id}/ai/summary`, {});
+  assert.equal(auth.at(-1), null);
+  assert.equal((await call(admin, "GET", "/api/settings/ai")).hasKey, false);
 
   // Unreachable model gives a clear error
   await call(admin, "PUT", "/api/settings/ai", { ...cfg, url: "http://127.0.0.1:1" });

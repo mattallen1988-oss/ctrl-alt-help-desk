@@ -7,31 +7,55 @@ import { z } from "zod";
 import { PRIORITIES } from "@shared/schema";
 import { sqlite, ticketStore, commentStore, getSettings } from "./storage";
 import { audit } from "./audit";
+import { seal, unseal } from "./secrets";
 
 sqlite.exec("CREATE TABLE IF NOT EXISTS auto_config (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
-type Cfg = { enabled: boolean; style: "ollama" | "openai"; url: string; model: string; timeoutSec: number };
+type Cfg = { enabled: boolean; style: "ollama" | "openai"; url: string; model: string; timeoutSec: number; apiKey?: string };
+/** What the settings screen may see: never the key itself. */
+const publicCfg = (c: Cfg) => { const { apiKey, ...rest } = c; return { ...rest, hasKey: !!apiKey }; };
+const rest = (c: Cfg) => { const { apiKey, ...r } = c; return r; };
+const isLocal = (u: string) => { try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(u).hostname); } catch { return false; } };
 const DEFAULT: Cfg = { enabled: false, style: "ollama", url: "http://ollama:11434", model: "llama3.1:8b", timeoutSec: 60 };
 
 export function getAi(): Cfg {
   const r = sqlite.prepare("SELECT v FROM auto_config WHERE k='ai'").get() as { v: string } | undefined;
   if (!r) return DEFAULT;
-  try { const j = JSON.parse(r.v); return { ...DEFAULT, ...j, enabled: j.enabled === true }; } catch { return DEFAULT; }
+  try {
+    const { keySealed, ...j } = JSON.parse(r.v);
+    const apiKey = keySealed ? unseal(keySealed) ?? undefined : undefined;
+    return { ...DEFAULT, ...j, enabled: j.enabled === true, ...(apiKey ? { apiKey } : {}) };
+  } catch { return DEFAULT; }
 }
 const cfgSchema = z.object({
   enabled: z.boolean(), style: z.enum(["ollama", "openai"]),
   url: z.string().trim().max(300).refine((u) => { try { const p = new URL(u); return (p.protocol === "http:" || p.protocol === "https:") && !p.hostname.startsWith("169.254."); } catch { return false; } }, "Enter a web address such as http://ollama:11434"),
   model: z.string().trim().min(1, "Enter a model name").max(100), timeoutSec: z.number().int().min(5).max(300),
+  apiKey: z.string().trim().max(500).optional(), clearKey: z.boolean().optional(),
 });
+/** Combine the screen's values with the saved key. A new key replaces it, "clearKey" removes it, otherwise it is kept. */
+function withKey(input: z.infer<typeof cfgSchema>, saved: Cfg): Cfg & { clearKey?: boolean } {
+  const { apiKey, clearKey, ...rest } = input;
+  const key = clearKey ? undefined : apiKey || saved.apiKey;
+  if (key && !/^https:/i.test(rest.url) && !isLocal(rest.url)) throw Object.assign(new Error("A key is only sent over https. Use an https address."), { status: 400 });
+  return { ...rest, ...(key ? { apiKey: key } : {}) };
+}
+const failText = (n: number) => n === 401 || n === 403 ? "The model server rejected the key or the account" : n === 404 ? "The model server did not find that model or address" : n === 429 ? "The model server says the limit is reached. Try later" : `The model server answered ${n}`;
 
 async function ask(c: Cfg, system: string, user: string, json = false): Promise<string> {
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), c.timeoutSec * 1000);
   const base = c.url.replace(/\/+$/, "");
   const messages = [{ role: "system", content: system }, { role: "user", content: user }];
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...(c.apiKey ? { Authorization: `Bearer ${c.apiKey}` } : {}) };
+  const path = c.style === "ollama" ? "/api/chat" : /\/v1$/.test(base) ? "/chat/completions" : "/v1/chat/completions";
+  const body = c.style === "ollama"
+    ? { model: c.model, messages, stream: false, ...(json ? { format: "json" } : {}), options: { temperature: 0.2 } }
+    : { model: c.model, messages, temperature: 0.2, ...(json ? { response_format: { type: "json_object" } } : {}) };
   try {
-    const r = c.style === "ollama"
-      ? await fetch(`${base}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal, body: JSON.stringify({ model: c.model, messages, stream: false, ...(json ? { format: "json" } : {}), options: { temperature: 0.2 } }) })
-      : await fetch(`${base}/v1/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal, body: JSON.stringify({ model: c.model, messages, temperature: 0.2, ...(json ? { response_format: { type: "json_object" } } : {}) }) });
-    if (!r.ok) throw Object.assign(new Error(`The model server answered ${r.status}`), { status: 502 });
+    const go = (b: unknown) => fetch(base + path, { method: "POST", headers, redirect: "error", signal: ctl.signal, body: JSON.stringify(b) });
+    let r = await go(body);
+    // Some hosted models do not accept JSON mode. Ask again as plain text; the reply is parsed either way.
+    if (r.status === 400 && json && c.style === "openai") { const { response_format, ...plain } = body as any; r = await go(plain); }
+    if (!r.ok) throw Object.assign(new Error(failText(r.status)), { status: 502 });
     const j: any = await r.json();
     const out = String(j?.message?.content ?? j?.choices?.[0]?.message?.content ?? "").trim();
     if (!out) throw Object.assign(new Error("The model returned nothing"), { status: 502 });
@@ -56,19 +80,24 @@ export function registerAi(app: Express, agent: RequestHandler, admin: RequestHa
   const allow = (uid: number) => { const t = Date.now(), h = hits.get(uid); if (!h || h.reset < t) { hits.set(uid, { n: 1, reset: t + 60000 }); return true; } return ++h.n <= 20; };
 
   app.get("/api/ai/status", agent, (_req, res) => res.json({ enabled: getAi().enabled }));
-  app.get("/api/settings/ai", admin, (_req, res) => res.json(getAi()));
+  app.get("/api/settings/ai", admin, (_req, res) => res.json(publicCfg(getAi())));
   app.put("/api/settings/ai", admin, (req, res) => {
     const p = cfgSchema.safeParse(req.body);
     if (!p.success) return res.status(400).json({ message: `${p.error.issues[0].path.join(".") || "input"}: ${p.error.issues[0].message}` });
-    sqlite.prepare("INSERT INTO auto_config(k,v) VALUES('ai',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(JSON.stringify(p.data));
-    audit(req.user ?? null, "ai.save", `${p.data.enabled ? "on" : "off"} ${p.data.style} ${p.data.url} ${p.data.model}`, req.ip ?? "");
-    res.json(getAi());
+    let merged: Cfg; try { merged = withKey(p.data, getAi()); } catch (e: any) { return res.status(e.status ?? 400).json({ message: e.message }); }
+    const { apiKey, ...rest } = merged;
+    sqlite.prepare("INSERT INTO auto_config(k,v) VALUES('ai',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(JSON.stringify({ ...rest, ...(apiKey ? { keySealed: seal(apiKey) } : {}) }));
+    audit(req.user ?? null, "ai.save", `${rest.enabled ? "on" : "off"} ${rest.style} ${rest.url} ${rest.model} key ${apiKey ? "set" : "none"}`, req.ip ?? "");
+    res.json(publicCfg(getAi()));
   });
   app.post("/api/settings/ai/test", admin, async (req, res) => {
-    const p = cfgSchema.safeParse({ ...getAi(), ...req.body });
+    const saved = getAi();
+    const p = cfgSchema.safeParse({ ...rest(saved), ...req.body });
     if (!p.success) return res.status(400).json({ message: p.error.issues[0].message });
-    try { const out = await ask(p.data, "Answer with one short word.", "Say ready.", false); res.json({ ok: true, sample: out.slice(0, 80) }); }
-    catch (e: any) { res.status(e.status ?? 502).json({ message: e.message }); }
+    try {
+      const out = await ask(withKey(p.data, saved), "Answer with one short word.", "Say ready.", false);
+      res.json({ ok: true, sample: out.slice(0, 80) });
+    } catch (e: any) { res.status(e.status ?? 502).json({ message: e.message }); }
   });
 
   const run = (name: string, build: (id: number, c: Cfg) => Promise<unknown>): RequestHandler => async (req, res) => {
