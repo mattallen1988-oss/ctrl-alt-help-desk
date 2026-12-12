@@ -55,10 +55,12 @@ async function token(): Promise<string> {
   return cached.token;
 }
 async function graph(path: string): Promise<any> {
-  const url = path.startsWith("http") ? path : GRAPH() + path;
-  if (new URL(url).origin !== new URL(GRAPH()).origin) throw new SpError(502, "Unexpected address in a Microsoft response.");
+  if (!path.startsWith("/v1.0/")) throw new SpError(502, "Unexpected address.");
+  const base = new URL(GRAPH());
+  const url = new URL(base.href.replace(/\/$/, "") + path);
+  if (url.origin !== base.origin) throw new SpError(502, "Unexpected address in a Microsoft response.");
   let r: Response;
-  try { r = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(20000), headers: { Authorization: `Bearer ${await token()}` } }); }
+  try { r = await fetch(url.href, { redirect: "error", signal: AbortSignal.timeout(20000), headers: { Authorization: `Bearer ${await token()}` } }); }
   catch (e) { if (e instanceof SpError) throw e; throw new SpError(502, "Cannot reach Microsoft Graph. Check the server network."); }
   if (r.status === 401 || r.status === 403) throw new SpError(403, "Microsoft refused the request. Give the app the Sites.Read.All application permission (or Sites.Selected with access to this site) and grant admin consent.");
   if (r.status === 404) throw new SpError(404, "SharePoint could not find that. Check the address.");
@@ -78,7 +80,16 @@ export function parseSite(raw: string): { host: string; path: string } | string 
 }
 
 const extOf = (n: string) => (/\.[^.\\/]+$/.exec(n)?.[0] ?? "").toLowerCase();
-const strip = (h: string) => h.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+const ENT: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
+/** Repeats a replacement until the text stops changing, so nested or split tags cannot survive one pass. */
+const settle = (t: string, re: RegExp, to: string) => { let prev: string; do { prev = t; t = t.replace(re, to); } while (t !== prev); return t; };
+const strip = (h: string) => {
+  let t = settle(h, /<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
+  t = t.replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, "\n");
+  t = settle(t, /<[^>]*>/g, "");
+  t = t.replace(/<[^>]*$/, "").replace(/[<>]/g, " ");
+  return t.replace(/&(nbsp|amp|lt|gt|quot|#39);/g, (_m, k: string) => ENT[k]); // one pass, so &amp;lt; stays &lt;
+};
 async function toText(name: string, buf: Buffer): Promise<string> {
   const e = extOf(name);
   let t: string;

@@ -42,7 +42,10 @@ function view(r: Row) {
 }
 const get = (id: number) => sqlite.prepare("SELECT * FROM tech_expiries WHERE id=?").get(id) as Row | undefined;
 
-/** Reads the end date of the certificate a server presents, even when it is expired or self signed. */
+/**
+ * Reads the end date of the certificate a server presents, even when it is expired or self signed.
+ * Validation is off on purpose: the connection only reads the certificate dates and sends and trusts nothing else.
+ */
 async function certExpiry(name: string): Promise<string> {
   const m = /^(.*?)(?::(\d{1,5}))?$/.exec(name)!;
   const host = m[1], port = Number(m[2] || 443);
