@@ -1,4 +1,5 @@
 // REST API v1 extras: list, update, tags, and the OpenAPI description. Create, read and comment live in routes.ts.
+import { trimEnd } from "./text";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, ticketStore, getSettings } from "./storage";
@@ -23,7 +24,7 @@ export function registerApiV1(app: Express, key: RequestHandler, deps: { updateT
   const row = (t: any, tags: string[]) => ({ id: t.id, subject: t.subject, status: t.status, priority: t.priority, type: t.type, category: t.category, team: t.team || null, assignee: t.assigneeName ?? null, tags, createdAt: t.createdAt, updatedAt: t.updatedAt, url: deps.ticketUrl(t.id) });
 
   app.get("/api/v1/openapi.json", (req, res) => {
-    const base = getSettings().publicUrl.replace(/\/+$/, "") || `${req.protocol}://${req.get("host")}`;
+    const base = trimEnd(getSettings().publicUrl, "/") || `${req.protocol}://${req.get("host")}`;
     res.json(openApiSpec(base));
   });
 

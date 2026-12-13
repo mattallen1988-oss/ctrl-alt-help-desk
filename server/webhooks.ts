@@ -2,6 +2,7 @@
 // is assigned, changes priority or gets a reply or note. Each call is signed so the receiver can check it.
 // Payloads are small on purpose: no description, no requester email or phone. Tickets flagged CJIS (and tickets
 // of restricted teams while visibility is on) never leave the help desk.
+import { trimEnd, isMetadataHost } from "./text";
 import type { Express, RequestHandler } from "express";
 import crypto from "node:crypto";
 import { z } from "zod";
@@ -26,7 +27,7 @@ function checkUrl(raw: string): string {
   try { u = new URL(raw); } catch { throw fail("url: Enter a full web address such as https://example.org/hook"); }
   if (!/^https?:$/.test(u.protocol)) throw fail("url: Use http or https");
   if (u.username || u.password) throw fail("url: Do not put a username or password in the address. Use the signing secret instead.");
-  if (/^169\.254\./.test(u.hostname) || u.hostname === "metadata.google.internal") throw fail("url: That address is not allowed");
+  if (isMetadataHost(u.hostname)) throw fail("url: That address is not allowed");
   return u.toString();
 }
 const newSecret = () => "whsec_" + crypto.randomBytes(24).toString("base64url");
@@ -45,7 +46,7 @@ function shareable(ticketId: number): boolean {
 function ticketPayload(ticketId: number) {
   const t = ticketStore.get(ticketId);
   if (!t) return null;
-  const base = getSettings().publicUrl.replace(/\/+$/, "");
+  const base = trimEnd(getSettings().publicUrl, "/");
   return { id: t.id, subject: t.subject, status: t.status, priority: t.priority, type: t.type, category: t.category, team: t.team || null, assignee: t.assigneeName ?? null, tags: getTags(t.id), url: base ? `${base}/#/tickets/${t.id}` : null };
 }
 

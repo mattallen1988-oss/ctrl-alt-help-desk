@@ -2,6 +2,7 @@
 // such as llama.cpp or vLLM). Off by default. Nothing leaves your network unless you point it elsewhere.
 // Helpers only suggest: they summarize a ticket, draft a reply, or suggest a category and priority.
 // A person always reviews and sends. Tickets marked CJIS are never sent to the model.
+import { trimEnd, isMetadataHost } from "./text";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { PRIORITIES } from "@shared/schema";
@@ -43,7 +44,7 @@ const failText = (n: number) => n === 401 || n === 403 ? "The model server rejec
 
 async function ask(c: Cfg, system: string, user: string, json = false): Promise<string> {
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), c.timeoutSec * 1000);
-  const base = c.url.replace(/\/+$/, "");
+  const base = trimEnd(c.url.trim(), "/");
   const messages = [{ role: "system", content: system }, { role: "user", content: user }];
   const headers: Record<string, string> = { "Content-Type": "application/json", ...(c.apiKey ? { Authorization: `Bearer ${c.apiKey}` } : {}) };
   const path = c.style === "ollama" ? "/api/chat" : /\/v1$/.test(base) ? "/chat/completions" : "/v1/chat/completions";
@@ -51,7 +52,10 @@ async function ask(c: Cfg, system: string, user: string, json = false): Promise<
     ? { model: c.model, messages, stream: false, ...(json ? { format: "json" } : {}), options: { temperature: 0.2 } }
     : { model: c.model, messages, temperature: 0.2, ...(json ? { response_format: { type: "json_object" } } : {}) };
   try {
-    const go = (b: unknown) => fetch(base + path, { method: "POST", headers, redirect: "error", signal: ctl.signal, body: JSON.stringify(b) });
+    // The address is set by an administrator and may be on the local network, but never a cloud metadata address
+    const target = new URL(base + path);
+    if (!/^https?:$/.test(target.protocol) || isMetadataHost(target.hostname)) throw Object.assign(new Error("That model server address is not allowed"), { status: 400 });
+    const go = (b: unknown) => fetch(target,  { method: "POST", headers, redirect: "error", signal: ctl.signal, body: JSON.stringify(b) });
     let r = await go(body);
     // Some hosted models do not accept JSON mode. Ask again as plain text; the reply is parsed either way.
     if (r.status === 400 && json && c.style === "openai") { const { response_format, ...plain } = body as any; r = await go(plain); }

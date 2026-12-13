@@ -30,7 +30,9 @@ function Table({ title, rows }: { title: string; rows: NC[] }) {
 
 export default function CouncilReportPage() {
   const [month, setMonth] = useState(() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); });
-  const q = useQuery<R>({ queryKey: [`/api/reports/council?month=${month}`] });
+  // Only a plain year-month ever reaches an address
+  const safeMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : new Date().toISOString().slice(0, 7);
+  const q = useQuery<R>({ queryKey: [`/api/reports/council?month=${safeMonth}`] });
   const r = q.data;
   return (
     <div>
@@ -38,7 +40,7 @@ export default function CouncilReportPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="w-40" aria-label="Month" data-testid="input-report-month" />
           <Button size="sm" variant="outline" onClick={() => window.print()} data-testid="button-print-report"><Printer /> Print or save as PDF</Button>
-          <Button size="sm" variant="outline" asChild><a href={`/api/reports/council.csv?month=${month}`} data-testid="link-report-csv"><Download /> CSV</a></Button>
+          <Button size="sm" variant="outline" asChild><a href={`/api/reports/council.csv?month=${safeMonth}`} data-testid="link-report-csv"><Download /> CSV</a></Button>
         </div>} /></div>
       <div className="space-y-5 p-4 md:p-6" data-testid="council-report">
         {!r ? <p className="text-sm text-muted-foreground">Loading...</p> : <>

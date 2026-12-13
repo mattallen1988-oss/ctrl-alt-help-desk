@@ -1,4 +1,5 @@
 // Tags: short free labels on tickets, for filtering and reporting across categories.
+import { trimEnd, trimBoth } from "./text";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, ticketStore, commentStore } from "./storage";
@@ -9,7 +10,7 @@ export const MAX_TAGS = 10;
 
 /** Lowercase, spaces become dashes, only letters, digits and a few joiners, 1 to 30 characters. */
 export function cleanTag(raw: string): string {
-  return String(raw ?? "").trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9._\/-]/g, "").replace(/^-+|-+$/g, "").slice(0, 30);
+  return trimBoth(String(raw ?? "").slice(0, 200).trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9._\/-]/g, ""), "-").slice(0, 30);
 }
 
 export const getTags = (ticketId: number): string[] =>

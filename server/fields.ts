@@ -1,5 +1,6 @@
 // Custom fields: admin-defined extra details on tickets (text, number, date, dropdown, checkbox).
 // Fields are optional and never required. A field only shows on the technician new-ticket form when the admin turns that on.
+import { trimEnd, trimBoth } from "./text";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, ticketStore, commentStore } from "./storage";
@@ -73,7 +74,7 @@ const defInput = z.object({
   options: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
   onForm: z.boolean().default(false),
 });
-const makeKey = (label: string) => label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "field";
+const makeKey = (label: string) => trimBoth(label.slice(0, 200).toLowerCase().replace(/[^a-z0-9]+/g, "_"), "_").slice(0, 40) || "field";
 
 export function registerFields(app: Express, agent: RequestHandler, admin: RequestHandler) {
   app.get("/api/custom-fields", agent, (_req, res) => res.json({ fields: defs(), max: MAX_FIELDS }));

@@ -28,3 +28,22 @@ export function trimTrailingSlashes(s: string): string {
   while (end > 0 && s.charCodeAt(end - 1) === 47) end--;
   return s.slice(0, end);
 }
+
+/** Remove one repeated character from the end, in linear time. */
+export function trimEnd(s: string, ch: string): string {
+  let n = s.length;
+  while (n > 0 && s[n - 1] === ch) n--;
+  return s.slice(0, n);
+}
+/** Remove one repeated character from both ends, in linear time. */
+export function trimBoth(s: string, ch: string): string {
+  let a = 0, b = s.length;
+  while (a < b && s[a] === ch) a++;
+  while (b > a && s[b - 1] === ch) b--;
+  return s.slice(a, b);
+}
+/** Addresses that reach cloud metadata services. Never a valid target for a server-side request. */
+export function isMetadataHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+  return h.startsWith("169.254.") || h === "metadata.google.internal" || h === "fd00:ec2::254" || h === "0.0.0.0";
+}
