@@ -6,6 +6,12 @@ import {registerWorkspace,supportUrl,intuneReady} from "./workspace-features";
 import { registerWallboard } from "./wallboard";
 import { loadMailConfig, registerMailConfig } from "./mail-config";
 import { loadIdentityConfig, registerIdentityConfig } from "./identity-config";
+import { registerTags, setTags } from "./tags";
+import { registerFields, checkFields, saveFields, valuesByKey } from "./fields";
+import { registerFamily, assertCanClose, familyCounts } from "./family";
+import { registerWebhooks } from "./webhooks";
+import { registerApiV1 } from "./apiv1";
+import { tagsFor, cleanTag } from "./tags";
 import { visibilityGuard, registerVisibility, hiddenIds, teamRestricted, canSeeUser } from "./visibility";
 import { registerAccessControl, enforceAccess, accessFor, roleExists } from "./access-control";
 import { registerMaintenance, applyEndedWindows, slaPausedByMaintenance } from "./maintenance";
@@ -425,6 +431,7 @@ function updateTicketFlow(ticketId: number, patch: z.infer<typeof updateTicketSc
   if (next.department !== undefined) next.department = normalizeDepartment(next.department, true);
   if (!Object.keys(next).length) return ticketStore.get(ticketId);
 
+  if (next.status && ["resolved", "closed"].includes(next.status) && !["resolved", "closed"].includes(before.status)) assertCanClose(ticketId);
   const status = next.status ?? before.status;
   const priority = next.priority ?? before.priority;
   Object.assign(next, slaTransition(before, { status, priority }, s));
@@ -580,7 +587,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerProcurement(app, requireAgent);
   registerWorkflows(app, requireAgent, requireAdmin, (ticketId, actor) => {
     const t = ticketStore.get(ticketId);
-    if (t && !["resolved", "closed"].includes(t.status)) updateTicketFlow(ticketId, { status: "resolved" }, actor);
+    if (t && !["resolved", "closed"].includes(t.status)) { try { updateTicketFlow(ticketId, { status: "resolved" }, actor); } catch (e) { console.warn("[workflow]", (e as Error).message); } }
   });
   seedDemoWorkflow();
   // Start a workflow right after a ticket is created. The template is validated before creation.
@@ -609,6 +616,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerApprovers(app, requireAgent, requireAdmin);
   registerSnooze(app, requireAgent);
   registerWatchers(app, requireAgent);
+  registerTags(app, requireAgent, requireAdmin);
+  registerFields(app, requireAgent, requireAdmin);
+  registerFamily(app, requireAgent, requireAdmin, { createTicket: (input, source, actor) => createTicketFlow(input, source, actor) });
+  registerWebhooks(app, requireAdmin);
   registerPublicSafety(app, requireAgent, requireAdmin);
   registerWallboard(app, requireAgent);
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });
@@ -743,6 +754,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       priority: q.priority || undefined,
       type: q.type || undefined,
       category: q.category || undefined,
+      tag: q.tag ? cleanTag(q.tag) : undefined,
       team: q.team || undefined,
       assetId: q.assetId ? Number(q.assetId) : undefined,
       requesterEmail: q.requester || undefined,
@@ -750,7 +762,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       hide: hiddenIds(req.user),
     };
     const snoozes = snoozeFor();
-    res.json(ticketStore.list(f).map((t) => ({ ...t, snooze: snoozes.get(t.id) ?? null })));
+    const rows = ticketStore.list(f);
+    const ids = rows.map((t) => t.id), tg = tagsFor(ids), fam = familyCounts(ids);
+    res.json(rows.map((t) => ({ ...t, snooze: snoozes.get(t.id) ?? null, tags: tg.get(t.id) ?? [], parentId: fam.get(t.id)?.parentId ?? null, childCount: fam.get(t.id)?.children ?? 0 })));
   });
 
   app.post("/api/tickets", requireAgent, async (req, res, next) => {
@@ -766,7 +780,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       } else if (body.subject.length < 3) return res.status(400).json({ message: "subject: Add a short subject" });
       if (body.workflowId) assertStartable(body.workflowId);
       const actor = { id: req.user!.id, name: req.user!.name };
+      const cf = checkFields((req.body as any)?.customFields);
       const { ticket } = await createTicketFlow(body, "agent", actor);
+      saveFields(ticket.id, cf, actor.name, true);
       startAfterCreate(ticket.id, body.workflowId, actor, false, body.workflowPerson ?? null);
       res.status(201).json(ticket);
     } catch (e) {
@@ -1310,7 +1326,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const body = parse(apiTicketSchema, req.body, res);
       if (!body) return;
       if (body.workflowId) assertStartable(body.workflowId);
+      const cf = checkFields((req.body as any)?.customFields);
+      const wantTags = Array.isArray((req.body as any)?.tags) ? ((req.body as any).tags as unknown[]).map(String) : [];
       const { ticket, accessKey } = await createTicketFlow(body, "api", { id: null, name: "API" });
+      setTags(ticket.id, wantTags, "API");
+      saveFields(ticket.id, cf, "API", true);
       startAfterCreate(ticket.id, body.workflowId, { id: null, name: "API" }, false, body.workflowPerson ?? null);
       const base = getSettings().publicUrl.replace(/\/+$/, "");
       res.status(201).json({ ...ticket, url: ticketUrl(ticket.id), statusUrl: `${base}/#/status/${ticket.id}/${accessKey}` });
@@ -1318,6 +1338,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       next(e);
     }
   });
+
+  registerApiV1(app, apiKeyAuth, { updateTicket: (tid, patch, actor) => updateTicketFlow(tid, patch, actor), ticketUrl });
 
   app.get("/api/v1/tickets/:id", apiKeyAuth, (req, res) => {
     const t = ticketStore.get(id(req));

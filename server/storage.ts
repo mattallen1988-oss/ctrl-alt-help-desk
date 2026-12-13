@@ -1,3 +1,4 @@
+import { emit } from "./events";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import Database from "better-sqlite3";
 import { and, desc, eq, inArray, like, or, sql, isNull, asc } from "drizzle-orm";
@@ -123,6 +124,56 @@ CREATE TABLE IF NOT EXISTS ticket_snoozes (
   by_name TEXT NOT NULL DEFAULT '',
   created TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ticket_tags (
+  ticket_id INTEGER NOT NULL,
+  tag TEXT NOT NULL,
+  PRIMARY KEY (ticket_id, tag)
+);
+CREATE INDEX IF NOT EXISTS idx_ticket_tags_tag ON ticket_tags(tag);
+CREATE TABLE IF NOT EXISTS ticket_parents (
+  child_id INTEGER PRIMARY KEY,
+  parent_id INTEGER NOT NULL,
+  created TEXT NOT NULL,
+  by_name TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_ticket_parents_parent ON ticket_parents(parent_id);
+CREATE TABLE IF NOT EXISTS custom_fields (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key TEXT NOT NULL UNIQUE,
+  label TEXT NOT NULL,
+  type TEXT NOT NULL,
+  options TEXT NOT NULL DEFAULT '[]',
+  on_form INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS ticket_field_values (
+  ticket_id INTEGER NOT NULL,
+  field_id INTEGER NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (ticket_id, field_id)
+);
+CREATE TABLE IF NOT EXISTS webhooks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  secret TEXT NOT NULL,
+  events TEXT NOT NULL DEFAULT '[]',
+  active INTEGER NOT NULL DEFAULT 1,
+  created TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  webhook_id INTEGER NOT NULL,
+  event TEXT NOT NULL,
+  ticket_id INTEGER,
+  attempt INTEGER NOT NULL DEFAULT 1,
+  http_status INTEGER,
+  ok INTEGER NOT NULL DEFAULT 0,
+  error TEXT NOT NULL DEFAULT '',
+  ms INTEGER NOT NULL DEFAULT 0,
+  created TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries ON webhook_deliveries(webhook_id, id);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -445,6 +496,7 @@ export type TicketFilter = {
   type?: string;
   team?: string;
   category?: string;
+  tag?: string;
   q?: string;
   priority?: string;
   assetId?: number;
@@ -529,6 +581,7 @@ export const ticketStore = {
     if (f.priority) conds.push(eq(tickets.priority, f.priority));
     if (f.type) conds.push(eq(tickets.type, f.type));
     if (f.category) conds.push(eq(tickets.category, f.category));
+    if (f.tag) conds.push(sql`EXISTS (SELECT 1 FROM ticket_tags g WHERE g.ticket_id = ${tickets.id} AND g.tag = ${f.tag})`);
     if (f.team) conds.push(eq(tickets.team, f.team));
     if (f.assetId) conds.push(eq(tickets.assetId, f.assetId));
     if (f.requesterEmail) conds.push(eq(tickets.requesterEmail, f.requesterEmail.toLowerCase()));
@@ -566,7 +619,7 @@ export const ticketStore = {
   decorate: (t: Ticket) => withAssignee([t])[0],
   create(data: Partial<Ticket> & Pick<Ticket, "subject" | "requesterEmail">): Ticket {
     const ts = data.createdAt ?? now();
-    return db
+    const made = db
       .insert(tickets)
       .values({
         ...data,
@@ -577,6 +630,8 @@ export const ticketStore = {
       } as typeof tickets.$inferInsert)
       .returning()
       .get();
+    emit("ticket.created", { ticketId: made.id });
+    return made;
   },
   /** Agent with the fewest open tickets (Freshservice load-balanced assignment). */
   /** Active agent with the fewest open tickets, optionally limited to a team's members. */
@@ -611,12 +666,19 @@ export const ticketStore = {
       .all();
   },
   update(id: number, patch: Partial<Ticket>): Ticket | undefined {
-    return db
+    const before = db.select().from(tickets).where(eq(tickets.id, id)).get();
+    const after = db
       .update(tickets)
       .set({ ...patch, updatedAt: now() })
       .where(eq(tickets.id, id))
       .returning()
       .get();
+    if (before && after) {
+      if (before.status !== after.status) emit("ticket.status_changed", { ticketId: id, from: before.status, to: after.status });
+      if ((before.assigneeId ?? null) !== (after.assigneeId ?? null)) emit("ticket.assigned", { ticketId: id, from: before.assigneeId ?? null, to: after.assigneeId ?? null });
+      if (before.priority !== after.priority) emit("ticket.priority_changed", { ticketId: id, from: before.priority, to: after.priority });
+    }
+    return after;
   },
   stats(userId: number, hide: number[] = []) {
     const nh = hide.length ? ` AND tickets.id NOT IN (${hide.map((n) => Math.trunc(n)).join(",")})` : "";
@@ -726,8 +788,11 @@ export const ticketStore = {
 export const commentStore = {
   list: (ticketId: number): Comment[] =>
     db.select().from(comments).where(eq(comments.ticketId, ticketId)).orderBy(asc(comments.createdAt), asc(comments.id)).all(),
-  add: (c: Omit<Comment, "id" | "createdAt" | "mergedFrom" | "mergeCopy"> & Partial<Pick<Comment, "mergedFrom" | "mergeCopy">>): Comment =>
-    db.insert(comments).values({ ...c, createdAt: now() }).returning().get(),
+  add: (c: Omit<Comment, "id" | "createdAt" | "mergedFrom" | "mergeCopy"> & Partial<Pick<Comment, "mergedFrom" | "mergeCopy">>): Comment => {
+    const made = db.insert(comments).values({ ...c, createdAt: now() }).returning().get();
+    if (made.kind !== "system") emit("ticket.commented", { ticketId: made.ticketId, kind: made.kind, author: made.authorName });
+    return made;
+  },
 };
 
 export const cannedStore = {

@@ -23,6 +23,7 @@ import { TicketWorkflows } from "@/components/workflows";
 import { TicketOps } from "@/components/ticket-ops";
 import { MergeDialog } from "@/components/merge";
 import { WatchersCard } from "@/components/watchers";
+import { TagsCard, FamilyCard, FieldsCard } from "@/components/ticket-structure";
 import { ServiceCard } from "@/components/service-card";
 import { Suggestions,DeviceSupport,RequesterDetails } from "@/components/workspace-tools";
 import { RelatedPanel } from "@/components/related-tickets";
@@ -492,6 +493,9 @@ export default function TicketDetailPage() {
         <fieldset disabled={merged} className="min-w-0 space-y-5 disabled:opacity-70" data-testid="fieldset-properties">
           <RequesterDetails key={`c${t.id}`} ticket={{phone:t.phone,department:t.department,workShift:t.workShift}} saving={patch.isPending} save={(c,done)=>patch.mutate(c,{onSuccess:done})}/>
           <ServiceCard key={`s${t.id}`} ticketId={t.id} />
+          <TagsCard key={`tg${t.id}`} ticketId={t.id} />
+          <FamilyCard key={`fm${t.id}`} ticketId={t.id} />
+          <FieldsCard key={`cf${t.id}`} ticketId={t.id} />
           <WatchersCard key={`w${t.id}`} ticketId={t.id} />
           <DeviceSupport key={t.id} id={t.id}/>
           <TicketOps key={`ops${t.id}`} ticket={t} snipeit={!!cfg?.snipeit} />

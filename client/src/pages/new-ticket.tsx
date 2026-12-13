@@ -1,3 +1,4 @@
+import { FieldInput, type FieldDef } from "@/components/ticket-structure";
 import { useState } from "react";
 import {Contacts,Suggestions,blankContact} from "@/components/workspace-tools";
 import { DuplicateWarning } from "@/components/related-tickets";
@@ -61,6 +62,9 @@ export default function NewTicketPage() {
 
   const [person, setPerson] = useState<PersonDraft>(blankPerson);
   const flowKind = form.workflow === "none" ? "" : (workflows ?? []).find((w) => String(w.id) === form.workflow)?.kind ?? "";
+  const { data: fieldDefs } = useQuery<{ fields: FieldDef[] }>({ queryKey: ["/api/custom-fields"] });
+  const [cf, setCf] = useState<Record<string, string | null>>({});
+  const formFields = (fieldDefs?.fields ?? []).filter((f) => f.onForm);
   const create = useMutation({
     mutationFn: () =>
       api<TicketWithAssignee>("POST", "/api/tickets", {
@@ -77,6 +81,7 @@ export default function NewTicketPage() {
         ...(form.workflow === "none" ? {} : { workflowId: Number(form.workflow), ...(flowKind ? { workflowPerson: personPayload(person) } : {}) }),
         assigneeId: form.assignee === "auto" || form.assignee === "none" ? null : Number(form.assignee),
         ...(asset ?? {}),
+        ...(Object.keys(cf).length ? { customFields: cf } : {}),
       }),
     onSuccess: (t) => {
       queryClient.invalidateQueries({ queryKey: ["/api/tickets"] });
@@ -154,6 +159,11 @@ export default function NewTicketPage() {
               data-testid="input-description"
             />
           </div>
+          {formFields.length ? (
+            <div className="grid gap-3 sm:grid-cols-2" data-testid="form-custom-fields">
+              {formFields.map((f) => <FieldInput key={f.id} def={f} value={cf[f.key] ?? null} onChange={(v) => setCf((c) => ({ ...c, [f.key]: v }))} />)}
+            </div>
+          ) : null}
           {cfg?.snipeit ? (
             <div className="space-y-2">
               <Label>Asset (Snipe-IT)</Label>

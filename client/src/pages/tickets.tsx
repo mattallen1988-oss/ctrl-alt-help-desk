@@ -36,6 +36,7 @@ export default function TicketsPage() {
   const [type, setType] = useState("any");
   const [category, setCategory] = useState("any");
   const [team, setTeam] = useState("any");
+  const [tag, setTag] = useState("any");
   const [selected, setSelected] = useState<number[]>([]);
   const [mergeOpen, setMergeOpen] = useState(false);
   const { toast } = useToast();
@@ -47,7 +48,9 @@ export default function TicketsPage() {
     type: type === "any" ? "" : type,
     category: category === "any" ? "" : category,
     team: team === "any" ? "" : team,
+    tag: tag === "any" ? "" : tag,
   };
+  const { data: allTags } = useQuery<{ tag: string; count: number }[]>({ queryKey: ["/api/tags"] });
   const { data: tickets, isLoading } = useQuery<TicketWithAssignee[]>({
     queryKey: ["/api/tickets", filters],
     refetchInterval: 30000,
@@ -70,7 +73,7 @@ export default function TicketsPage() {
   const ids = useMemo(() => (tickets ?? []).map((t) => t.id), [tickets]);
   const allChecked = ids.length > 0 && selected.length === ids.length;
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-  const hasFilters = q || priority !== "any" || type !== "any" || category !== "any" || team !== "any";
+  const hasFilters = q || priority !== "any" || type !== "any" || category !== "any" || team !== "any" || tag !== "any";
 
   return (
     <div className="flex flex-col">
@@ -133,6 +136,17 @@ export default function TicketsPage() {
             ))}
           </SelectContent>
         </Select>
+        {allTags?.length ? (
+          <Select value={tag} onValueChange={setTag}>
+            <SelectTrigger className="w-[150px]" data-testid="select-filter-tag">
+              <SelectValue placeholder="Tag" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">Any tag</SelectItem>
+              {allTags.map((g) => <SelectItem key={g.tag} value={g.tag}>{g.tag} ({g.count})</SelectItem>)}
+            </SelectContent>
+          </Select>
+        ) : null}
         <Select value={team} onValueChange={setTeam}>
           <SelectTrigger className="w-[180px]" data-testid="select-filter-team">
             <SelectValue placeholder="Team" />
@@ -156,6 +170,7 @@ export default function TicketsPage() {
               setType("any");
               setCategory("any");
               setTeam("any");
+              setTag("any");
             }}
             data-testid="button-clear-filters"
           >
@@ -312,6 +327,13 @@ export default function TicketsPage() {
                           {t.mergedInto ? `Merged into #${t.mergedInto} · ` : ""}{t.requesterName || t.requesterEmail || "No requester"} · {t.category}{t.team ? ` · ${t.team}` : ""}
                         </span>
                       </div>
+                      {((t as any).tags?.length || (t as any).parentId || (t as any).childCount) ? (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px]" data-testid={`row-extras-${t.id}`}>
+                          {(t as any).parentId ? <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">Child of #{(t as any).parentId}</span> : null}
+                          {(t as any).childCount ? <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">{(t as any).childCount} child {(t as any).childCount === 1 ? "ticket" : "tickets"}</span> : null}
+                          {((t as any).tags as string[] | undefined)?.slice(0, 4).map((g) => <span key={g} className="rounded-full border px-1.5 py-0.5 text-muted-foreground">{g}</span>)}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="hidden py-2.5 pr-3 lg:table-cell">
                       {t.assetTag ? (

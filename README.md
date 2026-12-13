@@ -91,6 +91,10 @@ docker compose -f docker-compose.https.yml exec -T backup sh /backup-loop.sh now
 
 **AI helpers (optional, off by default):** summarize a ticket, draft a reply, and suggest a category and priority using a model you host yourself (Ollama, llama.cpp or vLLM) or a hosted service with an access key (such as Cloudflare Workers AI). Tickets marked CJIS are never sent, names, emails and phone numbers are removed, and a person approves every suggestion. See docs/wiki/AI-Helpers.md and `docker-compose.ai.yml`. Tested only against a stand-in model server.
 
+**API and webhooks:** a documented REST API (list, create, update, tag, comment, with an OpenAPI description) and signed outgoing webhooks for ticket events. Webhook messages carry no description or requester contact details, and CJIS tickets are never sent. See docs/wiki/API-and-Webhooks.md. Tested only against a stand-in receiver.
+
+**Tags, child tickets and custom fields:** tags with filtering, one level of parent and child tickets, and up to 20 admin-defined optional fields. See docs/wiki/Tags-Subtickets-and-Custom-Fields.md.
+
 **Portainer:** step-by-step guide in docs/wiki/Portainer-Stack.md. Use `docker-compose.portainer.yml`. It has no `.env` file and no folder mounts, so it works as a Portainer repository stack. In Portainer choose Stacks, Add stack, Repository, enter the repository address (with an access token if it is private), set the compose path to `docker-compose.portainer.yml`, and add the environment variables `HELPDESK_HOST`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` (the rest are optional). Data is kept in Docker volumes, and backups go to `/opt/it-helpdesk/backups` on the host (change with `BACKUP_PATH`). The error "env file .env not found" means a compose file that needs `.env` was used in Portainer.
 
 Backups go to `./backups` (database `helpdesk-*.db.gz` and `attachments-*.tar.gz`), nightly at `BACKUP_HOUR` (default 2 AM server time), kept for `KEEP_DAYS` (default 30). Copy that folder to another machine or share, because a backup on the same disk does not survive a disk failure. Backups contain secrets such as Snipe-IT and email credentials, so protect the folder.

@@ -23,6 +23,9 @@ import { useToast } from "@/hooks/use-toast";
 import { api, queryClient } from "@/lib/queryClient";
 import { PageHeader, cap } from "@/components/common";
 import { HolidayCalendar } from "@/components/holiday-calendar";
+import { WebhooksPanel } from "@/components/webhooks-panel";
+import { FieldsPanel } from "@/components/fields-panel";
+import { ApiDocs } from "@/components/api-docs";
 import { Copy, KeyRound, Send, PlugZap, Monitor } from "lucide-react";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -180,6 +183,8 @@ export default function SettingsPage() {
           <TabsTrigger value="maintenance" data-testid="tab-maintenance">Maintenance</TabsTrigger>
           <TabsTrigger value="wallboard" data-testid="tab-wallboard">Wallboard</TabsTrigger>
           <TabsTrigger value="import" data-testid="tab-import">Import</TabsTrigger>
+          <TabsTrigger value="fields" data-testid="tab-fields">Fields and tags</TabsTrigger>
+          <TabsTrigger value="webhooks" data-testid="tab-webhooks">Webhooks</TabsTrigger>
           <TabsTrigger value="api" data-testid="tab-api">API</TabsTrigger>
         </TabsList>
         <TabsContent value="governance" className="max-w-4xl"><GovernancePanel /></TabsContent>
@@ -187,6 +192,8 @@ export default function SettingsPage() {
         <TabsContent value="import" className="max-w-4xl"><ImportPanel /></TabsContent>
         <TabsContent value="roles" className="max-w-5xl"><RolesPanel /></TabsContent>
         <TabsContent value="ai" className="max-w-4xl"><AiPanel /></TabsContent>
+        <TabsContent value="fields" className="max-w-4xl"><FieldsPanel /></TabsContent>
+        <TabsContent value="webhooks" className="max-w-4xl"><WebhooksPanel /></TabsContent>
         <TabsContent value="visibility" className="max-w-4xl"><VisibilityPanel /></TabsContent>
         <TabsContent value="maintenance" className="max-w-4xl"><MaintenancePanel /></TabsContent>
         <TabsContent value="wallboard" className="max-w-4xl">
@@ -558,15 +565,7 @@ export default function SettingsPage() {
               ) : null}
             </div>
           </Row>
-          <Row label="Endpoints">
-            <pre className="overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs leading-relaxed">{`POST ${base}/api/v1/tickets
-  {"subject":"UPS on battery in Server Room",
-   "requesterEmail":"monitor@example.org",
-   "priority":"high","category":"Network","assetTag":"AST-00123"}
-
-GET  ${base}/api/v1/tickets/:id
-POST ${base}/api/v1/tickets/:id/comments  {"body":"...","internal":true}`}</pre>
-          </Row>
+          <Row label="Documentation"><ApiDocs base={base} /></Row>
         </TabsContent>
       </Tabs>
     </div>

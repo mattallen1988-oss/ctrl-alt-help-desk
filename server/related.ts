@@ -21,6 +21,7 @@ export function findRelated(q: { subject: string; email?: string; asset?: string
   const rows = sqlite.prepare(
     `SELECT id, subject, status, requester_name, requester_email, asset_tag, created_at FROM tickets
      WHERE merged_into IS NULL AND id != ? AND created_at >= ?
+       AND id NOT IN (SELECT child_id FROM ticket_parents WHERE parent_id = ?1 UNION SELECT parent_id FROM ticket_parents WHERE child_id = ?1)
        AND (status IN ('new','open','pending') OR COALESCE(resolved_at, created_at) >= ?)
      ORDER BY id DESC LIMIT 400`,
   ).all(q.excludeId ?? -1, iso(Date.now() - 30 * DAY), iso(Date.now() - 7 * DAY)) as Row[];

@@ -16,6 +16,8 @@
 - [Ticket visibility](Ticket-Visibility)
 - [Changes and problems](Changes-and-Problems)
 - [AI helpers](AI-Helpers)
+- [API and webhooks](API-and-Webhooks)
+- [Tags, child tickets and custom fields](Tags-Subtickets-and-Custom-Fields)
 
 - [Automation and Governance](Automation-and-Governance)
 - [Gantt and Budgets](Gantt-and-Budgets)
