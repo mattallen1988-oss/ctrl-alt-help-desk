@@ -1,0 +1,119 @@
+{
+  "name": "Weekday open ticket digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "b1",
+      "name": "Weekdays at 8",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://help.example.org/api/v1/tickets?status=open_all&limit=50",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "PASTE_THE_API_KEY_HERE"
+            }
+          ]
+        }
+      },
+      "id": "b2",
+      "name": "Get open tickets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const list = $input.first().json.tickets || [];\nconst total = $input.first().json.total || list.length;\nconst urgent = list.filter(t => t.priority === 'critical' || t.priority === 'high');\nconst lines = list.slice(0, 10).map(t => '#' + t.id + ' [' + t.priority + '] ' + t.subject + (t.assignee ? ' (' + t.assignee + ')' : ' (unassigned)'));\nreturn [{ json: { text: total + ' open tickets, ' + urgent.length + ' high or critical.\\n' + lines.join('\\n') } }];"
+      },
+      "id": "b3",
+      "name": "Build summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.example.org/helpdesk",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/plain",
+        "body": "={{ $json.text }}"
+      },
+      "id": "b4",
+      "name": "Send to ntfy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Weekdays at 8": {
+      "main": [
+        [
+          {
+            "node": "Get open tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get open tickets": {
+      "main": [
+        [
+          {
+            "node": "Build summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build summary": {
+      "main": [
+        [
+          {
+            "node": "Send to ntfy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

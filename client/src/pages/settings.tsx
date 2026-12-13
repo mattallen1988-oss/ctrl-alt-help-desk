@@ -24,6 +24,7 @@ import { api, queryClient } from "@/lib/queryClient";
 import { PageHeader, cap } from "@/components/common";
 import { HolidayCalendar } from "@/components/holiday-calendar";
 import { WebhooksPanel } from "@/components/webhooks-panel";
+import { AlertsPanel } from "@/components/alerts-panel";
 import { FieldsPanel } from "@/components/fields-panel";
 import { ApiDocs } from "@/components/api-docs";
 import { Copy, KeyRound, Send, PlugZap, Monitor } from "lucide-react";
@@ -185,6 +186,7 @@ export default function SettingsPage() {
           <TabsTrigger value="import" data-testid="tab-import">Import</TabsTrigger>
           <TabsTrigger value="fields" data-testid="tab-fields">Fields and tags</TabsTrigger>
           <TabsTrigger value="webhooks" data-testid="tab-webhooks">Webhooks</TabsTrigger>
+          <TabsTrigger value="alerts" data-testid="tab-alerts">Alert senders</TabsTrigger>
           <TabsTrigger value="api" data-testid="tab-api">API</TabsTrigger>
         </TabsList>
         <TabsContent value="governance" className="max-w-4xl"><GovernancePanel /></TabsContent>
@@ -194,6 +196,7 @@ export default function SettingsPage() {
         <TabsContent value="ai" className="max-w-4xl"><AiPanel /></TabsContent>
         <TabsContent value="fields" className="max-w-4xl"><FieldsPanel /></TabsContent>
         <TabsContent value="webhooks" className="max-w-4xl"><WebhooksPanel /></TabsContent>
+        <TabsContent value="alerts" className="max-w-4xl"><AlertsPanel /></TabsContent>
         <TabsContent value="visibility" className="max-w-4xl"><VisibilityPanel /></TabsContent>
         <TabsContent value="maintenance" className="max-w-4xl"><MaintenancePanel /></TabsContent>
         <TabsContent value="wallboard" className="max-w-4xl">

@@ -10,6 +10,7 @@ import { registerTags, setTags } from "./tags";
 import { registerFields, checkFields, saveFields, valuesByKey } from "./fields";
 import { registerFamily, assertCanClose, familyCounts } from "./family";
 import { registerWebhooks } from "./webhooks";
+import { registerAlerts } from "./alerts";
 import { registerApiV1 } from "./apiv1";
 import { tagsFor, cleanTag } from "./tags";
 import { visibilityGuard, registerVisibility, hiddenIds, teamRestricted, canSeeUser } from "./visibility";
@@ -175,6 +176,9 @@ const loginLimit = limiter(10, 15 * 60000);
 const accountLimit = limiter(8, 15 * 60000);
 const portalLimit = limiter(10, 60 * 60000);
 const lookupLimit = limiter(30, 15 * 60000);
+// Alert senders: 120 a minute for each sender, and 60 a minute for each address that sends to the receiver
+const alertSrcLimit = limiter(120, 60000), alertIpLimit = limiter(60, 60000);
+const alertLimit = (k: string) => (k.startsWith("alert-src:") ? alertSrcLimit(k) : alertIpLimit(k));
 
 const id = (req: Request) => Number(req.params.id);
 const ipOf = (req: Request) => req.ip || req.socket.remoteAddress || "unknown";
@@ -620,6 +624,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerFields(app, requireAgent, requireAdmin);
   registerFamily(app, requireAgent, requireAdmin, { createTicket: (input, source, actor) => createTicketFlow(input, source, actor) });
   registerWebhooks(app, requireAdmin);
+  registerAlerts(app, requireAdmin, { createTicket: (input, source, actor) => createTicketFlow(input, source, actor), updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts), limiter: (k) => alertLimit(k), ipOf });
   registerPublicSafety(app, requireAgent, requireAdmin);
   registerWallboard(app, requireAgent);
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });

@@ -37,6 +37,10 @@ Admins can load ITarian tickets from a CSV export. See [Import from ITarian](Imp
 
 Step-by-step setup for each item is in the [README](https://github.com/mattallen1988-oss/ctrl-alt-help-desk#readme).
 
+## Monitoring alerts and n8n
+
+Uptime Kuma, Prometheus Alertmanager, Grafana and any tool that can send JSON can open and resolve tickets through the alert receiver. n8n workflows can use webhooks, the API and the receiver. See [Alerts and n8n](Alerts-and-n8n).
+
 ## Identity and endpoint settings in the app
 
 An admin can enter Microsoft sign-in (Entra), Intune and the remote support console address in Settings, Identity & devices. No `.env` editing is needed.

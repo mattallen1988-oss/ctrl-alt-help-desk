@@ -35,6 +35,7 @@ The full reference with every setting is in the repository [README](https://gith
 - [Changes and problems](Changes-and-Problems)
 - [AI helpers](AI-Helpers)
 - [API and webhooks](API-and-Webhooks)
+- [Alerts and n8n](Alerts-and-n8n)
 - [Tags, child tickets and custom fields](Tags-Subtickets-and-Custom-Fields)
 - [Docker Deployment](Docker-Deployment)
 - [Portainer stack](Portainer-Stack)

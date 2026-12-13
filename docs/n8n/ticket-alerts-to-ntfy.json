@@ -1,0 +1,95 @@
+{
+  "name": "Help desk ticket alerts to ntfy",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "helpdesk-tickets",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "a1",
+      "name": "Help desk webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n// Paste the signing secret from Settings, Webhooks (it starts with whsec_)\nconst SECRET = 'PASTE_THE_WEBHOOK_SECRET_HERE';\nconst headers = $input.first().json.headers;\nconst raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\nconst ts = String(headers['x-helpdesk-timestamp'] || '');\nconst want = Buffer.from('sha256=' + crypto.createHmac('sha256', SECRET).update(ts + '.' + raw).digest('hex'));\nconst got = Buffer.from(String(headers['x-helpdesk-signature'] || ''));\nif (want.length !== got.length || !crypto.timingSafeEqual(want, got)) throw new Error('The signature does not match. Message ignored.');\nif (Math.abs(Date.now() / 1000 - Number(ts)) > 300) throw new Error('The message is more than 5 minutes old. Message ignored.');\nreturn [{ json: JSON.parse(raw) }];"
+      },
+      "id": "a2",
+      "name": "Check signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ntfy.example.org/helpdesk",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Title",
+              "value": "=Ticket #{{ $json.ticket.id }}: {{ $json.event }}"
+            },
+            {
+              "name": "Click",
+              "value": "={{ $json.ticket.url }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/plain",
+        "body": "={{ $json.ticket.subject }} ({{ $json.ticket.priority }})"
+      },
+      "id": "a3",
+      "name": "Send to ntfy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Help desk webhook": {
+      "main": [
+        [
+          {
+            "node": "Check signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check signature": {
+      "main": [
+        [
+          {
+            "node": "Send to ntfy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

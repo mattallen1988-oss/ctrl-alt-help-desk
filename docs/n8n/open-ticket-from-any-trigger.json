@@ -1,0 +1,110 @@
+{
+  "name": "Open a help desk ticket from any n8n trigger",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c1",
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "k",
+              "name": "key",
+              "value": "example-job",
+              "type": "string"
+            },
+            {
+              "id": "s",
+              "name": "subject",
+              "value": "Example job failed",
+              "type": "string"
+            },
+            {
+              "id": "d",
+              "name": "description",
+              "value": "Replace this with details from the earlier step.",
+              "type": "string"
+            },
+            {
+              "id": "p",
+              "name": "priority",
+              "value": "normal",
+              "type": "string"
+            },
+            {
+              "id": "st",
+              "name": "status",
+              "value": "firing",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c2",
+      "name": "Describe the problem",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://help.example.org/api/alerts/PASTE_THE_ALERT_ADDRESS_SECRET_HERE",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "c3",
+      "name": "Send to help desk",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Describe the problem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Describe the problem": {
+      "main": [
+        [
+          {
+            "node": "Send to help desk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
