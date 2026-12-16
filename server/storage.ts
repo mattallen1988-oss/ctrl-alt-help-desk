@@ -499,7 +499,7 @@ export const sessionStore = {
 /** A snoozed ticket wakes at 6 AM on its date, so "today" for snoozing purposes starts at 6 AM local time. */
 export const wakeDay = () => new Date(Date.now() - 6 * 3600000).toLocaleDateString("en-CA");
 export type TicketFilter = {
-  view?: "open" | "mine" | "myteams" | "unassigned" | "breaching" | "resolved" | "all" | "snoozed" | "watching";
+  view?: "open" | "mine" | "myteams" | "unassigned" | "breaching" | "overdue" | "teamoverdue" | "resolved" | "all" | "snoozed" | "watching";
   type?: string;
   team?: string;
   category?: string;
@@ -549,7 +549,7 @@ export const ticketStore = {
     const open = inArray(tickets.status, [...OPEN_STATUSES]);
     const snoozed = sql`EXISTS (SELECT 1 FROM ticket_snoozes s WHERE s.ticket_id = ${tickets.id} AND (s.until_date IS NULL OR s.until_date > ${wakeDay()}))`;
     // Snoozed tickets stay out of the working queues. Search, All tickets and the Snoozed view still show them.
-    if (["open", "mine", "myteams", "unassigned", "breaching", undefined].includes(f.view)) conds.push(sql`NOT ${snoozed}`);
+    if (["open", "mine", "myteams", "unassigned", "breaching", "overdue", "teamoverdue", undefined].includes(f.view)) conds.push(sql`NOT ${snoozed}`);
     switch (f.view) {
       case "snoozed":
         conds.push(open, snoozed);
@@ -577,6 +577,23 @@ export const ticketStore = {
             and(sql`${tickets.status} != 'pending'`, sql`${tickets.resolutionDue} <= ${soon}`),
           )!,
         );
+        break;
+      }
+      // Overdue: a due date has already passed. teamoverdue limits that to teams the user belongs to.
+      case "overdue":
+      case "teamoverdue": {
+        const nowIso = new Date().toISOString();
+        conds.push(
+          open,
+          or(
+            and(isNull(tickets.firstResponseAt), sql`${tickets.firstResponseDue} <= ${nowIso}`),
+            and(sql`${tickets.status} != 'pending'`, sql`${tickets.resolutionDue} <= ${nowIso}`),
+          )!,
+        );
+        if (f.view === "teamoverdue") {
+          const mine = getSettings().supportTeams.filter((t) => t.members.includes(f.userId ?? -1)).map((t) => t.name);
+          conds.push(inArray(tickets.team, mine.length ? mine : ["\u0000"]));
+        }
         break;
       }
       case "resolved":

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { sqlite, now } from "./storage";
 import { audit } from "./audit";
 
-const VIEWS = ["open", "mine", "myteams", "unassigned", "breaching", "watching", "snoozed", "resolved", "all"] as const;
+const VIEWS = ["open", "mine", "myteams", "unassigned", "breaching", "overdue", "teamoverdue", "watching", "snoozed", "resolved", "all"] as const;
 const MAX_PER_USER = 30, MAX_SHARED = 30;
 
 sqlite.exec(`

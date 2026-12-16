@@ -103,5 +103,22 @@ try {
   // Limit per user
   for (let i = 0; i < 30; i++) await call(tech2, "POST", "/api/views", { name: "v" + i, filters: f }, 201);
   await call(tech2, "POST", "/api/views", { name: "one too many", filters: f }, 409);
+  // Overdue queues: an expired due date, limited to the user's teams for teamoverdue
+  const od = await mk({ category: "Other" });
+  const { createRequire } = await import("node:module");
+  const Db = createRequire(import.meta.url)("better-sqlite3");
+  // Make ticket od overdue by setting its due dates in the past, while the server is running (WAL)
+  const db = new Db(join(dir, (await import("node:fs")).readdirSync(dir).find((f) => f.endsWith(".db") || f.endsWith(".sqlite"))));
+  db.prepare("UPDATE tickets SET first_response_due=?, resolution_due=? WHERE id=?").run("2020-01-01T00:00:00.000Z", "2020-01-02T00:00:00.000Z", od.id); db.close();
+  const ids = (l) => l.map((x) => x.id);
+  assert.ok(ids(await call(admin, "GET", "/api/tickets?view=overdue")).includes(od.id), "overdue queue lists it");
+  assert.equal(ids(await call(admin, "GET", "/api/tickets?view=teamoverdue")).includes(od.id), false, "not in teamoverdue for a user outside the team");
+  const st = await call(admin, "GET", "/api/settings");
+  const teams = st.supportTeams.map((x) => x.name === "Help Desk" ? { ...x, members: [...new Set([...x.members, 1])] } : x);
+  await call(admin, "PUT", "/api/settings", { ...st, supportTeams: teams });
+  await call(admin, "PATCH", `/api/tickets/${od.id}`, { team: "Help Desk" });
+  db2: { const d2 = new Db(join(dir, (await import("node:fs")).readdirSync(dir).find((f) => f.endsWith(".db") || f.endsWith(".sqlite")))); d2.prepare("UPDATE tickets SET first_response_due=?, resolution_due=? WHERE id=?").run("2020-01-01T00:00:00.000Z", "2020-01-02T00:00:00.000Z", od.id); d2.close(); }
+  assert.ok(ids(await call(admin, "GET", "/api/tickets?view=teamoverdue")).includes(od.id), "in teamoverdue for a team member");
+  assert.equal(ids(await call(tech, "GET", "/api/tickets?view=teamoverdue")).includes(od.id), false);
   console.log("PASS: SLA policies (match order, 24x7, recalculation, pause, inactive, permissions) and saved views (privacy, sharing, validation, limits)");
 } finally { child?.kill(); }

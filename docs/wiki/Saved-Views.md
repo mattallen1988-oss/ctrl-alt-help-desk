@@ -19,6 +19,15 @@ A saved view is a queue you name and keep. It remembers the queue (such as Open 
 - Choose Delete view to remove it.
 - You can keep up to 30 views of your own.
 
+## Overdue queues
+
+Two queues are built in for overdue work, and they can be saved as views like any other. Overdue means a first response or resolution due date has already passed (tickets set to pending are not counted for resolution).
+
+- Overdue lists every open overdue ticket.
+- Overdue for my teams lists only overdue tickets routed to a support team you belong to.
+
+To keep one: open the queue (for example /queue/teamoverdue), choose Save view, and name it "Overdue for my team".
+
 ## Share a view
 
 An admin can tick "Share with everyone" when saving a view. Everyone on staff then sees it under My views, for example "Urgent radio and MDT" for the whole Public Safety team. Only the owner or an admin can change or delete a shared view. Up to 30 views can be shared.
