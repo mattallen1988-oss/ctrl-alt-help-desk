@@ -60,6 +60,7 @@ function AgentRoutes() {
           <Redirect to="/" />
         </Route>
         <Route path="/queue/:view" component={GTickets} />
+        <Route path="/views/:id" component={GTickets} />
         <Route path="/new" component={GNew} />
         <Route path="/tickets/:id" component={GDetail} />
         <Route path="/assets" component={G("assets", AssetsPage)} />

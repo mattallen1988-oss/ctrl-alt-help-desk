@@ -95,6 +95,10 @@ docker compose -f docker-compose.https.yml exec -T backup sh /backup-loop.sh now
 
 **Alert receiver and n8n:** Uptime Kuma, Prometheus Alertmanager, Grafana or any JSON sender can open tickets, add repeats to the open ticket and resolve it on recovery. Three example n8n workflows are in docs/n8n. See docs/wiki/Alerts-and-n8n.md. Tested against sample messages, not against the running tools.
 
+**SLA policies:** different response and resolution targets by category, team, department or ticket type, with an optional 24x7 clock. The first matching policy wins, and tickets that match none use the main targets. See docs/wiki/SLA-Policies.md.
+
+**Saved views:** name a queue with its filters (including tags), keep it in the sidebar, and let an admin share it with everyone. See docs/wiki/Saved-Views.md.
+
 **Tags, child tickets and custom fields:** tags with filtering, one level of parent and child tickets, and up to 20 admin-defined optional fields. See docs/wiki/Tags-Subtickets-and-Custom-Fields.md.
 
 **Portainer:** step-by-step guide in docs/wiki/Portainer-Stack.md. Use `docker-compose.portainer.yml`. It has no `.env` file and no folder mounts, so it works as a Portainer repository stack. In Portainer choose Stacks, Add stack, Repository, enter the repository address (with an access token if it is private), set the compose path to `docker-compose.portainer.yml`, and add the environment variables `HELPDESK_HOST`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` (the rest are optional). Data is kept in Docker volumes, and backups go to `/opt/it-helpdesk/backups` on the host (change with `BACKUP_PATH`). The error "env file .env not found" means a compose file that needs `.env` was used in Portainer.

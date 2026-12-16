@@ -1,4 +1,6 @@
 import type { AppSettings, Priority, SlaState, Ticket } from "@shared/schema";
+import { policyFor, recordPolicy, ensureSlaTables, type Policy, type PolicyCtx } from "./sla-policies";
+import { sqlite, ticketStore } from "./storage";
 
 /**
  * SLA clock with optional business hours.
@@ -74,11 +76,19 @@ export function workingMinutesBetween(a: Date, b: Date, bh: BH, priority: string
   return total / 60000;
 }
 
-export function initialDueDates(priority: Priority | string, created: Date, s: AppSettings) {
-  const target = s.sla[priority as Priority] ?? s.sla.normal;
+/** The targets and clock that apply to a ticket: its policy if one matches, otherwise the main settings. */
+export function planFor(s: AppSettings, ctx?: PolicyCtx): { sla: AppSettings["sla"]; bh: BH; policy?: Policy } {
+  const p = policyFor(ctx);
+  if (!p) return { sla: s.sla, bh: s.businessHours };
+  return { sla: p.targets as AppSettings["sla"], bh: p.always247 ? { ...s.businessHours, enabled: false } : s.businessHours, policy: p };
+}
+
+export function initialDueDates(priority: Priority | string, created: Date, s: AppSettings, ctx?: PolicyCtx) {
+  const plan = planFor(s, ctx);
+  const target = plan.sla[priority as Priority] ?? plan.sla.normal;
   return {
-    firstResponseDue: target.response > 0 ? addWorkingMinutes(created, target.response * 60, s.businessHours, priority).toISOString() : null,
-    resolutionDue: target.resolve > 0 ? addWorkingMinutes(created, target.resolve * 60, s.businessHours, priority).toISOString() : null,
+    firstResponseDue: target.response > 0 ? addWorkingMinutes(created, target.response * 60, plan.bh, priority).toISOString() : null,
+    resolutionDue: target.resolve > 0 ? addWorkingMinutes(created, target.resolve * 60, plan.bh, priority).toISOString() : null,
   };
 }
 
@@ -90,14 +100,20 @@ export function initialDueDates(priority: Priority | string, created: Date, s: A
  */
 export function slaTransition(
   before: Ticket,
-  after: { status: string; priority: string },
+  after: { status: string; priority: string } & PolicyCtx,
   s: AppSettings,
 ): Partial<Ticket> {
   const patch: Partial<Ticket> = {};
   const nowD = new Date();
+  const ctxBefore: PolicyCtx = { category: before.category, team: before.team, department: before.department, type: before.type };
+  const ctxAfter: PolicyCtx = { category: after.category ?? before.category, team: after.team ?? before.team, department: after.department ?? before.department, type: after.type ?? before.type };
+  const planAfter = planFor(s, ctxAfter);
+  const bh = planAfter.bh;
+  // A change of priority or of the matching policy gives the ticket new targets, counted from when it was created
+  const policyChanged = (policyFor(ctxBefore)?.id ?? null) !== (planAfter.policy?.id ?? null);
 
-  if (after.priority !== before.priority) {
-    const d = initialDueDates(after.priority, new Date(before.createdAt), s);
+  if (after.priority !== before.priority || policyChanged) {
+    const d = initialDueDates(after.priority, new Date(before.createdAt), s, ctxAfter);
     if (!before.firstResponseAt) patch.firstResponseDue = d.firstResponseDue;
     patch.resolutionDue = d.resolutionDue;
     patch.slaWarned = false;
@@ -111,16 +127,16 @@ export function slaTransition(
   } else if (wasPending && !isPending && before.slaPausedAt) {
     const due = patch.resolutionDue ?? before.resolutionDue;
     if (due && !["resolved", "closed"].includes(after.status)) {
-      const pausedMins = workingMinutesBetween(new Date(before.slaPausedAt), nowD, s.businessHours, after.priority);
-      patch.resolutionDue = addWorkingMinutes(new Date(due), pausedMins, s.businessHours, after.priority).toISOString();
+      const pausedMins = workingMinutesBetween(new Date(before.slaPausedAt), nowD, bh, after.priority);
+      patch.resolutionDue = addWorkingMinutes(new Date(due), pausedMins, bh, after.priority).toISOString();
     }
     patch.slaPausedAt = null;
   }
 
   // Reopened: give the clock a fresh window
   if (["resolved", "closed"].includes(before.status) && !["resolved", "closed"].includes(after.status)) {
-    const target = s.sla[after.priority as Priority] ?? s.sla.normal;
-    patch.resolutionDue = target.resolve > 0 ? addWorkingMinutes(nowD, target.resolve * 60, s.businessHours, after.priority).toISOString() : null;
+    const target = planAfter.sla[after.priority as Priority] ?? planAfter.sla.normal;
+    patch.resolutionDue = target.resolve > 0 ? addWorkingMinutes(nowD, target.resolve * 60, bh, after.priority).toISOString() : null;
     patch.slaWarned = false;
     patch.slaBreachNotified = false;
   }
@@ -146,4 +162,17 @@ export function slaStates(t: Ticket, warnMinutes: number): { responseSla: SlaSta
     responseSla: evalDue(t.firstResponseDue, t.firstResponseAt ?? (closed ? t.resolvedAt : null), false),
     resolutionSla: evalDue(t.resolutionDue, closed ? t.resolvedAt : null, t.status === "pending"),
   };
+}
+
+/** After an automation rule changes category, team or type, give the ticket the targets of the policy that now matches. */
+export function resyncSla(ticketId: number, s: AppSettings) {
+  ensureSlaTables();
+  const t = ticketStore.raw(ticketId);
+  if (!t) return;
+  const plan = planFor(s, { category: t.category, team: t.team, department: t.department, type: t.type });
+  const rec = sqlite.prepare("SELECT policy_id FROM ticket_sla_policy WHERE ticket_id=?").get(ticketId) as { policy_id: number | null } | undefined;
+  if ((rec?.policy_id ?? null) === (plan.policy?.id ?? null)) return;
+  const d = initialDueDates(t.priority, new Date(t.createdAt), s, { category: t.category, team: t.team, department: t.department, type: t.type });
+  ticketStore.update(ticketId, { firstResponseDue: t.firstResponseAt ? t.firstResponseDue : d.firstResponseDue, resolutionDue: d.resolutionDue, slaWarned: false, slaBreachNotified: false });
+  recordPolicy(ticketId, plan.policy);
 }

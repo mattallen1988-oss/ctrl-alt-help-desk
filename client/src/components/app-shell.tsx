@@ -55,6 +55,7 @@ import {
   FileText,
   Zap,
   PiggyBank, LifeBuoy, Store, Siren, Monitor, Menu as MenuIcon,
+  Bookmark,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Initials } from "./common";
@@ -133,6 +134,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: stats } = useQuery<Stats>({ queryKey: ["/api/stats"], refetchInterval: 30000 });
   const { data: cfg } = useQuery<{ appName: string; helpUrl?: string }>({ queryKey: ["/api/public/config"] });
   const helpUrl = cfg?.helpUrl;
+  const { data: myViews } = useQuery<{ id: number; name: string }[]>({ queryKey: ["/api/views"], enabled: can("tickets") });
 
   const queues = [
     { href: "/", label: "Open", icon: Inbox, count: stats?.open, test: "open" },
@@ -236,6 +238,25 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
+            {can("tickets") && myViews?.length ? (
+              <SidebarGroup data-testid="nav-group-my-views">
+                <SidebarGroupLabel>My views</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {myViews.map((v) => (
+                      <SidebarMenuItem key={v.id}>
+                        <SidebarMenuButton asChild isActive={location === `/views/${v.id}`} tooltip={v.name}>
+                          <Link href={`/views/${v.id}`} data-testid={`link-view-${v.id}`}>
+                            <Bookmark />
+                            <span>{v.name}</span>
+                          </Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ) : null}
             {toolGroups.map((g) => {
               const items = g.items.filter((t) => can(t.area));
               if (!items.length) return null;

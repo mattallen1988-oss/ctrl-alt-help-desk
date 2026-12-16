@@ -77,6 +77,7 @@ export default function TicketDetailPage() {
   const key = ["/api/tickets", ticketId];
   const { data, isLoading, error } = useQuery<Detail>({ queryKey: key, refetchInterval: 20000 });
   const { data: agents } = useQuery<PublicUser[]>({ queryKey: ["/api/users"] });
+  const { data: slaPolicy } = useQuery<{ name: string | null }>({ queryKey: [`/api/tickets/${id}/sla-policy`], retry: false, refetchInterval: 20000 });
   const { data: settings } = useQuery<{ categories: string[]; supportTeams: { name: string }[] }>({ queryKey: ["/api/settings"] });
   const { data: canned } = useQuery<CannedResponse[]>({ queryKey: ["/api/canned"] });
   const { data: outage } = useQuery<{ open: { title: string; updates: { body: string }[] }[] }>({ queryKey: ["/api/outages"], retry: false });
@@ -603,6 +604,7 @@ export default function TicketDetailPage() {
               <span className="text-muted-foreground">Resolution</span>
               <SlaChip state={t.resolutionSla} due={t.resolutionDue} label="Resolution" />
             </div>
+            {slaPolicy?.name ? <div className="flex items-center justify-between text-xs" data-testid="text-sla-policy"><span className="text-muted-foreground">Policy</span><span>{slaPolicy.name}</span></div> : null}
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">Time logged</span>
               <span className="tabular-nums" data-testid="text-time-spent">

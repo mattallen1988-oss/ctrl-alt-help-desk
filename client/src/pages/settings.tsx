@@ -25,6 +25,7 @@ import { PageHeader, cap } from "@/components/common";
 import { HolidayCalendar } from "@/components/holiday-calendar";
 import { WebhooksPanel } from "@/components/webhooks-panel";
 import { AlertsPanel } from "@/components/alerts-panel";
+import { SlaPoliciesPanel } from "@/components/sla-policies-panel";
 import { FieldsPanel } from "@/components/fields-panel";
 import { ApiDocs } from "@/components/api-docs";
 import { Copy, KeyRound, Send, PlugZap, Monitor } from "lucide-react";
@@ -375,6 +376,7 @@ export default function SettingsPage() {
               </table>
             </div>
           </Row>
+          <div className="my-4 border-t pt-4"><SlaPoliciesPanel base={d.sla} lists={{ categories: catList, teams: (s?.supportTeams ?? []).map((t) => t.name), departments: Array.from(new Set(depts.split("\n").map((c) => c.trim()).filter(Boolean))) }} /></div>
           <Row label="Warning window" hint="Minutes before a breach that tickets show in SLA at risk and Teams is warned">
             <Input type="number" className="w-28" value={d.slaWarnMinutes} onChange={(e) => up("slaWarnMinutes", Number(e.target.value))} data-testid="input-sla-warn" />
           </Row>

@@ -11,6 +11,7 @@ import { registerFields, checkFields, saveFields, valuesByKey } from "./fields";
 import { registerFamily, assertCanClose, familyCounts } from "./family";
 import { registerWebhooks } from "./webhooks";
 import { registerAlerts } from "./alerts";
+import { registerViews } from "./views";
 import { registerApiV1 } from "./apiv1";
 import { tagsFor, cleanTag } from "./tags";
 import { visibilityGuard, registerVisibility, hiddenIds, teamRestricted, canSeeUser } from "./visibility";
@@ -74,7 +75,8 @@ import {
 } from "./storage";
 import { snipeit, snipeConfigured, SnipeError } from "./snipeit";
 import { notifyTeams, sendTeamsTest, sendTeamChannelTest, verifyOutgoingSignature, cleanTeamsText, teamsReply, ticketUrl } from "./teams";
-import { initialDueDates, slaTransition, slaStates } from "./sla";
+import { initialDueDates, slaTransition, slaStates, planFor } from "./sla";
+import { registerSlaPolicies, recordPolicy } from "./sla-policies";
 import { seedIfEmpty } from "./seed";
 import {
   createTicketSchema,
@@ -302,7 +304,8 @@ async function createTicketFlow(
   const team = pickTeam(category, input.team);
   const assigneeId = pickAssignee(category, team, input.assigneeId);
   const created = new Date();
-  const due = initialDueDates(input.priority, created, s);
+  const slaCtx = { category, team, department, type: input.type };
+  const due = initialDueDates(input.priority, created, s, slaCtx);
   const saved = sqlite.transaction(() => {
     if(mail) {
       const existing=sqlite.prepare("SELECT ticket_id FROM email_receipts WHERE mailbox=? AND message_key=?").get(mail.mailbox,mail.key) as {ticket_id:number}|undefined;
@@ -336,6 +339,7 @@ async function createTicketFlow(
     body: `Ticket created via ${source}${assigneeId && !input.assigneeId ? ` and auto-assigned to ${userStore.get(assigneeId)?.name}` : ""}`,
     minutes: 0,
   });
+    recordPolicy(t.id, planFor(s, slaCtx).policy);
     if(mail) sqlite.prepare("INSERT INTO email_receipts VALUES(?,?,?)").run(mail.mailbox,mail.key,t.id);
     return {t,duplicate:false};
   }).immediate();
@@ -440,7 +444,9 @@ function updateTicketFlow(ticketId: number, patch: z.infer<typeof updateTicketSc
   if (next.status && ["resolved", "closed"].includes(next.status) && !["resolved", "closed"].includes(before.status)) assertCanClose(ticketId);
   const status = next.status ?? before.status;
   const priority = next.priority ?? before.priority;
-  Object.assign(next, slaTransition(before, { status, priority }, s));
+  Object.assign(next, slaTransition(before, { status, priority, category: next.category, team: next.team, department: next.department, type: next.type }, s));
+  const slaAfter = { category: next.category ?? before.category, team: next.team ?? before.team, department: next.department ?? before.department, type: next.type ?? before.type };
+  if (next.category !== undefined || next.team !== undefined || next.department !== undefined || next.type !== undefined) recordPolicy(ticketId, planFor(s, slaAfter).policy);
 
   if (next.status) {
     const closing = ["resolved", "closed"].includes(next.status);
@@ -625,6 +631,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerTags(app, requireAgent, requireAdmin);
   registerFields(app, requireAgent, requireAdmin);
   registerFamily(app, requireAgent, requireAdmin, { createTicket: (input, source, actor) => createTicketFlow(input, source, actor) });
+  registerSlaPolicies(app, requireAgent, requireAdmin, audit as any);
+  registerViews(app, requireAgent);
   registerWebhooks(app, requireAdmin);
   registerAlerts(app, requireAdmin, { createTicket: (input, source, actor) => createTicketFlow(input, source, actor), updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts), limiter: (k) => alertLimit(k), ipOf });
   registerPublicSafety(app, requireAgent, requireAdmin);

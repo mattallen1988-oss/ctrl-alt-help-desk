@@ -7,7 +7,7 @@ import { PRIORITIES, TICKET_TYPES, type Ticket } from "@shared/schema";
 import { sqlite, ticketStore, commentStore, getSettings, userStore, now } from "./storage";
 import { notifyTeams, postTeamsCard, ticketUrl } from "./teams";
 import { sendMail, layout, mailReady, appLink } from "./mailer";
-import { initialDueDates, slaStates, isHoliday } from "./sla";
+import { initialDueDates, slaStates, isHoliday, resyncSla } from "./sla";
 import { audit } from "./audit";
 import { pushTo } from "./push";
 import { phonePage } from "./publicsafety";
@@ -122,7 +122,7 @@ export function applyRules(ticketId: number, trigger: (typeof TRIGGERS)[number])
       const cur = ticketStore.raw(ticketId)!;
       try {
         if (a.type === "set_priority" && cur.priority !== a.value) {
-          const due = initialDueDates(a.value, new Date(cur.createdAt), getSettings());
+          const due = initialDueDates(a.value, new Date(cur.createdAt), getSettings(), { category: cur.category, team: cur.team, department: cur.department, type: cur.type });
           ticketStore.update(ticketId, { priority: a.value, firstResponseDue: cur.firstResponseAt ? cur.firstResponseDue : due.firstResponseDue, resolutionDue: due.resolutionDue });
           did.push(`priority to ${a.value}`);
         } else if (a.type === "set_category" && cur.category !== a.value) { ticketStore.update(ticketId, { category: a.value }); did.push(`category to ${a.value}`); }
@@ -141,6 +141,7 @@ export function applyRules(ticketId: number, trigger: (typeof TRIGGERS)[number])
         console.warn(`[rules] "${r.name}" ${a.type}:`, (e as Error).message);
       }
     }
+    try { resyncSla(ticketId, getSettings()); } catch (e) { console.warn("[sla]", (e as Error).message); }
     sqlite.prepare("UPDATE rules SET hits=hits+1, last_hit=? WHERE id=?").run(now(), r.id);
     if (did.length) {
       commentStore.add({ ticketId, kind: "system", authorId: null, authorName: "Automation", body: `Rule "${r.name}": ${did.join(", ")}`, minutes: 0 });

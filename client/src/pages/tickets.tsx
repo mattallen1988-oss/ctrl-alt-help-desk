@@ -1,5 +1,5 @@
 import { useAuth } from "@/lib/auth";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { PublicUser, TicketWithAssignee } from "@shared/schema";
@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { api, queryClient } from "@/lib/queryClient";
-import { Search, Inbox, Plus, HardDrive, X, GitMerge } from "lucide-react";
+import { Search, Inbox, Plus, HardDrive, X, GitMerge, BookmarkPlus } from "lucide-react";
 import { BulkMergeDialog } from "@/components/merge";
 import { EmptyState, PageHeader, PriorityLabel, SlaChip, StatusPill, TypeLabel, cap, timeAgo } from "@/components/common";
 
@@ -27,9 +27,15 @@ const VIEWS: Record<string, { title: string; description: string }> = {
   all: { title: "All tickets", description: "Every ticket, newest activity first" },
 };
 
+type SavedFilters = { view: string; q: string; priority: string; type: string; category: string; team: string; tag: string };
+export type SavedView = { id: number; name: string; filters: SavedFilters; shared: boolean; mine: boolean; ownerName: string | null };
+
 export default function TicketsPage() {
-  const params = useParams<{ view?: string }>();
-  const view = params.view && VIEWS[params.view] ? params.view : "open";
+  const params = useParams<{ view?: string; id?: string }>();
+  const savedId = params.id ? Number(params.id) : null;
+  const { data: savedViews } = useQuery<SavedView[]>({ queryKey: ["/api/views"] });
+  const saved = savedId ? savedViews?.find((v) => v.id === savedId) : undefined;
+  const view = saved ? saved.filters.view : params.view && VIEWS[params.view] ? params.view : "open";
   const [, navigate] = useLocation();
   const [q, setQ] = useState("");
   const [priority, setPriority] = useState("any");
@@ -41,6 +47,16 @@ export default function TicketsPage() {
   const [limit, setLimit] = useState(100);
   const [mergeOpen, setMergeOpen] = useState(false);
   const { toast } = useToast();
+  const [, nav] = useLocation();
+  const [saving, setSaving] = useState(false);
+  const [viewName, setViewName] = useState("");
+  const [shareIt, setShareIt] = useState(false);
+  // Opening a saved view loads its filters into the controls
+  useEffect(() => {
+    if (!saved) return;
+    const f = saved.filters, a = (v: string) => v || "any";
+    setQ(f.q); setPriority(a(f.priority)); setType(a(f.type)); setCategory(a(f.category)); setTeam(a(f.team)); setTag(a(f.tag)); setLimit(100);
+  }, [saved?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filters = {
     view,
@@ -71,7 +87,23 @@ export default function TicketsPage() {
     onError: (e: Error) => toast({ title: "Bulk update failed", description: e.message, variant: "destructive" }),
   });
 
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const current = { view, q: q.trim(), priority: filters.priority, type: filters.type, category: filters.category, team: filters.team, tag: filters.tag };
+  const afterSave = () => { queryClient.invalidateQueries({ queryKey: ["/api/views"] }); };
+  const createView = useMutation({
+    mutationFn: () => api("POST", "/api/views", { name: viewName, filters: current, shared: shareIt }) as Promise<SavedView>,
+    onSuccess: (v) => { afterSave(); setSaving(false); setViewName(""); setShareIt(false); toast({ title: "View saved" }); nav(`/views/${v.id}`); },
+    onError: (e: Error) => toast({ title: "Could not save the view", description: e.message, variant: "destructive" }),
+  });
+  const updateView = useMutation({
+    mutationFn: () => api("PUT", `/api/views/${savedId}`, { filters: current }),
+    onSuccess: () => { afterSave(); toast({ title: "View updated" }); },
+    onError: (e: Error) => toast({ title: "Could not update the view", description: e.message, variant: "destructive" }),
+  });
+  const deleteView = useMutation({
+    mutationFn: () => api("DELETE", `/api/views/${savedId}`),
+    onSuccess: () => { afterSave(); toast({ title: "View deleted" }); nav("/"); },
+  });
   const ids = useMemo(() => (tickets ?? []).map((t) => t.id), [tickets]);
   const allChecked = ids.length > 0 && selected.length === ids.length;
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -80,8 +112,8 @@ export default function TicketsPage() {
   return (
     <div className="flex flex-col">
       <PageHeader
-        title={VIEWS[view].title}
-        description={VIEWS[view].description}
+        title={saved ? saved.name : VIEWS[view].title}
+        description={saved ? `Saved view${saved.shared ? " shared with everyone" : ""}. ${VIEWS[view].title} with your filters` : VIEWS[view].description}
         actions={
           !can("tickets", 2) ? null : <Link href="/new">
             <Button size="sm" data-testid="button-new-ticket-header">
@@ -179,6 +211,23 @@ export default function TicketsPage() {
             <X /> Clear
           </Button>
         ) : null}
+        {saved ? (
+          (saved.mine || user?.role === "admin") ? (
+            <>
+              <Button variant="outline" size="sm" onClick={() => updateView.mutate()} disabled={updateView.isPending} data-testid="button-view-update">Update view</Button>
+              <Button variant="ghost" size="sm" onClick={() => { if (confirm(`Delete the view "${saved.name}"?`)) deleteView.mutate(); }} data-testid="button-view-delete">Delete view</Button>
+            </>
+          ) : null
+        ) : saving ? (
+          <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (viewName.trim()) createView.mutate(); }}>
+            <Input value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder="View name" maxLength={50} className="h-8 w-40" autoFocus aria-label="View name" data-testid="input-view-name" />
+            {user?.role === "admin" ? <label className="flex items-center gap-1.5 text-xs"><Checkbox checked={shareIt} onCheckedChange={(v) => setShareIt(v === true)} data-testid="check-view-share" /> Share with everyone</label> : null}
+            <Button type="submit" size="sm" disabled={!viewName.trim() || createView.isPending} data-testid="button-view-save-confirm">Save</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setSaving(false)}>Cancel</Button>
+          </form>
+        ) : (
+          <Button variant="outline" size="sm" onClick={() => setSaving(true)} data-testid="button-view-save"><BookmarkPlus /> Save view</Button>
+        )}
         <span className="ml-auto text-xs text-muted-foreground tabular-nums" data-testid="text-ticket-count">
           {tickets ? `${tickets.length} ticket${tickets.length === 1 ? "" : "s"}` : ""}
         </span>
