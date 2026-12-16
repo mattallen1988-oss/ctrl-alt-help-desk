@@ -71,7 +71,7 @@ Send the same `key` with `"status":"resolved"` (or `ok`, `up`, `recovered`) when
 ## Limits and safety
 
 - The address is a secret. Anyone who has it can open tickets, so keep it in the monitoring tool only and use https. Make a new address if it leaks.
-- Each sender is limited to 120 alerts a minute, and each sending address to 60 requests a minute.
+- Each sender is limited to 120 alerts a minute, and each sending address to 300 requests a minute. Change these with the environment settings `ALERT_PER_SENDER_PER_MINUTE` and `ALERT_PER_ADDRESS_PER_MINUTE`.
 - Up to 20 senders, and up to 20 alerts in one Alertmanager message.
 - Alert text is shown as plain text. Control characters are removed and the length is capped.
 - Alert tickets are not marked CJIS. If a monitor watches a CJIS system, link the sender to a technical service that is flagged CJIS, or mark the ticket yourself.

@@ -70,3 +70,22 @@ For step-by-step instructions see [Portainer stack](Portainer-Stack). If you man
 - Updating: `git pull`, then `./deploy/update.sh`. Take a backup first. A rebuild can take 15 minutes or more on a small server, and the old version keeps running while the new one builds.
 - Teams commands that create tickets need the server reachable from Microsoft's cloud over HTTPS. Alerts out to Teams work from an internal server.
 - Backups stay on the same disk until you copy them elsewhere. See [Backups and Restore Test](Backups-and-Restore-Test) for encrypted off-server copies.
+
+## Size and speed
+
+A load test on a small machine (2 virtual CPUs, 8 GB memory, test script running on the same machine) with generated tickets:
+
+| Tickets | Create rate | Open queue, 1 user | Open queue, 10 users at once | Stats and report pages |
+| --- | --- | --- | --- | --- |
+| 1,000 | about 290 a second | 5 ms | 176 a second | about 1,000 a second |
+| 10,000 | about 330 a second | 9 ms | 104 a second | about 1,000 a second |
+| 50,000, all open (worst case) | about 295 a second | 27 ms | 36 a second | about 1,000 a second |
+| 50,000, 90 percent resolved (typical) | | 17 ms | 61 a second | about 1,000 a second |
+
+Memory stayed under 250 MB and the database was 64 MB at 50,000 tickets. The stats and report figures are for repeat requests, which are answered from a short cache (stats are recalculated after any change and at least every 5 seconds, reports every 30 seconds). A first request after a change is slower, and at 50,000 tickets it takes tens of milliseconds.
+
+What to know:
+- The queue shows 100 tickets and has a "Show 100 more" button, up to 500. Use search and filters beyond that.
+- One server process handles requests one at a time. A team of dozens of staff is comfortable. Hundreds of people at once on a small server would queue up.
+- Each address is limited to 1,500 requests a minute by default. If a whole office shares one internet address, raise `RATE_LIMIT_PER_MINUTE`.
+- Not tested: running reads and writes together, attachments, email intake, a real browser, or your own server. There is no failover.

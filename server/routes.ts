@@ -177,7 +177,9 @@ const accountLimit = limiter(8, 15 * 60000);
 const portalLimit = limiter(10, 60 * 60000);
 const lookupLimit = limiter(30, 15 * 60000);
 // Alert senders: 120 a minute for each sender, and 60 a minute for each address that sends to the receiver
-const alertSrcLimit = limiter(120, 60000), alertIpLimit = limiter(60, 60000);
+const reportCache = new Map<number, { at: number; value: unknown }>();
+// ALERT_PER_SENDER_PER_MINUTE and ALERT_PER_ADDRESS_PER_MINUTE raise or lower these
+const alertSrcLimit = limiter(Number(process.env.ALERT_PER_SENDER_PER_MINUTE) || 120, 60000), alertIpLimit = limiter(Number(process.env.ALERT_PER_ADDRESS_PER_MINUTE) || 300, 60000);
 const alertLimit = (k: string) => (k.startsWith("alert-src:") ? alertSrcLimit(k) : alertIpLimit(k));
 
 const id = (req: Request) => Number(req.params.id);
@@ -765,6 +767,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       requesterEmail: q.requester || undefined,
       userId: req.user!.id,
       hide: hiddenIds(req.user),
+      limit: q.limit ? Number(q.limit) || 100 : 100,
     };
     const snoozes = snoozeFor();
     const rows = ticketStore.list(f);
@@ -893,7 +896,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // ----- Reports -----
   app.get("/api/reports", requireAgent, (req, res) => {
     const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
-    res.json(ticketStore.report(days));
+    // Reports scan every ticket in the period, so the answer is kept for 30 seconds
+    const hit = reportCache.get(days);
+    if (hit && Date.now() - hit.at < 30_000) return res.json(hit.value);
+    const value = ticketStore.report(days);
+    reportCache.set(days, { at: Date.now(), value });
+    res.json(value);
   });
 
   // ----- Snipe-IT -----

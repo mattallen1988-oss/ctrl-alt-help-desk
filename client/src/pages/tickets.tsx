@@ -38,6 +38,7 @@ export default function TicketsPage() {
   const [team, setTeam] = useState("any");
   const [tag, setTag] = useState("any");
   const [selected, setSelected] = useState<number[]>([]);
+  const [limit, setLimit] = useState(100);
   const [mergeOpen, setMergeOpen] = useState(false);
   const { toast } = useToast();
 
@@ -49,6 +50,7 @@ export default function TicketsPage() {
     category: category === "any" ? "" : category,
     team: team === "any" ? "" : team,
     tag: tag === "any" ? "" : tag,
+    limit,
   };
   const { data: allTags } = useQuery<{ tag: string; count: number }[]>({ queryKey: ["/api/tags"] });
   const { data: tickets, isLoading } = useQuery<TicketWithAssignee[]>({
@@ -374,6 +376,12 @@ export default function TicketsPage() {
               })}
             </tbody>
           </table>
+          {tickets.length >= limit && (
+            <div className="flex flex-wrap items-center justify-center gap-3 border-t py-3 text-sm text-muted-foreground" data-testid="queue-more">
+              <span>Showing the first {tickets.length}.</span>
+              {limit < 500 ? <Button size="sm" variant="outline" onClick={() => setLimit((n) => Math.min(500, n + 100))} data-testid="button-show-more">Show 100 more</Button> : <span>Use search or filters to find the rest.</span>}
+            </div>
+          )}
         </div>
       )}
     </div>

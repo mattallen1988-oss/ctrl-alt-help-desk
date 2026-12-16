@@ -227,6 +227,13 @@ addColumn("tickets", "merged_at", "TEXT");
 addColumn("comments", "merged_from", "INTEGER");
 addColumn("comments", "merge_copy", "INTEGER NOT NULL DEFAULT 0");
 sqlite.exec("CREATE INDEX IF NOT EXISTS idx_tickets_merged ON tickets(merged_into)");
+// Speeds up the counters, reports and queues once a help desk has many thousands of tickets
+for (const ddl of [
+  "CREATE INDEX IF NOT EXISTS idx_tickets_created ON tickets(created_at)",
+  "CREATE INDEX IF NOT EXISTS idx_tickets_resolved ON tickets(resolved_at)",
+  "CREATE INDEX IF NOT EXISTS idx_tickets_updated ON tickets(updated_at)",
+  "CREATE INDEX IF NOT EXISTS idx_tickets_assignee_status ON tickets(assignee_id, status)",
+]) sqlite.exec(ddl);
 addColumn("consumable_issues", "verified_by", "INTEGER REFERENCES users(id)");
 addColumn("consumable_issues", "verified_at", "TEXT");
 addColumn("consumable_issues", "unit_cost", "INTEGER NOT NULL DEFAULT 0");
@@ -504,6 +511,8 @@ export type TicketFilter = {
   userId?: number;
   /** Ticket ids the viewer must not see (see visibility.ts). */
   hide?: number[];
+  /** How many rows to return (default 100, at most 500). */
+  limit?: number;
 };
 
 function withAssignee(rows: Ticket[]): TicketWithAssignee[] {
@@ -533,6 +542,7 @@ function withAssignee(rows: Ticket[]): TicketWithAssignee[] {
 
 const PRIORITY_ORDER = sql`CASE ${tickets.priority} WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END`;
 
+const statsCache = new Map<string, { wc: number; at: number; value: ReturnType<typeof ticketStore.statsFresh> }>();
 export const ticketStore = {
   list(f: TicketFilter): TicketWithAssignee[] {
     const conds = [];
@@ -607,7 +617,7 @@ export const ticketStore = {
       .from(tickets)
       .where(conds.length ? and(...conds) : undefined)
       .orderBy(...(isClosedView ? [desc(tickets.updatedAt)] : [PRIORITY_ORDER, asc(tickets.createdAt)]))
-      .limit(500)
+      .limit(Math.min(500, Math.max(1, Math.trunc(f.limit ?? 100))))
       .all();
     return withAssignee(rows);
   },
@@ -681,6 +691,17 @@ export const ticketStore = {
     return after;
   },
   stats(userId: number, hide: number[] = []) {
+    // Counters are re-used while nothing has been written and for at most 5 seconds (SLA and snooze counts depend on the clock)
+    const ck = `${userId}:${hide.length}:${hide.length ? hide.reduce((a, b) => a + b, 0) : 0}`;
+    const wc = (sqlite.prepare("SELECT total_changes() AS n").get() as { n: number }).n;
+    const hit = statsCache.get(ck);
+    if (hit && hit.wc === wc && Date.now() - hit.at < 5000) return hit.value;
+    const value = this.statsFresh(userId, hide);
+    if (statsCache.size > 200) statsCache.clear();
+    statsCache.set(ck, { wc, at: Date.now(), value });
+    return value;
+  },
+  statsFresh(userId: number, hide: number[] = []) {
     const nh = hide.length ? ` AND tickets.id NOT IN (${hide.map((n) => Math.trunc(n)).join(",")})` : "";
     const row = sqlite
       .prepare(

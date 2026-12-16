@@ -20,11 +20,11 @@ export function findRelated(q: { subject: string; email?: string; asset?: string
   const asset = (q.asset ?? "").trim().toLowerCase();
   const rows = sqlite.prepare(
     `SELECT id, subject, status, requester_name, requester_email, asset_tag, created_at FROM tickets
-     WHERE merged_into IS NULL AND id != ? AND created_at >= ?
-       AND id NOT IN (SELECT child_id FROM ticket_parents WHERE parent_id = ?1 UNION SELECT parent_id FROM ticket_parents WHERE child_id = ?1)
-       AND (status IN ('new','open','pending') OR COALESCE(resolved_at, created_at) >= ?)
+     WHERE merged_into IS NULL AND id != @ex AND created_at >= @since
+       AND id NOT IN (SELECT child_id FROM ticket_parents WHERE parent_id = @ex UNION SELECT parent_id FROM ticket_parents WHERE child_id = @ex)
+       AND (status IN ('new','open','pending') OR COALESCE(resolved_at, created_at) >= @recent)
      ORDER BY id DESC LIMIT 400`,
-  ).all(q.excludeId ?? -1, iso(Date.now() - 30 * DAY), iso(Date.now() - 7 * DAY)) as Row[];
+  ).all({ ex: q.excludeId ?? -1, since: iso(Date.now() - 30 * DAY), recent: iso(Date.now() - 7 * DAY) }) as Row[];
 
   const hid = new Set(q.hide ?? []);
   const out: Related[] = [];
