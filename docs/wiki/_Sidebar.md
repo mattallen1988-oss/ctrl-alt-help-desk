@@ -20,6 +20,7 @@
 - [Alerts and n8n](Alerts-and-n8n)
 - [SLA policies](SLA-Policies)
 - [Saved views](Saved-Views)
+- [Intune device actions](Intune-Actions)
 - [Tags, child tickets and custom fields](Tags-Subtickets-and-Custom-Fields)
 
 - [Automation and Governance](Automation-and-Governance)

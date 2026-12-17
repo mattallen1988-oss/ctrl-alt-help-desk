@@ -62,7 +62,7 @@ const MAP: [RegExp, AreaKey][] = [
   [/^\/tickets\/\d+\/(costs|quotes)(\/|$)/, "finance"],
   [/^\/tickets\/\d+\/(workflows)(\/|$)/, "workflows"],
   [/^\/tickets\/\d+\/asset-action$/, "assets"],
-  [/^\/tickets\/\d+\/intune$/, "assets"],
+  [/^\/tickets\/\d+\/intune(\/|$)/, "assets"],
   [/^\/tickets\/\d+\/(project|convert-to-project)$/, "projects"],
   [/^\/tickets\/\d+\/problems$/, "projects"],
   [/^\/tickets(\/|$)/, "tickets"],

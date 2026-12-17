@@ -38,6 +38,7 @@ The full reference with every setting is in the repository [README](https://gith
 - [Alerts and n8n](Alerts-and-n8n)
 - [SLA policies](SLA-Policies)
 - [Saved views](Saved-Views)
+- [Intune device actions](Intune-Actions)
 - [Tags, child tickets and custom fields](Tags-Subtickets-and-Custom-Fields)
 - [Docker Deployment](Docker-Deployment)
 - [Portainer stack](Portainer-Stack)

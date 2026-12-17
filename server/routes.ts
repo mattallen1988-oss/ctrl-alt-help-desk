@@ -12,6 +12,7 @@ import { registerFamily, assertCanClose, familyCounts } from "./family";
 import { registerWebhooks } from "./webhooks";
 import { registerAlerts } from "./alerts";
 import { registerViews } from "./views";
+import { registerIntuneActions } from "./intune-actions";
 import { registerApiV1 } from "./apiv1";
 import { tagsFor, cleanTag } from "./tags";
 import { visibilityGuard, registerVisibility, hiddenIds, teamRestricted, canSeeUser } from "./visibility";
@@ -633,6 +634,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerFamily(app, requireAgent, requireAdmin, { createTicket: (input, source, actor) => createTicketFlow(input, source, actor) });
   registerSlaPolicies(app, requireAgent, requireAdmin, audit as any);
   registerViews(app, requireAgent);
+  registerIntuneActions(app, requireAgent, requireAdmin);
   registerWebhooks(app, requireAdmin);
   registerAlerts(app, requireAdmin, { createTicket: (input, source, actor) => createTicketFlow(input, source, actor), updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts), limiter: (k) => alertLimit(k), ipOf });
   registerPublicSafety(app, requireAgent, requireAdmin);

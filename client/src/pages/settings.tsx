@@ -25,6 +25,7 @@ import { PageHeader, cap } from "@/components/common";
 import { HolidayCalendar } from "@/components/holiday-calendar";
 import { WebhooksPanel } from "@/components/webhooks-panel";
 import { AlertsPanel } from "@/components/alerts-panel";
+import { IntuneActionsSettings } from "@/components/intune-actions";
 import { SlaPoliciesPanel } from "@/components/sla-policies-panel";
 import { FieldsPanel } from "@/components/fields-panel";
 import { ApiDocs } from "@/components/api-docs";
@@ -303,7 +304,7 @@ export default function SettingsPage() {
             )}
           </Row>
         </TabsContent>
-        <TabsContent value="endpoints" className="max-w-4xl space-y-4 py-4"><IdentitySettingsForm /><IntegrationInfo/></TabsContent>
+        <TabsContent value="endpoints" className="max-w-4xl space-y-4 py-4"><IdentitySettingsForm /><IntuneActionsSettings /><IntegrationInfo/></TabsContent>
         <TabsContent value="teams-groups" className="max-w-4xl py-4">
           <SupportTeamsPanel d={d} up={up} categories={catList} agents={activeAgents} savedTeams={(s?.supportTeams ?? []).map((t) => t.name)} />
         </TabsContent>

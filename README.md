@@ -99,6 +99,8 @@ docker compose -f docker-compose.https.yml exec -T backup sh /backup-loop.sh now
 
 **Saved views:** name a queue with its filters (including tags), keep it in the sidebar, and let an admin share it with everyone. See docs/wiki/Saved-Views.md.
 
+**Intune device actions:** from a ticket, sync, quick scan, update definitions, restart or lock the requester's managed device. Off by default, limited to the requester's own devices, logged, and wipe is never offered. See docs/wiki/Intune-Actions.md. Tested against a stand-in for Microsoft only.
+
 **Tags, child tickets and custom fields:** tags with filtering, one level of parent and child tickets, and up to 20 admin-defined optional fields. See docs/wiki/Tags-Subtickets-and-Custom-Fields.md.
 
 **Portainer:** step-by-step guide in docs/wiki/Portainer-Stack.md. Use `docker-compose.portainer.yml`. It has no `.env` file and no folder mounts, so it works as a Portainer repository stack. In Portainer choose Stacks, Add stack, Repository, enter the repository address (with an access token if it is private), set the compose path to `docker-compose.portainer.yml`, and add the environment variables `HELPDESK_HOST`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` (the rest are optional). Data is kept in Docker volumes, and backups go to `/opt/it-helpdesk/backups` on the host (change with `BACKUP_PATH`). The error "env file .env not found" means a compose file that needs `.env` was used in Portainer.

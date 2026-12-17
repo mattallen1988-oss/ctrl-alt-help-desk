@@ -63,7 +63,7 @@ export function intuneReady(){return guid.test(process.env.INTUNE_TENANT_ID||"")
 export function supportUrl(){try{const u=new URL(process.env.REMOTE_SUPPORT_URL||"");return u.protocol==="https:"&&!u.username&&!u.password&&!u.search&&!u.hash?u.href:"";}catch{return "";}}
 let cached="",until=0;
 export function resetIntune(){cached="";until=0;}
-async function intuneToken(){
+export async function intuneToken(){
   if(cached&&Date.now()<until)return cached;
   const e=process.env;
   const r=await fetch(`${process.env.MS_LOGIN_BASE||"https://login.microsoftonline.com"}/${e.INTUNE_TENANT_ID}/oauth2/v2.0/token`,{method:"POST",redirect:"error",signal:AbortSignal.timeout(12000),body:new URLSearchParams({grant_type:"client_credentials",scope:"https://graph.microsoft.com/.default",client_id:e.INTUNE_CLIENT_ID!,client_secret:e.INTUNE_CLIENT_SECRET!})});
