@@ -43,6 +43,7 @@ export function WallboardPage() {
           </div>
           <div className="text-2xl font-bold tabular-nums xl:text-4xl">{clock.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>
           <button type="button" className="rounded border border-slate-500 p-2 hover:bg-slate-800" aria-label={full ? "Exit full screen" : "Full screen"} onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())}>{full ? <Minimize className="size-5" /> : <Maximize className="size-5" />}</button>
+          <a className="text-sm underline" href="#/wallboard/status">Status board</a>
           <a className="text-sm underline" href="#/">Back to help desk</a>
         </div>
       </header>
@@ -120,5 +121,95 @@ function Bars({ title, rows }: { title: string; rows: { name: string; count: num
         </ul>
       )}
     </section>
+  );
+}
+
+type Status = {
+  generatedAt: string; appName: string;
+  outages: { id: number; title: string; impact: string; state: string; startedAt: string; update: string; updatedAt: string }[];
+  major: { id: number; subject: string; note: string; since: string }[];
+  known: { id: number; title: string; workaround: string; updatedAt: string }[];
+  maintenance: { title: string; message: string; endsAt: string }[];
+};
+const since = (iso: string) => age(Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)));
+
+/** A quieter wall display: only outage alerts, major incidents, known issues and maintenance in progress. */
+export function StatusBoardPage() {
+  const hideText = window.location.hash.includes("subjects=0");
+  const url = "/api/wallboard/status" + (hideText ? "?subjects=0" : "");
+  const q = useQuery<Status>({ queryKey: [url], refetchInterval: 20000, retry: false });
+  const [clock, setClock] = useState(() => new Date());
+  const [full, setFull] = useState(!!document.fullscreenElement);
+  useEffect(() => { const t = setInterval(() => setClock(new Date()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener("fullscreenchange", f); return () => document.removeEventListener("fullscreenchange", f); }, []);
+  const d = q.data;
+  const stale = !d || clock.getTime() - Date.parse(d.generatedAt) > 90000 || q.isError;
+  const alerts = (d?.outages.length ?? 0) + (d?.major.length ?? 0);
+  return (
+    <div className="min-h-screen bg-slate-950 p-4 text-white xl:p-8" data-testid="statusboard">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold xl:text-4xl">{d?.appName || "Help desk"} <span className="font-normal text-slate-300">Status board</span></h1>
+        <div className="flex items-center gap-4">
+          <div className={`rounded px-3 py-1 text-sm font-semibold ${stale ? "bg-red-700" : "bg-slate-800 text-slate-200"}`} role="status">
+            {stale ? (d ? `Out of date. Last update ${new Date(d.generatedAt).toLocaleTimeString()}` : q.isError ? "Cannot load data" : "Loading…") : `Updated ${new Date(d!.generatedAt).toLocaleTimeString()}`}
+          </div>
+          <div className="text-2xl font-bold tabular-nums xl:text-4xl">{clock.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>
+          <button type="button" className="rounded border border-slate-500 p-2 hover:bg-slate-800" aria-label={full ? "Exit full screen" : "Full screen"} onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}>{full ? <Minimize className="size-5" /> : <Maximize className="size-5" />}</button>
+          <a className="text-sm underline" href="#/wallboard">Full wallboard</a>
+          <a className="text-sm underline" href="#/">Back to help desk</a>
+        </div>
+      </header>
+
+      {q.isError && !d && <p className="rounded border border-red-500 p-4 text-lg" role="alert">{q.error.message}. Sign in to the help desk as an agent, then reopen this page.</p>}
+
+      {!!d?.maintenance.length && (
+        <div className="mb-4 rounded-lg border-2 border-amber-300 bg-amber-600 p-3 text-lg font-bold xl:text-2xl" role="status" data-testid="statusboard-maintenance">
+          Maintenance in progress: {d.maintenance.map((m) => `${m.title} until ${new Date(m.endsAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`).join("  |  ")}
+        </div>
+      )}
+
+      {d && (
+        <>
+          {alerts === 0 ? (
+            <div className="mb-4 rounded-lg border-2 border-emerald-500 bg-emerald-900 p-6 text-2xl font-bold xl:text-5xl" role="status" data-testid="statusboard-clear">All clear. No outages or major incidents.</div>
+          ) : (
+            <section className="mb-4 space-y-3" aria-label="Outage alerts" data-testid="statusboard-alerts">
+              {d.major.map((m) => (
+                <div key={`m${m.id}`} className="rounded-lg border-2 border-red-400 bg-red-700 p-4" role="alert">
+                  <div className="text-xl font-bold xl:text-4xl">Major incident #{m.id}{m.subject ? `: ${m.subject}` : ""}</div>
+                  {m.note ? <div className="mt-1 text-lg xl:text-2xl">{m.note}</div> : null}
+                  <div className="mt-1 text-sm text-red-100 xl:text-lg">Open for {since(m.since)}</div>
+                </div>
+              ))}
+              {d.outages.map((o) => (
+                <div key={`o${o.id}`} className={`rounded-lg border-2 p-4 ${o.impact === "outage" ? "border-red-400 bg-red-800" : "border-amber-300 bg-amber-800"}`} role="alert">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="rounded bg-black/40 px-2 py-0.5 text-sm font-bold uppercase xl:text-xl">{o.impact === "outage" ? "Outage" : "Degraded"}</span>
+                    <span className="text-xl font-bold xl:text-4xl">{o.title}</span>
+                    <span className="text-sm capitalize text-slate-100 xl:text-xl">{o.state.replace(/_/g, " ")}</span>
+                  </div>
+                  {o.update ? <div className="mt-1 text-lg xl:text-2xl">{o.update}</div> : null}
+                  <div className="mt-1 text-sm text-slate-100 xl:text-lg">Started {since(o.startedAt)} ago. Last update {since(o.updatedAt)} ago.</div>
+                </div>
+              ))}
+            </section>
+          )}
+
+          <section className="rounded-lg border border-slate-700 bg-slate-900 p-4" aria-label="Known issues" data-testid="statusboard-known">
+            <h2 className="mb-3 text-xl font-bold xl:text-3xl">Known issues</h2>
+            {d.known.length === 0 ? <p className="text-lg text-slate-300">No known issues.</p> : (
+              <ul className="divide-y divide-slate-700">
+                {d.known.map((k) => (
+                  <li key={k.id} className="py-2 text-base xl:text-2xl">
+                    <div className="font-semibold">{k.title}</div>
+                    {k.workaround ? <div className="text-slate-300">Workaround: {k.workaround}</div> : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </div>
   );
 }

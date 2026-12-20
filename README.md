@@ -494,7 +494,9 @@ The agent screens work on a phone, and the app can be installed to the home scre
 
 ## Maintenance windows
 
-Plan downtime in Settings, Maintenance tab (admins only). Each window has a title, a start and end time, an optional message, and two switches.
+Plan downtime from **Maintenance** in the Service desk menu (every agent can see the list, and only admins can add or cancel windows). The same list is also in Settings, Maintenance.
+
+![Maintenance page](docs/wiki/images/maintenance-page.png) Each window has a title, a start and end time, an optional message, and two switches.
 
 - Show a notice to staff: a yellow notice appears at the bottom of the request portal and the agent screens, from 14 days before the start until the end. The wallboard shows an amber bar while a window is running. Only the title, message and times are public.
 - Pause SLA alerts and extend targets: while the window runs, no SLA warnings or breach alerts go out. When it ends, open tickets that have not been answered or resolved get their targets pushed out by the working time the window covered, and each one gets a note saying so. Pending tickets keep their own paused clock. This happens once per window, on the next minute check, including after a restart.
@@ -521,6 +523,19 @@ A full-screen, read-only summary for a wall display. Sign in as an agent, then o
 - The page refreshes every 20 seconds. If the data stops updating it turns red and says "Out of date".
 - Requester names, emails and phone numbers are never sent to the wallboard. Tickets with a CJIS flag show "Restricted ticket" instead of their subject. Add `?subjects=0` to the address, as in `#/wallboard?subjects=0`, to hide every subject on a screen that visitors can see.
 - The display needs a signed-in agent session. Use a dedicated agent account with the Agent role for the screen, and sign out of it if the screen is moved. If the session expires, the page returns to the sign-in screen.
+
+## Status board
+
+A quieter wall display for the front of the office. Open `https://your-host/#/wallboard/status`, or choose **Status board** in the wallboard header. It shows only:
+
+- Outage alerts: open outage notices (including internal-only ones) and major incidents, in red or amber, with the latest update and how long ago they started.
+- Known issues: every known error from Problems, with its workaround.
+- A bar while a maintenance window is running.
+- A green "All clear" banner when there are no outages or major incidents.
+
+It refreshes every 20 seconds and turns red with "Out of date" if the data stops. No ticket text, requester names, emails or phone numbers are sent. Tickets with a CJIS flag show "Restricted ticket". Add `?subjects=0` (as in `#/wallboard/status?subjects=0`) to hide notice text, subjects and workarounds and show titles only. Like the main wallboard, it needs a signed-in agent session.
+
+![Status board](docs/wiki/images/status-board.png)
 
 ## Email replies to requesters
 

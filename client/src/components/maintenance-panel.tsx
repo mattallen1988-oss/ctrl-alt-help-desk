@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { api, queryClient } from "@/lib/queryClient";
+import { useAuth } from "@/lib/auth";
 
 type W = { id: number; title: string; message: string; startsAt: string; endsAt: string; pauseSla: boolean; showBanner: boolean; cancelled: boolean; createdBy: string; state: "active" | "upcoming" | "past" | "cancelled" };
 const fmt = (s: string) => new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -15,6 +16,7 @@ const refresh = () => { queryClient.invalidateQueries({ queryKey: ["/api/mainten
 
 export function MaintenancePanel() {
   const { toast } = useToast();
+  const isAdmin = useAuth().user?.role === "admin";
   const q = useQuery<W[]>({ queryKey: ["/api/maintenance"] });
   const [f, setF] = useState(blank());
   const [err, setErr] = useState("");
@@ -37,7 +39,7 @@ export function MaintenancePanel() {
         <h2 className="font-semibold">Maintenance windows</h2>
         <p className="text-sm text-muted-foreground">Plan downtime ahead of time. A notice shows on the request portal and in the help desk. If you choose to pause SLA, warnings and breach alerts stop during the window, and when it ends the response and resolution targets of open tickets are pushed out by the working time it covered.</p>
       </div>
-      <div className="space-y-3 rounded-md border p-4">
+      {isAdmin ? <div className="space-y-3 rounded-md border p-4">
         <div className="grid gap-3 md:grid-cols-2">
           <label className="block space-y-1 text-sm md:col-span-2"><span className="font-medium">Title</span><Input value={f.title} onChange={(e) => up({ title: e.target.value })} placeholder="Core switch upgrade" data-testid="input-maint-title" /></label>
           <label className="block space-y-1 text-sm"><span className="font-medium">Starts</span><Input type="datetime-local" value={f.startsAt} onChange={(e) => up({ startsAt: e.target.value })} data-testid="input-maint-start" /></label>
@@ -50,7 +52,7 @@ export function MaintenancePanel() {
         </div>
         {err && <p className="text-sm text-destructive" role="alert">{err}</p>}
         <Button size="sm" onClick={() => add.mutate()} disabled={add.isPending} data-testid="button-maint-add">{add.isPending ? "Saving…" : "Add window"}</Button>
-      </div>
+      </div> : <p className="text-sm text-muted-foreground">Only an admin can add or cancel windows.</p>}
       <div className="space-y-2">
         {q.isLoading && <p className="text-sm">Loading…</p>}
         {!q.isLoading && !list.length && <p className="text-sm text-muted-foreground">No maintenance windows yet.</p>}
@@ -60,7 +62,7 @@ export function MaintenancePanel() {
               <p><strong>{w.title}</strong> <span className="rounded bg-muted px-1.5 py-0.5 text-xs capitalize">{w.state}</span></p>
               <p className="text-muted-foreground">{fmt(w.startsAt)} to {fmt(w.endsAt)}{w.pauseSla ? " · SLA paused" : ""}{w.showBanner ? "" : " · no notice"} · by {w.createdBy}</p>
             </div>
-            {(w.state === "upcoming" || w.state === "active") && <Button size="sm" variant="outline" onClick={() => window.confirm(`Cancel "${w.title}"?`) && cancel.mutate(w.id)}>Cancel</Button>}
+            {isAdmin && (w.state === "upcoming" || w.state === "active") && <Button size="sm" variant="outline" onClick={() => window.confirm(`Cancel "${w.title}"?`) && cancel.mutate(w.id)}>Cancel</Button>}
           </div>
         ))}
       </div>

@@ -33,7 +33,8 @@ import { BudgetsPage } from "@/pages/budgets";
 import { VendorsPage } from "@/pages/vendors";
 import { PublicSafetyPage } from "@/pages/public-safety";
 import { ProjectsPage, ChangesPage, ProblemsPage, ContractsPage } from "@/pages/itsm";
-import { WallboardPage } from "@/pages/wallboard";
+import { WallboardPage, StatusBoardPage } from "@/pages/wallboard";
+import MaintenancePage from "@/pages/maintenance";
 import { AccessPage, AuditPage, MfaSetupScreen, RecurringPage } from "@/pages/operations";
 
 function Guard({ area, children }: { area: string; children: JSX.Element }) {
@@ -81,6 +82,7 @@ function AgentRoutes() {
         <Route path="/public-safety" component={G("publicsafety", PublicSafetyPage)} />
         <Route path="/tech-services" component={G("assets", TechServicesPage)} />
         <Route path="/outages" component={G("tickets", OutagesPage)} />
+        <Route path="/maintenance" component={G("tickets", MaintenancePage)} />
         <Route path="/review" component={G("tickets", ReviewPage)} />
         <Route path="/manager" component={G("reports", ManagerPage)} />
         <Route path="/reports/council" component={G("reports", CouncilReportPage)} />
@@ -137,6 +139,7 @@ function Gate() {
   if (loading) return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">Loading...</div>;
   if (!user) return <LoginPage />;
   if (mfaSetupRequired) return <MfaSetupScreen />;
+  if (location === "/wallboard/status" || location.startsWith("/wallboard/status?")) return <StatusBoardPage />;
   if (location === "/wallboard" || location.startsWith("/wallboard?")) return <WallboardPage />;
   return <AgentRoutes />;
 }

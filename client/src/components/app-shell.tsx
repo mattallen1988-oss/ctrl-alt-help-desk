@@ -56,6 +56,7 @@ import {
   Zap,
   PiggyBank, LifeBuoy, Store, Siren, Monitor, Menu as MenuIcon,
   Bookmark,
+  Wrench,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Initials } from "./common";
@@ -151,6 +152,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const toolGroups: { label: string; items: { area: string; href: string; label: string; icon: typeof Inbox; count?: number }[] }[] = [
     { label: "Service desk", items: [
       { area: "tickets", href: "/outages", label: "Outages", icon: Activity },
+      { area: "tickets", href: "/maintenance", label: "Maintenance", icon: Wrench },
       { area: "tickets", href: "/review", label: "Weekly review", icon: ClipboardCheck },
       { area: "knowledge", href: "/knowledge", label: "Knowledge base", icon: Layers },
       { area: "knowledge", href: "/documents", label: "Documents", icon: FileText },
