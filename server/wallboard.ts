@@ -3,6 +3,7 @@ import { hiddenIds } from "./visibility";
 import type { Express, RequestHandler } from "express";
 import { sqlite, getSettings } from "./storage";
 import { activeWindowTitles } from "./maintenance";
+import { systemsDown } from "./uptime";
 
 type Row = { id: number; subject: string; priority: string; status: string; team: string; assignee: string | null; created_at: string; fr_due: string | null; res_due: string | null; fr_at: string | null; major: number; cjis: number | null };
 
@@ -57,7 +58,7 @@ export function registerWallboard(app: Express, agent: RequestHandler) {
     };
     const oldest = rows.reduce((m, r) => Math.min(m, Date.parse(r.created_at)), nowMs);
     res.json({
-      generatedAt: iso(nowMs), appName: getSettings().appName, maintenance: activeWindowTitles(),
+      generatedAt: iso(nowMs), appName: getSettings().appName, maintenance: activeWindowTitles(), systemsDown: systemsDown(),
       counts: { open: c.open ?? 0, unassigned: c.unassigned ?? 0, urgent: c.urgent ?? 0, atRisk: c.atRisk ?? 0, breached: c.breached ?? 0, createdToday: c.createdToday ?? 0, resolvedToday: c.resolvedToday ?? 0, oldestHours: rows.length ? Math.floor((nowMs - oldest) / 3600000) : 0 },
       major: rows.filter((r) => r.major).map((r) => ({ id: r.id, subject: hideSubjects ? "" : r.cjis ? "Restricted ticket" : r.subject.slice(0, 90) })),
       attention, teams: tally((r) => r.team || "No team"), agents: tally((r) => r.assignee),
@@ -82,6 +83,6 @@ export function registerWallboard(app: Express, agent: RequestHandler) {
     const maintenance = (sqlite.prepare("SELECT title,message,starts_at,ends_at FROM maintenance_windows WHERE cancelled=0 AND starts_at<=? AND ends_at>? ORDER BY starts_at LIMIT 5").all(nowIso, nowIso) as { title: string; message: string; starts_at: string; ends_at: string }[])
       .map((m) => ({ title: clip(m.title, 120), message: hideText ? "" : clip(m.message, 200), endsAt: m.ends_at }));
     res.set("Cache-Control", "no-store");
-    res.json({ generatedAt: nowIso, appName: getSettings().appName, outages, major, known, maintenance });
+    res.json({ generatedAt: nowIso, appName: getSettings().appName, outages, major, known, maintenance, systemsDown: systemsDown() });
   });
 }

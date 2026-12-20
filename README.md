@@ -514,6 +514,12 @@ Open a solved ticket and use **Create article from ticket** in the Knowledge box
 - One ticket makes one draft. If a draft exists, the box links to it instead of offering the button, and a second request returns the same draft.
 - In the Knowledge base, each draft shows a **From ticket** link back to the ticket.
 
+## Systems down detector
+
+Admins list the systems to watch under **Systems** in the Service desk menu, using a web address or a host and port. The server checks each one every 60 seconds by default. After 2 failed checks in a row the system shows as down: a red bar appears on every agent screen, the wallboard and status board show it, and Teams gets one alert, then another when it recovers. Alerts are paused during a maintenance window. Only names appear on the wallboards, never addresses. Full steps are in the wiki page Systems Down Detector.
+
+![Systems page](docs/wiki/images/systems-page.png)
+
 ## Wallboard
 
 A full-screen, read-only summary for a wall display. Sign in as an agent, then open the Monitor icon in the top bar, go to Settings, Wallboard and choose Open wallboard in a new tab, or go to `https://your-host/#/wallboard`.

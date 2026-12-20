@@ -6,6 +6,7 @@ type Item = { id: number; subject: string; priority: string; status: string; tea
 type Data = {
   generatedAt: string; appName: string;
   maintenance?: string[];
+  systemsDown?: { id: number; name: string; since: string }[];
   counts: { open: number; unassigned: number; urgent: number; atRisk: number; breached: number; createdToday: number; resolvedToday: number; oldestHours: number };
   major: { id: number; subject: string }[]; attention: Item[]; teams: { name: string; count: number }[]; agents: { name: string; count: number }[];
 };
@@ -53,6 +54,12 @@ export function WallboardPage() {
       {!!d?.maintenance?.length && (
         <div className="mb-4 rounded-lg border-2 border-amber-300 bg-amber-600 p-3 text-lg font-bold xl:text-2xl" role="status" data-testid="wallboard-maintenance">
           Maintenance in progress: {d.maintenance.join("  |  ")}
+        </div>
+      )}
+
+      {!!d?.systemsDown?.length && (
+        <div className="mb-4 rounded-lg border-2 border-red-400 bg-red-800 p-4 text-xl font-bold xl:text-3xl" role="alert" data-testid="wallboard-systems">
+          {d.systemsDown.length === 1 ? "System down" : `${d.systemsDown.length} systems down`}: {d.systemsDown.map((x) => x.name).join(", ")}
         </div>
       )}
 
@@ -130,6 +137,7 @@ type Status = {
   major: { id: number; subject: string; note: string; since: string }[];
   known: { id: number; title: string; workaround: string; updatedAt: string }[];
   maintenance: { title: string; message: string; endsAt: string }[];
+  systemsDown: { id: number; name: string; since: string }[];
 };
 const since = (iso: string) => age(Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)));
 
@@ -144,7 +152,7 @@ export function StatusBoardPage() {
   useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener("fullscreenchange", f); return () => document.removeEventListener("fullscreenchange", f); }, []);
   const d = q.data;
   const stale = !d || clock.getTime() - Date.parse(d.generatedAt) > 90000 || q.isError;
-  const alerts = (d?.outages.length ?? 0) + (d?.major.length ?? 0);
+  const alerts = (d?.outages.length ?? 0) + (d?.major.length ?? 0) + (d?.systemsDown.length ?? 0);
   return (
     <div className="min-h-screen bg-slate-950 p-4 text-white xl:p-8" data-testid="statusboard">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -171,7 +179,7 @@ export function StatusBoardPage() {
       {d && (
         <>
           {alerts === 0 ? (
-            <div className="mb-4 rounded-lg border-2 border-emerald-500 bg-emerald-900 p-6 text-2xl font-bold xl:text-5xl" role="status" data-testid="statusboard-clear">All clear. No outages or major incidents.</div>
+            <div className="mb-4 rounded-lg border-2 border-emerald-500 bg-emerald-900 p-6 text-2xl font-bold xl:text-5xl" role="status" data-testid="statusboard-clear">All clear. No systems down, outages or major incidents.</div>
           ) : (
             <section className="mb-4 space-y-3" aria-label="Outage alerts" data-testid="statusboard-alerts">
               {d.major.map((m) => (
@@ -179,6 +187,15 @@ export function StatusBoardPage() {
                   <div className="text-xl font-bold xl:text-4xl">Major incident #{m.id}{m.subject ? `: ${m.subject}` : ""}</div>
                   {m.note ? <div className="mt-1 text-lg xl:text-2xl">{m.note}</div> : null}
                   <div className="mt-1 text-sm text-red-100 xl:text-lg">Open for {since(m.since)}</div>
+                </div>
+              ))}
+              {d.systemsDown.map((x) => (
+                <div key={`s${x.id}`} className="rounded-lg border-2 border-red-400 bg-red-800 p-4" role="alert">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="rounded bg-black/40 px-2 py-0.5 text-sm font-bold uppercase xl:text-xl">System down</span>
+                    <span className="text-xl font-bold xl:text-4xl">{x.name}</span>
+                  </div>
+                  <div className="mt-1 text-sm text-slate-100 xl:text-lg">Not answering for {since(x.since)}</div>
                 </div>
               ))}
               {d.outages.map((o) => (

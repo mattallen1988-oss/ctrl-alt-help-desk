@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
+import { SystemsBanner } from "@/components/systems-banner";
 import { useQuery } from "@tanstack/react-query";
 import {
   Sidebar,
@@ -57,6 +58,7 @@ import {
   PiggyBank, LifeBuoy, Store, Siren, Monitor, Menu as MenuIcon,
   Bookmark,
   Wrench,
+  ServerCrash,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Initials } from "./common";
@@ -153,6 +155,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     { label: "Service desk", items: [
       { area: "tickets", href: "/outages", label: "Outages", icon: Activity },
       { area: "tickets", href: "/maintenance", label: "Maintenance", icon: Wrench },
+      { area: "tickets", href: "/systems", label: "Systems", icon: ServerCrash },
       { area: "tickets", href: "/review", label: "Weekly review", icon: ClipboardCheck },
       { area: "knowledge", href: "/knowledge", label: "Knowledge base", icon: Layers },
       { area: "knowledge", href: "/documents", label: "Documents", icon: FileText },
@@ -361,6 +364,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {user ? <Initials name={user.name} /> : null}
             </div>
           </header>
+          <SystemsBanner />
           <main className="min-h-0 flex-1 overflow-y-auto pb-16 md:pb-0">{children}</main>
           <MobileTabs stats={stats} location={location} canTickets={can("tickets")} />
         </div>

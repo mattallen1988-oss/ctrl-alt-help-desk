@@ -35,6 +35,7 @@ import { PublicSafetyPage } from "@/pages/public-safety";
 import { ProjectsPage, ChangesPage, ProblemsPage, ContractsPage } from "@/pages/itsm";
 import { WallboardPage, StatusBoardPage } from "@/pages/wallboard";
 import MaintenancePage from "@/pages/maintenance";
+import SystemsPage from "@/pages/systems";
 import { AccessPage, AuditPage, MfaSetupScreen, RecurringPage } from "@/pages/operations";
 
 function Guard({ area, children }: { area: string; children: JSX.Element }) {
@@ -83,6 +84,7 @@ function AgentRoutes() {
         <Route path="/tech-services" component={G("assets", TechServicesPage)} />
         <Route path="/outages" component={G("tickets", OutagesPage)} />
         <Route path="/maintenance" component={G("tickets", MaintenancePage)} />
+        <Route path="/systems" component={G("tickets", SystemsPage)} />
         <Route path="/review" component={G("tickets", ReviewPage)} />
         <Route path="/manager" component={G("reports", ManagerPage)} />
         <Route path="/reports/council" component={G("reports", CouncilReportPage)} />

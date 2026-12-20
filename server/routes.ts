@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import {registerEntra,entraReady} from "./entra";
 import {registerWorkspace,supportUrl,intuneReady} from "./workspace-features";
 import { registerWallboard } from "./wallboard";
+import { registerUptime } from "./uptime";
 import { loadMailConfig, registerMailConfig } from "./mail-config";
 import { loadIdentityConfig, registerIdentityConfig } from "./identity-config";
 import { registerTags, setTags } from "./tags";
@@ -639,6 +640,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   registerAlerts(app, requireAdmin, { createTicket: (input, source, actor) => createTicketFlow(input, source, actor), updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts), limiter: (k) => alertLimit(k), ipOf });
   registerPublicSafety(app, requireAgent, requireAdmin);
   registerWallboard(app, requireAgent);
+  registerUptime(app, requireAgent, requireAdmin, audit);
   registerItsm(app, requireAgent, requireAdmin, { updateTicket: (tid, patch, actor, opts) => updateTicketFlow(tid, patch as z.infer<typeof updateTicketSchema>, actor, opts) });
   registerRequester(app, { limiter, ipOf });
   registerEntra(app);
