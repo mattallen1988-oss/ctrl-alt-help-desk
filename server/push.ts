@@ -3,7 +3,7 @@ import { wakeTicket } from "./snooze";
 // Web push alerts for the installable app. Keys are generated once and kept in the database.
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { sqlite, now } from "./storage";
 
 sqlite.exec("CREATE TABLE IF NOT EXISTS auto_config (k TEXT PRIMARY KEY, v TEXT NOT NULL); CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_id INTEGER NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created TEXT NOT NULL)");

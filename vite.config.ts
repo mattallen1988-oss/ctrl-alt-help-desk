@@ -16,6 +16,8 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    // The default minifier in Vite 8 rejects an (already ignored) Tailwind selector that the previous one let through.
+    cssMinify: "esbuild",
   },
   server: {
     fs: {
