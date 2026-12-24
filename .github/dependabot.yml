@@ -10,17 +10,9 @@ updates:
       minor-and-patch:
         update-types: ["minor", "patch"]
     ignore:
-      # React moves to a new major by hand, all four packages together.
-      - dependency-name: "react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react-dom"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@types/react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@types/react-dom"
-        update-types: ["version-update:semver-major"]
-      # Node.js major versions are moved by hand after testing.
-      - dependency-name: "@types/node"
+      # Major versions can break the app, so they are moved by hand after testing.
+      # Security alerts are still reported by GitHub.
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /
