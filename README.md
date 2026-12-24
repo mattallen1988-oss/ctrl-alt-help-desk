@@ -152,7 +152,7 @@ If the server is internal only, Teams alerts (outbound) still work. Creating tic
 ## Install without Docker (systemd)
 
 ```bash
-# Node.js 20
+# Node.js 20.19 or newer
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs build-essential python3 sqlite3
 
