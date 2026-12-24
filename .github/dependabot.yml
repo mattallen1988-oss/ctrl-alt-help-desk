@@ -5,7 +5,20 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      # Minor and patch updates arrive together in one pull request.
+      minor-and-patch:
+        update-types: ["minor", "patch"]
     ignore:
+      # React moves to a new major by hand, all four packages together.
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
       # Node.js major versions are moved by hand after testing.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
