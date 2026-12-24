@@ -120,7 +120,7 @@ docker compose -f docker-compose.https.yml start helpdesk
 What has been verified: the help desk and Caddy containers from `docker-compose.https.yml` have run on Ubuntu 24.04 with Docker 29 and Compose v5, with an automatic Let's Encrypt certificate, the built-in health check, in-place updates with `docker compose up -d --build`, and encrypted off-server backups with a restore test (see "Encrypted off-server backups and restore test" below). What has not been run end to end: the nightly `backup` container in the compose file, the Portainer stack, and the internal-certificate option. Run a restore on a spare machine once before you depend on any backup.
 
 Good to know:
-- The image is built from `node:20-bookworm-slim`, runs as the unprivileged `node` user (UID 1000) and has a health check on `/api/health`. Caddy waits for it to be healthy before it starts.
+- The image is built from `node:24-bookworm-slim`, runs as the unprivileged `node` user (UID 1000) and has a health check on `/api/health`. Caddy waits for it to be healthy before it starts.
 - The simple `docker-compose.yml` publishes the app only on `127.0.0.1:5000`. Put HTTPS in front of it, or use the full stack above.
 - Updating keeps your data: `git pull`, then `./deploy/update.sh` (or `docker compose -f docker-compose.https.yml up -d --build helpdesk caddy`). Take a backup first. A rebuild can take 15 minutes or more on a small server.
 - Set `PUBLIC_URL` to the address people type, so links in emails and Teams cards work. `HELP_URL` changes the target of the Help link.
@@ -152,8 +152,8 @@ If the server is internal only, Teams alerts (outbound) still work. Creating tic
 ## Install without Docker (systemd)
 
 ```bash
-# Node.js 20.19 or newer
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+# Node.js 24
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt install -y nodejs build-essential python3 sqlite3
 
 # App user and files
