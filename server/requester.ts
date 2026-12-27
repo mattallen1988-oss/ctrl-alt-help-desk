@@ -7,6 +7,7 @@ import { z } from "zod";
 import { sqlite, ticketStore, getSettings, now } from "./storage";
 import { mailReady, sendMail, layout, appLink } from "./mailer";
 import { mainTicket } from "./merge";
+import { clientKey, clientOfEmail } from "./clients";
 
 const LINK_MINUTES = 15;
 const SESSION_HOURS = 12;
@@ -91,7 +92,7 @@ export function registerRequester(app: Express, deps: { limiter: (max: number, w
     const email = requesterEmailOf(req);
     if (!email) return res.json({ email: null });
     // The most recent ticket supplies name and contact details so the next request needs fewer fields
-    res.json({ email, ...requesterProfile(email) });
+    res.json({ email, ...requesterProfile(email), clientKey: clientKey(clientOfEmail(email)) });
   });
 
   app.post("/api/my/link", async (req, res) => {

@@ -47,6 +47,7 @@ import { registerPush, pushTo, pushToWatchers } from "./push";
 import { registerSnooze, clearSnooze, snoozeFor } from "./snooze";
 import { registerAssetLife } from "./assetlife";
 import { registerItsm } from "./itsm";
+import { registerClients, separateClients, clientByKey, clientKey, clientOfEmail } from "./clients";
 import { registerPlanning, seedPlanningDemo } from "./planning";
 import { registerQuotes } from "./quotes";
 import { registerApprovers } from "./approvers";
@@ -302,7 +303,7 @@ async function createTicketFlow(
   const strict = source === "portal" || source === "agent";
   const department = strict
     ? normalizeDepartment(input.department, true)
-    : getSettings().departments.find((d) => d.toLowerCase() === (input.department ?? "").trim().toLowerCase()) ?? (input.department ?? "");
+    : getSettings().departments.find((d) => d.toLowerCase() === (input.department ?? "").trim().toLowerCase()) ?? (input.department || clientOfEmail(input.requesterEmail) || "");
   const team = pickTeam(category, input.team);
   const assigneeId = pickAssignee(category, team, input.assigneeId);
   const created = new Date();
@@ -591,6 +592,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.use("/api/v1/tickets/:id", lockMerged());
   registerMerge(app, requireAgent);
   registerAudit(app, requireAdmin);
+  registerClients(app, requireAdmin);
   registerMfa(app, requireAgent, requireAdmin);
   registerAccess(app, requireAgent, requireAdmin, createTicketFlow);
   registerOperations(app, requireAgent, requireAdmin, {
@@ -660,9 +662,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
   // ----- Public config (used by login + portal) -----
-  app.get("/api/public/config", (_req, res) => {
+  app.get("/api/public/config", (req, res) => {
     const s = getSettings();
-    res.json({ appName: s.appName, portalEnabled: s.portalEnabled, snipeit: snipeConfigured(),entra:entraReady(), departments: s.departments, emailLinks: mailReady() && !!s.publicUrl, requireSignIn: s.requireSignIn, signInHelp: s.signInHelp, helpUrl: s.helpUrl });
+    // With separate clients the department list is a client list, so only staff get it
+    const departments = s.separateClients && !req.user ? [] : s.departments;
+    res.json({ appName: s.appName, portalEnabled: s.portalEnabled, snipeit: snipeConfigured(),entra:entraReady(), departments, separateClients: s.separateClients, emailLinks: mailReady() && !!s.publicUrl, requireSignIn: s.requireSignIn, signInHelp: s.signInHelp, helpUrl: s.helpUrl });
   });
 
   // ----- Auth -----
@@ -978,8 +982,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const s = getSettings();
     if (!s.portalEnabled || !snipeConfigured()) return res.json([]);
     if (!lookupLimit(ipOf(req))) return res.status(429).json({ message: "Too many lookups" });
-    // When sign-in is required, only the signed-in person's own devices are looked up
-    const email = s.requireSignIn ? requesterEmailOf(req) ?? "" : String(req.query.email || "").trim().toLowerCase();
+    // When sign-in is required or clients are kept separate, only the signed-in person's own devices are looked up
+    const email = s.requireSignIn || s.separateClients ? requesterEmailOf(req) ?? "" : String(req.query.email || "").trim().toLowerCase();
     if (!z.string().email().safeParse(email).success) return res.json([]);
     try {
       const assets = await snipeit.assetsForEmail(email);
@@ -1003,6 +1007,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         const filled: Record<string, unknown> = { ...sent };
         for (const k of ["name", "phone", "department", "workShift"]) if (typeof sent[k] !== "string" || !String(sent[k]).trim()) filled[k] = known[k];
         raw = { ...filled, email: who };
+      }
+      const client = clientByKey(req.body?.client);
+      if (separateClients()) {
+        // The link decides the client. A typed name is ignored, so it cannot be used to find out who else is served here.
+        if (!client) return res.status(400).json({ message: "Open the request link you were given, then send your request from there." });
+        raw = { ...(raw && typeof raw === "object" ? raw : {}), department: client };
       }
       if (!portalLimit(ipOf(req))) return res.status(429).json({ message: "Too many requests from this device. Try again later." });
       const body = parse(portalTicketSchema.extend({ subject: z.string().trim().max(200).default(""), ...templateInput }), raw, res);
@@ -1035,7 +1045,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       // "This affects me too" on a known issue links the report to the major incident
       if (body.majorId) {
         const m = ticketStore.raw(body.majorId);
-        if (m?.major && !["resolved", "closed"].includes(m.status)) {
+        if (m?.major && !["resolved", "closed"].includes(m.status) && (client === null || m.department === client)) {
           sqlite.prepare("UPDATE tickets SET linked_major=? WHERE id=?").run(m.id, ticket.id);
           commentStore.add({ ticketId: m.id, kind: "system", authorId: null, authorName: body.name, body: `Ticket #${ticket.id} linked from the request portal: ${body.subject}`, minutes: 0 });
         }
@@ -1066,6 +1076,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const full = ticketStore.decorate(main);
     res.json({
       appName: getSettings().appName,
+      clientKey: clientKey(t.department),
       ticket: {
         id: t.id,
         subject: t.subject,

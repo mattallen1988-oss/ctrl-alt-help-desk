@@ -80,7 +80,7 @@ export default function TicketDetailPage() {
   const { data: slaPolicy } = useQuery<{ name: string | null }>({ queryKey: [`/api/tickets/${id}/sla-policy`], retry: false, refetchInterval: 20000 });
   const { data: settings } = useQuery<{ categories: string[]; supportTeams: { name: string }[] }>({ queryKey: ["/api/settings"] });
   const { data: canned } = useQuery<CannedResponse[]>({ queryKey: ["/api/canned"] });
-  const { data: outage } = useQuery<{ open: { title: string; updates: { body: string }[] }[] }>({ queryKey: ["/api/outages"], retry: false });
+  const { data: outage } = useQuery<{ open: { title: string; client?: string; updates: { body: string }[] }[] }>({ queryKey: ["/api/outages"], retry: false });
   const { data: cfg } = useQuery<{ snipeit: boolean }>({ queryKey: ["/api/public/config"] });
 
   const [kind, setKind] = useState<"reply" | "note">("reply");
@@ -183,6 +183,8 @@ export default function TicketDetailPage() {
   const t = data.ticket;
   const merged = !!data.mergedInto;
   const insertCanned = (c: CannedResponse) => {
+    // Never quote a notice written for another client
+    const notice = outage?.open.find((o) => !o.client || o.client === t.department);
     const text = fillTemplate(c.body, {
       ticketId: t.id,
       subject: t.subject,
@@ -195,7 +197,7 @@ export default function TicketDetailPage() {
       status: t.status,
       category: t.category,
       team: t.team,
-      outage: outage?.open[0] ? { title: outage.open[0].title, update: outage.open[0].updates[0]?.body ?? "" } : null,
+      outage: notice ? { title: notice.title, update: notice.updates[0]?.body ?? "" } : null,
     });
     setBody((b) => (b ? `${b}\n\n${text}` : text));
     setKind("reply");

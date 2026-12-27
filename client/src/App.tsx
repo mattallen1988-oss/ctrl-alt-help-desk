@@ -110,6 +110,7 @@ function Gate() {
   const { user, loading, mfaSetupRequired } = useAuth();
   // Public pages work without an account
   if (location === "/submit") return <PortalPage />;
+  if (location.startsWith("/for/")) return <Route path="/for/:client" component={PortalPage} />;
   if (location === "/service-status") return <ServiceStatusPage />;
   if (location.startsWith("/approve/"))
     return (
