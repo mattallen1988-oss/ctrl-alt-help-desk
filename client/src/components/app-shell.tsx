@@ -88,14 +88,23 @@ function useTheme() {
   return { dark, toggle: () => setDark((d) => !d), retro, toggleRetro: () => setRetro((r) => !r) };
 }
 
+/** The uploaded logo, or the built-in mark when there is none. */
+export function LogoMark({ url }: { url?: string | null }) {
+  if (url) return <img src={url} alt="" className="h-7 w-auto max-w-16 shrink-0 sm:max-w-36 object-contain group-data-[collapsible=icon]:max-w-7" data-testid="img-logo" />;
+  return (
+    <svg viewBox="0 0 32 32" className="size-7 shrink-0" aria-hidden>
+      <rect width="32" height="32" rx="7" className="fill-primary" />
+      <rect x="6.5" y="6.5" width="19" height="19" rx="4" fill="none" className="stroke-primary-foreground" strokeWidth="2" />
+      <path d="M11.5 19.5L16 12.5l4.5 7" fill="none" className="stroke-primary-foreground" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function Logo({ name }: { name: string }) {
+  const { data: cfg } = useQuery<{ logoUrl?: string | null }>({ queryKey: ["/api/public/config"] });
   return (
     <div className="flex items-center gap-2 min-w-0">
-      <svg viewBox="0 0 32 32" className="size-7 shrink-0" aria-hidden>
-        <rect width="32" height="32" rx="7" className="fill-primary" />
-        <rect x="6.5" y="6.5" width="19" height="19" rx="4" fill="none" className="stroke-primary-foreground" strokeWidth="2" />
-        <path d="M11.5 19.5L16 12.5l4.5 7" fill="none" className="stroke-primary-foreground" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <LogoMark url={cfg?.logoUrl} />
       <span className="truncate text-sm font-semibold" data-testid="text-app-name">
         {name}
       </span>

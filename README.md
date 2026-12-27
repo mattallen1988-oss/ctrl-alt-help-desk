@@ -482,6 +482,10 @@ Admins can email reports to managers on a schedule. Open Reports, then "Schedule
 
 If a send fails, the reason shows on the schedule and the app tries again the next day instead of repeating all day. Email sending must be turned on in Settings.
 
+## Your own name and logo
+
+Admins set both under **Settings > General**. The name is saved with **Save changes**; the logo (PNG, JPG, WebP, GIF or SVG) is saved as soon as you pick it. They appear in the agent menu, sign-in page and request portal, on the browser tab, and in the phone app's name and icon. The logo is stored in the database, so backups include it. **Use built-in logo** removes it. A phone that already has the app installed may keep the old icon until it is added again.
+
 ## Using it on a phone
 
 The agent screens work on a phone, and the app can be installed to the home screen (browser menu, Add to Home screen).

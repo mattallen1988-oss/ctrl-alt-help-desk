@@ -27,6 +27,7 @@ import { WebhooksPanel } from "@/components/webhooks-panel";
 import { AlertsPanel } from "@/components/alerts-panel";
 import { IntuneActionsSettings } from "@/components/intune-actions";
 import { SlaPoliciesPanel } from "@/components/sla-policies-panel";
+import { LogoSettings } from "@/components/logo-settings";
 import { FieldsPanel } from "@/components/fields-panel";
 import { ApiDocs } from "@/components/api-docs";
 import { Copy, KeyRound, Send, PlugZap, Monitor } from "lucide-react";
@@ -310,8 +311,11 @@ export default function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="general" className="max-w-4xl">
-          <Row label="Help desk name" hint="Shown in the header, portal and Teams cards">
+          <Row label="Help desk name" hint="Shown in the header, portal, browser tab, emails and Teams cards">
             <Input value={d.appName} onChange={(e) => up("appName", e.target.value)} data-testid="input-app-name" />
+          </Row>
+          <Row label="Logo" hint="Shown next to the name, on the browser tab and as the phone app icon. PNG, JPG, WebP, GIF or SVG. Saved as soon as you pick it. Check that it is easy to see on both backgrounds.">
+            <LogoSettings />
           </Row>
           <Row label="Public URL" hint="How staff reach this server, for example https://helpdesk.example.org. Used in Teams buttons and status links.">
             <Input value={d.publicUrl} onChange={(e) => up("publicUrl", e.target.value)} placeholder="https://helpdesk.example.org" data-testid="input-public-url" />
