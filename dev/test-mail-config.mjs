@@ -68,6 +68,9 @@ try {
   r = await call("POST", "/api/settings/mail".replace("mail", "email-config/send-test"), {});
   assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.result, "sent"); assert.equal(sent.length, 1);
   assert.match(sent[0].from.text, /Help Desk/);
+  // Every message has a plain text part next to the HTML one
+  assert.match(sent[0].text, /This message confirms the help desk can send email\./); assert.ok(sent[0].html);
+  assert.equal(sent[0].headers.get("auto-submitted"), "auto-generated");
 
   // password is encrypted at rest, and a blank password on a later save keeps it
   const db = new Database(join(dir, "helpdesk.db"), { readonly: true });
@@ -77,6 +80,16 @@ try {
   assert.equal((await call("POST", path + "/send-test", {})).body.result, "sent");
   assert.ok(db.prepare("SELECT 1 FROM audit_log WHERE action='mail.config'").get());
   assert.ok(!JSON.stringify(db.prepare("SELECT detail FROM audit_log").all()).includes("testpass"), "audit has no secret");
+
+  // Without a sender name, the name of the help desk is used. The link in a sign-in email is readable without HTML.
+  assert.equal((await call("PUT", "/api/settings", { appName: "Desk, Inc. <1>" })).status, 200);
+  assert.equal((await call("PUT", path, form({ password: "", fromName: "" }))).status, 200);
+  assert.equal((await call("POST", "/api/my/link", { email: "admin@example.org" })).status, 200);
+  for (let i = 0; i < 40 && sent.length < 3; i++) await delay(50);
+  const link = sent.at(-1);
+  assert.deepEqual(link.from.value, [{ address: "desk@example.org", name: "Desk, Inc. <1>" }]);
+  assert.match(link.text, /Open my requests:\nhttps:\/\/help\.example\.org\/#\/my\/signin\/[\w-]+\n/);
+  assert.ok(!/<\/?(p|div|a|h1)\b/.test(link.text));
 
   // saved settings survive a restart
   await stop(); await start();

@@ -93,6 +93,21 @@ ${link ? `<p style="margin:20px 0 4px"><a href="${esc(link.href)}" style="backgr
 </div></body></html>`;
 }
 
+/** The same message without HTML, for mail apps that do not show it and for spam filters that expect both. */
+export function plainText(html: string) {
+  return html
+    .replace(/<(style|head)\b[\s\S]*?<\/\1>/gi, "")
+    .replace(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href, label) => `${label.replace(/<[^>]+>/g, "").trim()}:\n${href}`)
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<li\b[^>]*>/gi, "- ")
+    .replace(/<\/t[dh]>/gi, " ")
+    .replace(/<\/(p|h[1-6]|table|ul|ol)>/gi, "\n\n")
+    .replace(/<\/(div|li|tr)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+    .replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 /** Sends (or records as skipped) one email. Never throws; the result is written to the mail log. */
 export async function sendMail(to: string[], subject: string, html: string, kind: string): Promise<"sent" | "skipped" | "failed"> {
   const recipients = Array.from(new Set(to.map((t) => t.trim().toLowerCase()).filter((t) => z.email().safeParse(t).success)));
@@ -105,7 +120,14 @@ export async function sendMail(to: string[], subject: string, html: string, kind
   }
   if (smtpSelected()) {
     try {
-      await smtpTransport().sendMail({ from: smtp().from, to: recipients, subject, html });
+      const { from, addr } = smtp();
+      await smtpTransport().sendMail({
+        // Without a sender name, use the help desk's own. A bare address looks more like spam and tells people less.
+        from: from.includes("<") ? from : { name: getSettings().appName, address: addr },
+        to: recipients, subject, html, text: plainText(html),
+        // Asks out-of-office replies not to answer
+        headers: { "Auto-Submitted": "auto-generated" },
+      });
       log("sent", null);
       return "sent";
     } catch (e: any) {
