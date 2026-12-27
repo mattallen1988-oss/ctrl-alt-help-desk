@@ -16,13 +16,14 @@ import { StatusPill, fmtDate } from "@/components/common";
 import { CheckCircle2, HardDrive, LifeBuoy, Paperclip, Siren, ThumbsDown, ThumbsUp, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SignIn } from "@/pages/my";
+import { Register } from "@/components/register";
 import { clientKey, clientParam, rememberClient } from "@/lib/client-link";
 import {Contacts,Suggestions,blankContact} from "@/components/workspace-tools";
 import { WorkflowPersonFields, blankPerson, personPayload, type PersonDraft, type WorkflowKind } from "@/components/workflows";
 import { TemplateFields, type PortalTemplate } from "@/components/template-fields";
 import { CatalogList } from "@/components/catalog-list";
 
-type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean; requireSignIn?: boolean; separateClients?: boolean; helpUrl?: string };
+type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean; requireSignIn?: boolean; registration?: boolean; signInHelp?: string; separateClients?: boolean; helpUrl?: string };
 
 export function PublicFrame({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   const { data: cfg } = useQuery<PublicConfig>({ queryKey: ["/api/public/config"] });
@@ -147,10 +148,12 @@ export function PortalPage() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const tpl = typeof picked === "number" ? templates?.find((t) => t.id === picked) : undefined;
   const [files, setFiles] = useState<File[]>([]);
-  const session = useQuery<{ email: string | null; name?: string; phone?: string; department?: string; workShift?: string; clientKey?: string | null }>({ queryKey: ["/api/my/session"] });
+  const session = useQuery<{ email: string | null; name?: string; phone?: string; department?: string; workShift?: string; clientKey?: string | null; account?: "none" | "pending" | "active" }>({ queryKey: ["/api/my/session"] });
   // With separate clients, the private link says who the request is for
   const route = useParams<{ client?: string }>();
-  const link = route.client || clientKey() || session.data?.clientKey || "";
+  // A registered person belongs to one client, whichever link they open
+  const registered = !!session.data?.account && session.data.account !== "none";
+  const link = (registered && session.data?.clientKey) || route.client || clientKey() || session.data?.clientKey || "";
   const client = useQuery<{ name: string }>({ queryKey: [`/api/public/client/${encodeURIComponent(link)}`], enabled: !!cfg?.separateClients && !!link, retry: false });
   useEffect(() => { if (client.data) rememberClient(link); }, [client.data, link]);
   const forClient = cfg?.separateClients ? client.data?.name : undefined;
@@ -232,7 +235,7 @@ export function PortalPage() {
         <div className="space-y-2 rounded-lg border bg-background p-6 text-sm" data-testid="need-client-link">
           <h1 className="text-lg font-semibold">Open your request link</h1>
           <p>To send a request, use the link you were given. If you cannot find it, ask the person who supports you to send it again.</p>
-          <p>Already sent a request? <Link href="/my" className="text-primary">See my tickets</Link></p>
+          <p>{cfg.registration ? "Already registered?" : "Already sent a request?"} <Link href="/my" className="text-primary">{cfg.registration ? "Sign in" : "See my tickets"}</Link></p>
         </div>
       </PublicFrame>
     );
@@ -240,6 +243,22 @@ export function PortalPage() {
 
   if (cfg?.requireSignIn && session.isLoading)
     return <PublicFrame><div className="text-sm text-muted-foreground">Loading...</div></PublicFrame>;
+  if (cfg?.registration && session.data?.account === "pending")
+    return (
+      <PublicFrame>
+        <div className="space-y-2 rounded-lg border bg-background p-6 text-sm" data-testid="register-pending">
+          <h1 className="text-lg font-semibold">Waiting for approval</h1>
+          <p>Your email is confirmed. We will email {session.data.email} when you can send requests.</p>
+          {cfg.signInHelp ? <p>{cfg.signInHelp}</p> : null}
+        </div>
+      </PublicFrame>
+    );
+  if (cfg?.registration && !registered)
+    return (
+      <PublicFrame>
+        <Register client={forClient ? link : undefined} clientName={forClient} email={session.data?.email ?? undefined} help={cfg.signInHelp} />
+      </PublicFrame>
+    );
   if (cfg?.requireSignIn && !session.data?.email)
     return (
       <PublicFrame>

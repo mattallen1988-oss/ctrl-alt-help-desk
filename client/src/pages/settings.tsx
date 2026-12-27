@@ -325,9 +325,17 @@ export default function SettingsPage() {
             <Toggle checked={d.portalEnabled} onChange={(v) => up("portalEnabled", v)} label={d.portalEnabled ? `On at ${base}/#/submit` : "Off"} testid="switch-portal" />
           </Row>
           <Row label="Require sign-in" hint="Staff must sign in (Microsoft or an emailed link) before sending a request. Their name and email are filled in from their last ticket.">
-            <Toggle checked={d.requireSignIn} onChange={(v) => up("requireSignIn", v)} label={d.requireSignIn ? "Sign-in required" : "Anyone with the link can send a request"} testid="switch-require-signin" />
+            <Toggle checked={d.requireSignIn} onChange={(v) => up("requireSignIn", v)} label={d.requireSignIn ? "Sign-in required" : d.requireRegistration ? "Off. Registration below already asks people to sign in" : "Anyone with the link can send a request"} testid="switch-require-signin" />
           </Row>
-          {d.requireSignIn ? (
+          <Row label="Require registration" hint="New people give their name and email and confirm the address before they can send a request. After that they sign in with an emailed link. Tickets that arrive by email are not affected.">
+            <Toggle checked={d.requireRegistration} onChange={(v) => up("requireRegistration", v)} label={d.requireRegistration ? "People must register first" : "No registration"} testid="switch-require-registration" />
+          </Row>
+          {d.requireRegistration ? (
+            <Row label="Approve new people" hint="Admins get an email when somebody registers. Approve, block or remove people under Registered people in the menu.">
+              <Toggle checked={d.approveRegistrations} onChange={(v) => up("approveRegistrations", v)} label={d.approveRegistrations ? "An admin approves each new person" : "Anyone who confirms their email can start"} testid="switch-approve-registrations" />
+            </Row>
+          ) : null}
+          {d.requireSignIn || d.requireRegistration ? (
             <>
               <Row label="Email domains allowed to sign in" hint="For emailed links, such as example.gov. People with past tickets and agents can always get a link. Microsoft sign-in needs no list.">
                 <Input value={d.signInDomains} onChange={(e) => up("signInDomains", e.target.value)} placeholder="example.gov" data-testid="input-signin-domains" />

@@ -490,7 +490,7 @@ If you support several companies that must not learn about each other, list each
 - Outage notices, maintenance windows, known issues and knowledge articles show only to the client they are for. You choose **All clients** or one client when you post.
 - Tickets from different clients cannot be merged or linked to the same major incident, and a known address of one client cannot be copied on another's ticket.
 - Staff accounts see every client, so never give a client one. Service catalog items, workflow names and the help desk name are shared by all clients, so keep client names out of them. Ticket numbers are shared too.
-- Turn on **Require sign-in** as well if requests must come from a verified address.
+- Turn on **Require registration** as well if requests must come from a verified address. Each person then belongs to the client whose link they registered with, and opening another link does not change that.
 - For the help widget, add the last part of the link: `<script src="https://help.example.org/widget.js" data-client="LINK-KEY" defer></script>`.
 
 ## Using it on a phone
@@ -651,6 +651,16 @@ Turn on **Require sign-in** in Settings, General, under Request portal. Staff th
 - **Message for people who cannot sign in** appears under the sign-in options, for example the help desk phone number.
 - The setting will not turn on unless Microsoft sign-in, or email sending plus the Public URL, is set up. Email intake, Teams commands and the API are not affected. Status links in emails still work without signing in.
 - Device lookup on the form uses only the signed-in person's own devices.
+
+### Registration
+
+Turn on **Require registration** in Settings, General, to let new people sign themselves up. They enter their name and email, open the confirmation link sent to that address within 15 minutes, and are signed in. There is no password; later they sign in with an emailed link. It needs the same setup as **Require sign-in**.
+
+- **Approve new people** holds each new person until an admin approves them. Admins get an email when somebody is waiting.
+- **Admin > Registered people** lists everyone who registered. Approve, block or remove them there, or move them to another client when clients are kept separate. Blocking signs a person out and stops new requests from the portal. Status links of requests they already have keep working.
+- The form gives the same answer whether or not an address is already registered.
+- People who sent requests before you turned it on register once too. Their earlier requests are kept.
+- Tickets that arrive by email, from staff or through the API are not affected.
 
 **Admin > Service catalog** (formerly Ticket templates) defines the services shown as cards on the portal, such as "Printer or copier problem". Services can be grouped, show a typical time, cost note and what is included, be found by search words, and start a workflow on their own when requested. Each template has up to 12 short questions (short answer, long answer, pick one, yes or no, date) and sets the type, priority, category and team, so the requester never picks those. Six starter templates are included. Agents can start from the same templates on the New ticket page. Requesters can also attach up to 5 files (15 MB each) when they submit.
 

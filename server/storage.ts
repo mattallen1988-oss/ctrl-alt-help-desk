@@ -327,6 +327,8 @@ function defaultSettings(): AppSettings {
     categoryTeams: DEFAULT_CATEGORY_TEAMS,
     portalEnabled: envBool("PORTAL_ENABLED", true),
     requireSignIn: envBool("REQUIRE_SIGNIN", false),
+    requireRegistration: false,
+    approveRegistrations: false,
     signInDomains: "",
     signInHelp: "",
     separateClients: false,

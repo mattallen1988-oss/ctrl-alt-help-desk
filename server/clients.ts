@@ -6,6 +6,7 @@ import type { Express, Request, RequestHandler } from "express";
 import crypto from "node:crypto";
 import { sqlite, getSettings } from "./storage";
 import { audit } from "./audit";
+import { accountOf } from "./accounts";
 
 sqlite.exec("CREATE TABLE IF NOT EXISTS client_links (name TEXT PRIMARY KEY COLLATE NOCASE, key TEXT NOT NULL UNIQUE)");
 
@@ -31,9 +32,11 @@ export function clientByKey(key: unknown): string | null {
   return row ? getSettings().departments.find((d) => same(d, row.name)) ?? null : null;
 }
 
-/** The client an address belongs to, only when all of its tickets agree. Someone can type another person's address by mistake. */
+/** The client an address belongs to: the one it registered with, or else the one on its tickets, only when all of its tickets agree. Someone can type another person's address by mistake. */
 export function clientOfEmail(email: string): string | null {
   if (!email || !separateClients()) return null;
+  const registered = accountOf(email)?.client;
+  if (registered) return registered;
   const rows = sqlite.prepare("SELECT DISTINCT department FROM tickets WHERE lower(requester_email)=? AND department<>'' LIMIT 2").all(email.trim().toLowerCase()) as { department: string }[];
   return rows.length === 1 ? rows[0].department : null;
 }

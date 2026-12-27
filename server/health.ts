@@ -70,7 +70,7 @@ export async function runChecks(req: Request, intake: () => any[]): Promise<Chec
       } catch (e) { add({ key: "cert", group: "Address", label: "HTTPS certificate", status: "warn", detail: `Could not read it from this server: ${(e as Error).message}.`, fix: "Open the public address in a browser and check for a certificate warning." }); }
     }
   } catch { /* no usable URL */ }
-  add({ key: "signin", group: "Address", label: "Staff sign-in required", status: "info", detail: s.requireSignIn ? "On. Requesters must sign in to open tickets." : "Off. Anyone with the address can open a ticket." });
+  add({ key: "signin", group: "Address", label: "Staff sign-in required", status: "info", detail: s.requireRegistration ? "On. People must register and sign in to open tickets." : s.requireSignIn ? "On. Requesters must sign in to open tickets." : "Off. Anyone with the address can open a ticket." });
 
   // ---- Backups
   const dirs = backupDirs();

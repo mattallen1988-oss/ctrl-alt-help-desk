@@ -324,6 +324,8 @@ export const settingsSchema = z.object({
   categoryTeams: z.record(z.string(), z.string().max(60)),
   portalEnabled: z.boolean(),
   requireSignIn: z.boolean(),
+  requireRegistration: z.boolean(),
+  approveRegistrations: z.boolean(),
   signInDomains: z.string().max(300),
   signInHelp: z.string().max(300),
   separateClients: z.boolean(),
