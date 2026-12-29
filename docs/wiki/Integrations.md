@@ -52,4 +52,4 @@ An admin can enter Microsoft sign-in (Entra), Intune and the remote support cons
 - Saved settings override `.env`, apply immediately and survive restarts. Secrets are encrypted and never shown again. After a restore onto a new server, re-enter them. Use server settings goes back to `.env`.
 - Save with the **Save** button at the bottom of that form. The **Save changes** button at the top of Settings does not include these fields.
 - These need a Microsoft admin to create the app registrations.
-- **Testing status (December 2026):** the **Test** buttons for Microsoft sign-in and Intune passed against a real tenant and the settings saved. A real Microsoft sign-in and a device lookup on a ticket have not been confirmed yet. Intune device actions have only been tested against a stand-in.
+- **Testing status (December 2026):** the **Test** buttons for Microsoft sign-in and Intune passed against a real tenant and the settings saved. A linked agent account has signed in with Microsoft. Requester autofill and a device lookup on a ticket have not been confirmed yet. Intune device actions have only been tested against a stand-in.
