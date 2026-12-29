@@ -202,7 +202,7 @@ Agents choose a team when creating a ticket, or leave **Route by category**. On 
 4. For agent SSO, provision the local agent/admin first. Map the Entra **user object ID**, not the email or app ID, to that local user's **numeric ID**. Example: `ENTRA_AGENT_BINDINGS='{"11111111-1111-4111-8111-111111111111":2}'`. The authenticated admin can obtain local IDs from `/api/users` using the browser on the self-hosted origin. Unmapped or disabled agents cannot sign in to the agent workspace via SSO. Local roles remain authoritative. Apply MFA and Conditional Access in Entra.
 5. Restart the service after configuration. Verify one mapped agent can sign in, an unmapped user can only use requester autofill, and local recovery works. Do not test with a live administrator first.
 
-**Testing status (December 2026):** the **Test** button passed against a real Microsoft tenant, the settings saved, and a linked agent account signed in with Microsoft. Requester autofill has not been confirmed yet.
+**Testing status (December 2026):** the **Test** button passed against a real Microsoft tenant, the settings saved, a linked agent account signed in with Microsoft, and the request form filled in the requester's details from Microsoft Entra.
 
 ### Intune device lookup
 
