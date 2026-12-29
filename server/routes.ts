@@ -47,6 +47,7 @@ import { registerPush, pushTo, pushToWatchers } from "./push";
 import { registerSnooze, clearSnooze, snoozeFor } from "./snooze";
 import { registerAssetLife } from "./assetlife";
 import { registerItsm } from "./itsm";
+import { registerBranding, brandingUrls } from "./branding";
 import { registerPlanning, seedPlanningDemo } from "./planning";
 import { registerQuotes } from "./quotes";
 import { registerApprovers } from "./approvers";
@@ -591,6 +592,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.use("/api/v1/tickets/:id", lockMerged());
   registerMerge(app, requireAgent);
   registerAudit(app, requireAdmin);
+  registerBranding(app, requireAdmin);
   registerMfa(app, requireAgent, requireAdmin);
   registerAccess(app, requireAgent, requireAdmin, createTicketFlow);
   registerOperations(app, requireAgent, requireAdmin, {
@@ -662,7 +664,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // ----- Public config (used by login + portal) -----
   app.get("/api/public/config", (_req, res) => {
     const s = getSettings();
-    res.json({ appName: s.appName, portalEnabled: s.portalEnabled, snipeit: snipeConfigured(),entra:entraReady(), departments: s.departments, emailLinks: mailReady() && !!s.publicUrl, requireSignIn: s.requireSignIn, signInHelp: s.signInHelp, helpUrl: s.helpUrl });
+    res.json({ appName: s.appName, ...brandingUrls(), portalEnabled: s.portalEnabled, snipeit: snipeConfigured(),entra:entraReady(), departments: s.departments, emailLinks: mailReady() && !!s.publicUrl, requireSignIn: s.requireSignIn, signInHelp: s.signInHelp, helpUrl: s.helpUrl });
   });
 
   // ----- Auth -----

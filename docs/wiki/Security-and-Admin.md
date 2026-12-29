@@ -4,7 +4,7 @@
 
 ![Settings](images/settings.png)
 
-Admins configure everything under **Settings**: General (name, categories, departments), SLA and hours, Assignment, Support teams, Snipe-IT, Microsoft Teams, Email intake, Identity and devices, Requester emails, Security, Automation and API.
+Admins configure everything under **Settings**: General (name, logo, categories, departments), SLA and hours, Assignment, Support teams, Snipe-IT, Microsoft Teams, Email intake, Identity and devices, Requester emails, Security, Automation and API.
 
 ## Sign-in hardening
 

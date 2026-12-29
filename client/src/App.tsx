@@ -1,7 +1,8 @@
 import { Switch, Route, Router, useLocation, Redirect } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
+import { useEffect } from "react";
 import { queryClient } from "./lib/queryClient";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/lib/auth";
@@ -146,11 +147,25 @@ function Gate() {
   return <AgentRoutes />;
 }
 
+/** Keeps the browser tab in step when an admin changes the name or logo. The server already sets both on page load. */
+function TabBranding() {
+  const { data: cfg } = useQuery<{ appName: string; iconUrl?: string | null }>({ queryKey: ["/api/public/config"] });
+  useEffect(() => {
+    if (!cfg) return;
+    document.title = cfg.appName;
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    const icon = cfg.iconUrl || "/icon-192.png";
+    if (link && link.getAttribute("href") !== icon && (cfg.iconUrl || link.getAttribute("href")?.startsWith("/icon-"))) link.setAttribute("href", icon);
+  }, [cfg]);
+  return null;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
+        <TabBranding />
         <AuthProvider>
           <Router hook={useHashLocation}>
             <Gate />

@@ -64,6 +64,6 @@ See "Install without Docker (systemd)" in the [README](https://github.com/mattal
 
 1. Sign in and change the admin password under **Account**.
 2. Turn on MFA for your own account, then require it for all agents under **Settings > Security**.
-3. Review **Settings > General** for the help desk name, categories and departments.
+3. Review **Settings > General** for the help desk name, logo, categories and departments.
 4. Add your agents under **Agents** and put them on support teams under **Settings > Support teams**.
 5. Connect Snipe-IT and Teams. See [Integrations](Integrations).
