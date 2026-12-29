@@ -39,5 +39,5 @@ Microsoft carries out the action in the background, so it can take a few minutes
 ## Limits
 
 - Only devices matched by the requester's email address are shown.
-- Tested against a stand-in for Microsoft, not against a real Intune tenant. Try Sync on a test device first.
+- The device actions have been tested against a stand-in for Microsoft only. The read-only connection test has passed against a real tenant, but no action has been run there. Try Sync on a test device first.
 - Giving the app the privileged permission lets that app act on all managed devices, so keep its secret protected and rotate it on a schedule.

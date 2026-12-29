@@ -202,11 +202,15 @@ Agents choose a team when creating a ticket, or leave **Route by category**. On 
 4. For agent SSO, provision the local agent/admin first. Map the Entra **user object ID**, not the email or app ID, to that local user's **numeric ID**. Example: `ENTRA_AGENT_BINDINGS='{"11111111-1111-4111-8111-111111111111":2}'`. The authenticated admin can obtain local IDs from `/api/users` using the browser on the self-hosted origin. Unmapped or disabled agents cannot sign in to the agent workspace via SSO. Local roles remain authoritative. Apply MFA and Conditional Access in Entra.
 5. Restart the service after configuration. Verify one mapped agent can sign in, an unmapped user can only use requester autofill, and local recovery works. Do not test with a live administrator first.
 
+**Testing status (December 2026):** the **Test** button passed against a real Microsoft tenant and the settings saved. A real Microsoft sign-in and requester autofill have not been confirmed yet.
+
 ### Intune device lookup
 
 1. Create a separate confidential app in the same commercial-cloud tenant with the Microsoft Graph **application** permission `DeviceManagementManagedDevices.Read.All` and administrator consent. This permission can read devices tenant-wide; the help desk restricts its endpoint to agents and filters results to the ticket requester's UPN. Do not grant read/write or privileged device operations. Microsoft documents the permission and active Intune license requirement in [List managedDevices](https://learn.microsoft.com/en-us/graph/api/intune-devices-manageddevice-list?view=graph-rest-1.0).
 2. Set `INTUNE_TENANT_ID`, `INTUNE_CLIENT_ID`, `INTUNE_CLIENT_SECRET` on the Linux host. Restrict `.env` access. Restart and check **Settings > Identity & devices**. “Configured” describes local settings, not a successful tenant test.
 3. On a ticket, choose **Endpoint support > View Intune devices**. The requester email must match the device's user principal name. Aliases, shared devices and unassigned devices can yield no match. The lookup shows the name, OS, serial number, compliance and last sync, with no device commands. Snipe-IT remains the source for asset custody and consumable balances.
+
+**Testing status (December 2026):** the **Test** button passed against a real Microsoft tenant and the settings saved. A device lookup on a ticket has not been confirmed yet. Tickets opened from Teams have no requester email, so they find no device.
 
 ### Remote-support feasibility and handoff
 
@@ -328,6 +332,7 @@ An admin can enter the Microsoft sign-in (Entra), Intune and remote support cons
 - **Agents:** once sign-in is filled in, a list of agents appears. Paste each agent's Entra user object ID to allow Microsoft sign-in for that agent. This replaces `ENTRA_AGENT_BINDINGS`.
 - **Intune:** tenant ID, client ID and secret. **Test** signs in and tries to read managed devices, and says if the permission or admin consent is missing.
 - **Remote support console:** the https address. It is validated, not contacted.
+- **Save them with the Save button at the bottom of the Identity & devices form.** The **Save changes** button at the top of Settings does not include these fields, and a passing **Test** does not save anything. After saving and refreshing, each secret box reads "Saved. Leave blank to keep it".
 - Saved settings override the matching `.env` values, take effect immediately, and survive restarts. Secrets are stored encrypted (same key as the saved email password, `DATA_DIR/mail.key` or `MAIL_SECRET_KEY`) and are never shown again. After a restore onto a new server, re-enter the secrets. **Use server settings** removes the saved values and goes back to `.env`.
 
 ## Secrets at rest
@@ -910,7 +915,7 @@ Microsoft retired the old Office 365 "Incoming Webhook" connectors, so this uses
 5. In the help desk, open **Settings > Microsoft Teams**, paste it into **Channel alerts**, pick which events post a card, and click **Save changes**.
 6. Click **Send test card** and check the channel.
 
-Cards include an **Open ticket** button, which uses `PUBLIC_URL`, so set that first.
+Cards include an **Open ticket** button, which uses `PUBLIC_URL`, so set that first. The test card shows a placeholder ticket #0, so use the button on a real ticket card to check the link.
 
 ### Create and check tickets from a channel (`@HelpDesk`)
 
@@ -925,7 +930,11 @@ Cards include an **Open ticket** button, which uses `PUBLIC_URL`, so set that fi
    - `@HelpDesk status 42` shows the status of ticket 42.
    - `@HelpDesk help` lists the commands.
 
-Every request from Teams is checked against the HMAC signature, so nobody can forge messages without the token. Outgoing webhooks only work in standard channels, and Teams requires an answer within 5 seconds, which this app meets.
+Every request from Teams is checked against the HMAC signature, so nobody can forge messages without the token. Outgoing webhooks only work in standard channels, and Teams requires an answer within 5 seconds.
+
+**If you use Cloudflare in front of the help desk:** a bot challenge can stop Teams from reaching `/api/teams/outgoing`, because Teams cannot answer it. Look under **Security > Analytics > Events** to see which feature blocked the request. A custom rule with the Skip action can exempt that path from some features, but it cannot skip Bot Fight Mode, which has to be turned off for the domain. To check, send an unsigned POST to the address: a `401` reply saying the signature check failed means requests are reaching the help desk.
+
+**Tested against a real Teams channel (December 2026):** the test card, a new ticket card, opening a ticket from the channel with the reply in the thread, and the systems down and back up cards. Not yet tested live: the `status`, `request`, `kb` and `help` commands, and the assigned, resolved, SLA (service level agreement) warning and workflow cards.
 
 ## Request portal for staff
 

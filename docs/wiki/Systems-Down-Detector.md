@@ -26,6 +26,10 @@ Under **Options** you can change how often it is checked (every 60 seconds by de
 
 While a maintenance window is running, down systems are shown as "Maintenance" on the Systems page, the red bar and wallboards stay quiet, and no Teams alerts are sent. See Using the Help Desk, Maintenance windows.
 
+## Testing
+
+The down and back up cards were received in a real Teams channel in December 2026, using a practice entry that pointed at a closed port.
+
 ## Good to know
 
 - Only admins can add, pause or remove systems. Every agent can see the list.

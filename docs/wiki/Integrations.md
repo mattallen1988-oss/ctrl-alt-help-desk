@@ -12,7 +12,8 @@ Each integration is optional. Settings are under **Settings** in the admin menu,
 ## Microsoft Teams
 
 - **Alerts to a channel:** create a Workflows webhook in Teams, paste it into **Settings > Microsoft Teams** and test. You get cards for new, assigned and resolved tickets, SLA warnings and workflow steps.
-- **Tickets from a channel:** an outgoing webhook lets staff type `@HelpDesk` to open or check tickets. The server must be reachable over HTTPS from Microsoft's cloud.
+- **Tickets from a channel:** an outgoing webhook lets staff type `@HelpDesk` to open or check tickets. The server must be reachable over HTTPS from Microsoft's cloud. If Cloudflare is in front of it, a bot challenge can block Teams. See the Teams steps in the README.
+- **Tested against a real Teams channel (December 2026):** the test card, a new ticket card, opening a ticket from the channel, and the systems down and back up cards. The other commands and card types have not been tested live.
 
 ## Email
 
@@ -49,4 +50,6 @@ An admin can enter Microsoft sign-in (Entra), Intune and the remote support cons
 - Once sign-in is filled in, paste each agent's Entra user object ID to allow Microsoft sign-in for that agent.
 - Intune needs the tenant ID, client ID and secret. Test reads managed devices and reports a missing permission or admin consent.
 - Saved settings override `.env`, apply immediately and survive restarts. Secrets are encrypted and never shown again. After a restore onto a new server, re-enter them. Use server settings goes back to `.env`.
-- These need a Microsoft admin to create the app registrations. Only tested against a mock Microsoft, not a real tenant.
+- Save with the **Save** button at the bottom of that form. The **Save changes** button at the top of Settings does not include these fields.
+- These need a Microsoft admin to create the app registrations.
+- **Testing status (December 2026):** the **Test** buttons for Microsoft sign-in and Intune passed against a real tenant and the settings saved. A real Microsoft sign-in and a device lookup on a ticket have not been confirmed yet. Intune device actions have only been tested against a stand-in.
