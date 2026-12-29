@@ -63,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (r.mfaRequired && !r.token) return "mfa";
     setAuthToken(r.token!);
     await refresh().catch(() => setUser(r.user!));
+    queryClient.invalidateQueries({ queryKey: ["/api/public/config"] }); // staff get more than visitors
     return "ok";
   };
   const logout = async () => {

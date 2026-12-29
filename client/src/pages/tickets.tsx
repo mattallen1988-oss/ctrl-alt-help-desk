@@ -75,7 +75,7 @@ export default function TicketsPage() {
     queryKey: ["/api/tickets", filters],
     refetchInterval: 30000,
   });
-  const { data: settings } = useQuery<{ categories: string[]; supportTeams: { name: string }[] }>({ queryKey: ["/api/settings"] });
+  const { data: settings } = useQuery<{ separateClients?: boolean; categories: string[]; supportTeams: { name: string }[] }>({ queryKey: ["/api/settings"] });
   const { data: agents } = useQuery<PublicUser[]>({ queryKey: ["/api/users"] });
 
   const bulk = useMutation({
@@ -377,7 +377,7 @@ export default function TicketsPage() {
                       <div className="flex items-center gap-2 truncate text-xs text-muted-foreground">
                         <TypeLabel type={t.type} />
                         <span className="truncate">
-                          {t.mergedInto ? `Merged into #${t.mergedInto} · ` : ""}{t.requesterName || t.requesterEmail || "No requester"} · {t.category}{t.team ? ` · ${t.team}` : ""}
+                          {t.mergedInto ? `Merged into #${t.mergedInto} · ` : ""}{settings?.separateClients ? `${t.department || "No client"} · ` : ""}{t.requesterName || t.requesterEmail || "No requester"} · {t.category}{t.team ? ` · ${t.team}` : ""}
                         </span>
                       </div>
                       {((t as any).tags?.length || (t as any).parentId || (t as any).childCount) ? (

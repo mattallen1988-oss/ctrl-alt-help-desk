@@ -4,6 +4,7 @@ import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, now, userStore, ticketStore, commentStore } from "./storage";
 import { audit } from "./audit";
+import { clientOfEmail, differentClients } from "./clients";
 
 const MAX = 15;
 type W = { id: number; ticket_id: number; user_id: number | null; email: string; name: string; added_by: string; created: string };
@@ -49,6 +50,8 @@ export function registerWatchers(app: Express, agent: RequestHandler) {
     } else {
       email = b.data.email!;
       if (t.requesterEmail && t.requesterEmail.toLowerCase() === email) return res.status(409).json({ message: "That person is already the requester." });
+      const theirs = clientOfEmail(email);
+      if (theirs && differentClients({ department: theirs }, t)) return res.status(409).json({ message: `That address belongs to ${theirs}, and this ticket does not. Copied people get every reply.` });
       name = b.data.name || email;
     }
     try {

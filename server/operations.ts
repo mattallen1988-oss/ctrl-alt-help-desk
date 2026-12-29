@@ -3,6 +3,7 @@
 // - recurring tickets (daily checks, monthly patching, yearly renewals)
 // - major incident mode (one parent incident, linked reports, one update for everyone)
 // - scheduled weekly report by email and Teams
+import { differentClients, knownIssueFilter } from "./clients";
 import { hiddenIds } from "./visibility";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
@@ -331,14 +332,14 @@ export function registerOperations(app: Express, agent: RequestHandler, admin: R
 
   // ----- Major incidents -----
   const openMajors = () =>
-    sqlite.prepare(`SELECT t.id, t.subject, t.major_note AS note, t.created_at AS createdAt, t.status, t.major_public AS pub,
+    sqlite.prepare(`SELECT t.id, t.subject, t.major_note AS note, t.created_at AS createdAt, t.status, t.major_public AS pub, t.department,
       (SELECT COUNT(*) FROM tickets c WHERE c.linked_major=t.id) AS linked
-      FROM tickets t WHERE t.major=1 AND t.merged_into IS NULL AND t.status NOT IN ('resolved','closed') ORDER BY t.id DESC`).all() as { id: number; subject: string; note: string; createdAt: string; linked: number; pub: number }[];
+      FROM tickets t WHERE t.major=1 AND t.merged_into IS NULL AND t.status NOT IN ('resolved','closed') ORDER BY t.id DESC`).all() as { id: number; subject: string; note: string; createdAt: string; linked: number; pub: number; department: string }[];
 
   app.get("/api/majors", agent, (req, res) => { const hid = new Set(hiddenIds(req.user)); res.json(openMajors().filter((m: any) => !hid.has(m.id))); });
-  app.get("/api/public/known-issues", (_req, res) => {
+  app.get("/api/public/known-issues", (req, res) => {
     if (!getSettings().portalEnabled) return res.json([]);
-    res.json(openMajors().filter((m) => m.pub === 1).map((m) => ({ id: m.id, message: m.note, since: m.createdAt })));
+    res.json(openMajors().filter((m) => m.pub === 1 && knownIssueFilter(req)(m.department)).map((m) => ({ id: m.id, message: m.note, since: m.createdAt })));
   });
 
   app.get("/api/tickets/:id/major", agent, (req, res) => {
@@ -387,6 +388,7 @@ export function registerOperations(app: Express, agent: RequestHandler, admin: R
       const m = ticketStore.raw(majorId);
       if (!m?.major || m.id === t.id || ["resolved", "closed"].includes(m.status)) return res.status(400).json({ message: "Choose an open major incident" });
       if (t.major) return res.status(400).json({ message: "A major incident cannot be linked to another one" });
+      if (differentClients(t, m)) return res.status(409).json({ message: "Those tickets belong to different clients, so they can't be linked. Everyone linked gets the same update." });
     }
     sqlite.prepare("UPDATE tickets SET linked_major=? WHERE id=?").run(majorId, t.id);
     ticketStore.update(t.id, {});
@@ -407,7 +409,7 @@ export function registerOperations(app: Express, agent: RequestHandler, admin: R
       let resolved = 0;
       for (const id of [t.id, ...children.map((c) => c.id)]) {
         const x = ticketStore.raw(id)!;
-        if (["resolved", "closed"].includes(x.status)) continue;
+        if (["resolved", "closed"].includes(x.status) || differentClients(t, x)) continue;
         commentStore.add({ ticketId: id, kind: "reply", authorId: actor.id, authorName: actor.name, body: msg.data, minutes: 0 });
         if (!x.firstResponseAt) ticketStore.update(id, { firstResponseAt: now() });
         flows.updateTicket(id, { status: "resolved" }, actor, { resolvedNote: msg.data });

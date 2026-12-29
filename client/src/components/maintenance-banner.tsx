@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Wrench } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { clientParam } from "@/lib/client-link";
 
 type W = { id: number; title: string; message: string; startsAt: string; endsAt: string; state: "active" | "upcoming" };
 const fmt = (s: string) => new Date(s).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** A notice pinned to the bottom of the screen, for planned maintenance. Shown on the portal and in the agent screens. */
 export function MaintenanceBanner() {
-  const q = useQuery<W[]>({ queryKey: ["/api/public/maintenance"], refetchInterval: 60000 });
+  const { user } = useAuth();
+  const q = useQuery<W[]>({ queryKey: ["/api/public/maintenance", user ? {} : clientParam()], refetchInterval: 60000 });
   const list = q.data ?? [];
   if (!list.length) return null;
   return (

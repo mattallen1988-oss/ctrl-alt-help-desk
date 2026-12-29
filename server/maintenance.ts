@@ -5,6 +5,7 @@ import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, getSettings, commentStore, now } from "./storage";
 import { audit } from "./audit";
+import { noticeClient, noticeFilter } from "./clients";
 import { addWorkingMinutes, workingMinutesBetween } from "./sla";
 
 sqlite.exec(`CREATE TABLE IF NOT EXISTS maintenance_windows (
@@ -13,10 +14,10 @@ sqlite.exec(`CREATE TABLE IF NOT EXISTS maintenance_windows (
   cancelled INTEGER NOT NULL DEFAULT 0, applied INTEGER NOT NULL DEFAULT 0, created_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
 )`);
 
-type Row = { id: number; title: string; message: string; starts_at: string; ends_at: string; pause_sla: number; show_banner: number; cancelled: number; applied: number; created_by: string; created_at: string };
+type Row = { id: number; title: string; message: string; starts_at: string; ends_at: string; pause_sla: number; show_banner: number; cancelled: number; applied: number; created_by: string; created_at: string; client: string };
 const view = (r: Row) => ({
   id: r.id, title: r.title, message: r.message, startsAt: r.starts_at, endsAt: r.ends_at, pauseSla: !!r.pause_sla, showBanner: !!r.show_banner,
-  cancelled: !!r.cancelled, createdBy: r.created_by,
+  cancelled: !!r.cancelled, createdBy: r.created_by, client: r.client,
   state: r.cancelled ? "cancelled" : r.ends_at <= now() ? "past" : r.starts_at <= now() ? "active" : "upcoming",
 });
 
@@ -65,15 +66,17 @@ const schema = z.object({
   title: z.string().trim().min(1, "Enter a title").max(120),
   message: z.string().trim().max(500).default(""),
   startsAt: iso, endsAt: iso,
+  client: z.string().max(120).optional(),
   pauseSla: z.boolean().default(true), showBanner: z.boolean().default(true),
 }).refine((b) => b.endsAt > b.startsAt, { message: "The end must be after the start", path: ["endsAt"] })
   .refine((b) => Date.parse(b.endsAt) - Date.parse(b.startsAt) <= 14 * 864e5, { message: "A window can last at most 14 days", path: ["endsAt"] });
 
 export function registerMaintenance(app: Express, agent: RequestHandler, admin: RequestHandler) {
   // Shown on the portal and the agent screens. No sign-in needed, and nothing private in it.
-  app.get("/api/public/maintenance", (_req, res) => {
+  app.get("/api/public/maintenance", (req, res) => {
     const t = now(), horizon = new Date(Date.now() + 14 * 864e5).toISOString();
-    const rows = sqlite.prepare("SELECT * FROM maintenance_windows WHERE cancelled=0 AND show_banner=1 AND ends_at>? AND starts_at<=? ORDER BY starts_at LIMIT 5").all(t, horizon) as Row[];
+    const sees = noticeFilter(req);
+    const rows = (sqlite.prepare("SELECT * FROM maintenance_windows WHERE cancelled=0 AND show_banner=1 AND ends_at>? AND starts_at<=? ORDER BY starts_at").all(t, horizon) as Row[]).filter((r) => sees(r.client)).slice(0, 5);
     res.set("Cache-Control", "no-store");
     res.json(rows.map((r) => { const v = view(r); return { id: v.id, title: v.title, message: v.message, startsAt: v.startsAt, endsAt: v.endsAt, state: v.state }; }));
   });
@@ -86,13 +89,13 @@ export function registerMaintenance(app: Express, agent: RequestHandler, admin: 
   const parse = (body: unknown, res: any) => {
     const p = schema.safeParse(body);
     if (!p.success) { const i = p.error.issues[0]; res.status(400).json({ message: `${i?.path.join(".") || "input"}: ${i?.message}` }); return null; }
-    return p.data;
+    try { return { ...p.data, client: noticeClient(p.data.client) }; } catch (e) { res.status(400).json({ message: (e as Error).message }); return null; }
   };
 
   app.post("/api/maintenance", admin, (req, res) => {
     const b = parse(req.body, res); if (!b) return;
-    const r = sqlite.prepare("INSERT INTO maintenance_windows(title,message,starts_at,ends_at,pause_sla,show_banner,created_by,created_at) VALUES(?,?,?,?,?,?,?,?) RETURNING *")
-      .get(b.title, b.message, b.startsAt, b.endsAt, b.pauseSla ? 1 : 0, b.showBanner ? 1 : 0, req.user!.name, now()) as Row;
+    const r = sqlite.prepare("INSERT INTO maintenance_windows(title,message,starts_at,ends_at,pause_sla,show_banner,created_by,created_at,client) VALUES(?,?,?,?,?,?,?,?,?) RETURNING *")
+      .get(b.title, b.message, b.startsAt, b.endsAt, b.pauseSla ? 1 : 0, b.showBanner ? 1 : 0, req.user!.name, now(), b.client) as Row;
     audit(req.user ?? null, "maintenance.create", `${b.title} ${b.startsAt} to ${b.endsAt}`, req.ip ?? "");
     res.status(201).json(view(r));
   });
@@ -102,8 +105,8 @@ export function registerMaintenance(app: Express, agent: RequestHandler, admin: 
     if (!cur) return res.status(404).json({ message: "Window not found" });
     if (cur.cancelled || cur.ends_at <= now()) return res.status(409).json({ message: "A window that has ended or was cancelled cannot be changed" });
     const b = parse(req.body, res); if (!b) return;
-    sqlite.prepare("UPDATE maintenance_windows SET title=?,message=?,starts_at=?,ends_at=?,pause_sla=?,show_banner=? WHERE id=?")
-      .run(b.title, b.message, b.startsAt, b.endsAt, b.pauseSla ? 1 : 0, b.showBanner ? 1 : 0, cur.id);
+    sqlite.prepare("UPDATE maintenance_windows SET title=?,message=?,starts_at=?,ends_at=?,pause_sla=?,show_banner=?,client=? WHERE id=?")
+      .run(b.title, b.message, b.startsAt, b.endsAt, b.pauseSla ? 1 : 0, b.showBanner ? 1 : 0, b.client, cur.id);
     audit(req.user ?? null, "maintenance.update", `${b.title} ${b.startsAt} to ${b.endsAt}`, req.ip ?? "");
     res.json(view(sqlite.prepare("SELECT * FROM maintenance_windows WHERE id=?").get(cur.id) as Row));
   });

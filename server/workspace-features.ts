@@ -1,13 +1,14 @@
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
+import { noticeFilter } from "./clients";
 import { sqlite, ticketStore, getSettings, commentStore } from "./storage";
 
-type Article={id:number;title:string;keywords:string;body:string;audience:string};
-const schema=z.object({title:z.string().trim().min(3).max(160),keywords:z.string().trim().max(400),body:z.string().trim().min(5).max(20000),audience:z.enum(["staff","public","draft"])});
+type Article={id:number;title:string;keywords:string;body:string;audience:string;client?:string};
+const schema=z.object({title:z.string().trim().min(3).max(160),keywords:z.string().trim().max(400),body:z.string().trim().min(5).max(20000),audience:z.enum(["staff","public","draft"]),client:z.string().max(120).default("")});
 const stop=new Set("a an the with is i my does not no cant cannot issue problem how to for and on in it please need help of at from".split(" "));
 export const terms=(s:string)=>Array.from(new Set((s.toLowerCase().match(new RegExp("[\\p{L}\\p{N}]+","gu"))||[]).filter(w=>w.length>1&&!stop.has(w)).map(w=>w.length>4?w.replace(/s$/,""):w)));
 export function registerWorkspace(app:Express,agent:RequestHandler,admin:RequestHandler){
-  sqlite.exec("CREATE TABLE IF NOT EXISTS kb_articles(id INTEGER PRIMARY KEY,title TEXT NOT NULL,keywords TEXT NOT NULL,body TEXT NOT NULL,audience TEXT NOT NULL)");
+  sqlite.exec("CREATE TABLE IF NOT EXISTS kb_articles(id INTEGER PRIMARY KEY,title TEXT NOT NULL,keywords TEXT NOT NULL,body TEXT NOT NULL,audience TEXT NOT NULL, client TEXT NOT NULL DEFAULT '')");
   if(!sqlite.prepare("SELECT id FROM kb_articles LIMIT 1").get()){
     const add=sqlite.prepare("INSERT INTO kb_articles(title,keywords,body,audience) VALUES(?,?,?,?)");
     sqlite.transaction(()=>{
@@ -20,16 +21,16 @@ export function registerWorkspace(app:Express,agent:RequestHandler,admin:Request
     app.get(url,...(staff?[agent]:[]),(req,res)=>{
       if(!staff&&!getSettings().portalEnabled)return res.json([]);
       const words=terms(String(req.query.q||"").slice(0,400));if(!words.length)return res.json([]);
-      const rows=sqlite.prepare("SELECT * FROM kb_articles WHERE audience='public' OR (?=1 AND audience='staff')").all(staff?1:0) as Article[];
-      const scored=rows.map(a=>{const title=terms(a.title),tags=terms(a.keywords),text=terms(a.body);const base=words.reduce((s,w)=>s+(title.includes(w)?3:0)+(tags.includes(w)?2:0),0),hits=words.filter(w=>text.includes(w)).length;return {a,score:base>0?base+hits:hits>=2?hits:0}});
-      res.json(scored.filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.a.id-b.a.id).slice(0,3).map(x=>x.a));
+      const rows=sqlite.prepare("SELECT * FROM kb_articles WHERE audience='public' OR (?=1 AND audience='staff')").all(staff?1:0) as Article[];const sees=noticeFilter(req),mine=staff?rows:rows.filter(a=>sees(a.client??""));
+      const scored=mine.map(a=>{const title=terms(a.title),tags=terms(a.keywords),text=terms(a.body);const base=words.reduce((s,w)=>s+(title.includes(w)?3:0)+(tags.includes(w)?2:0),0),hits=words.filter(w=>text.includes(w)).length;return {a,score:base>0?base+hits:hits>=2?hits:0}});
+      res.json(scored.filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.a.id-b.a.id).slice(0,3).map(x=>{const {client,...a}=x.a;return staff?x.a:a;}));
     });
   }
   app.get("/api/kb",agent,(req,res)=>res.json(sqlite.prepare("SELECT * FROM kb_articles WHERE audience!='draft' OR ?=1 ORDER BY title").all(req.user?.role==="admin"?1:0)));
   for(const method of ["post","put"] as const)app[method](method==="post"?"/api/kb":"/api/kb/:id",admin,(req,res)=>{
     const b=schema.safeParse(req.body);if(!b.success)return res.status(400).json({message:"Enter a title, article body and valid visibility."});
-    const v=b.data,fields=[v.title,v.keywords,v.body,v.audience];
-    const r=method==="post"?sqlite.prepare("INSERT INTO kb_articles(title,keywords,body,audience) VALUES(?,?,?,?)").run(...fields):sqlite.prepare("UPDATE kb_articles SET title=?,keywords=?,body=?,audience=? WHERE id=?").run(...fields,req.params.id);
+    const v=b.data,fields=[v.title,v.keywords,v.body,v.audience,v.client];
+    const r=method==="post"?sqlite.prepare("INSERT INTO kb_articles(title,keywords,body,audience,client) VALUES(?,?,?,?,?)").run(...fields):sqlite.prepare("UPDATE kb_articles SET title=?,keywords=?,body=?,audience=?,client=? WHERE id=?").run(...fields,req.params.id);
     if(!r.changes)return res.status(404).json({message:"Article not found"});res.json({ok:true});
   });
   app.get("/api/tickets/:id/intune",agent,async(req,res)=>{

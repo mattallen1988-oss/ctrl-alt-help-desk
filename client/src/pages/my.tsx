@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { Inbox, MailCheck, MessageCircleReply } from "lucide-react";
 
 type Mine = { id: number; subject: string; status: string; type: string; createdAt: string; updatedAt: string; resolvedAt: string | null; assigneeName: string | null; mergedInto: number | null; waitingOnYou: boolean };
-type Cfg = { portalEnabled: boolean; entra: boolean; emailLinks?: boolean; signInHelp?: string };
+type Cfg = { portalEnabled: boolean; entra: boolean; emailLinks?: boolean; signInHelp?: string; registration?: boolean };
 type Session = { email: string | null };
 
 const isDone = (s: string) => s === "resolved" || s === "closed";
@@ -71,7 +71,7 @@ export function SignIn({ returnTo, title = "My tickets", blurb = "Sign in to see
       {cfg?.signInHelp ? <p className="rounded-md border bg-muted/40 p-3 text-sm" data-testid="text-signin-help">{cfg.signInHelp}</p> : null}
       {returnTo ? null : (
         <p className="text-center text-xs text-muted-foreground">
-          Need help now? <Link href="/submit" className="text-primary">Send a new request</Link>
+          {cfg?.registration ? "New here?" : "Need help now?"} <Link href="/submit" className="text-primary">{cfg?.registration ? "Register" : "Send a new request"}</Link>
         </p>
       )}
     </div>
@@ -196,9 +196,11 @@ export function MySignInPage() {
   const [err, setErr] = useState("");
   useEffect(() => {
     let live = true;
-    api("POST", "/api/my/verify", { token })
-      .then(() => {
-        queryClient.invalidateQueries({ queryKey: ["/api/my/session"] });
+    api<{ registered?: boolean }>("POST", "/api/my/verify", { token })
+      .then(async (r) => {
+        // Read who is signed in now, so the next page does not start from the signed-out answer
+        await queryClient.fetchQuery({ queryKey: ["/api/my/session"], staleTime: 0 });
+        if (r.registered) localStorage.setItem("hd_after_signin", "/submit");
         if (live) { const back = localStorage.getItem("hd_after_signin"); localStorage.removeItem("hd_after_signin"); go(back === "/submit" ? "/submit" : "/my", { replace: true }); }
       })
       .catch((e: Error) => live && setErr(e.message));
