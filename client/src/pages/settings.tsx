@@ -27,6 +27,7 @@ import { WebhooksPanel } from "@/components/webhooks-panel";
 import { AlertsPanel } from "@/components/alerts-panel";
 import { IntuneActionsSettings } from "@/components/intune-actions";
 import { SlaPoliciesPanel } from "@/components/sla-policies-panel";
+import { ClientLinks } from "@/components/client-links";
 import { FieldsPanel } from "@/components/fields-panel";
 import { ApiDocs } from "@/components/api-docs";
 import { Copy, KeyRound, Send, PlugZap, Monitor } from "lucide-react";
@@ -122,6 +123,7 @@ export default function SettingsPage() {
     onSuccess: (v) => {
       queryClient.setQueryData(["/api/settings"], v);
       queryClient.invalidateQueries({ queryKey: ["/api/public/config"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/settings/clients"] });
       queryClient.invalidateQueries({ queryKey: ["/api/snipeit/status"] });
       setSecrets({ snipeitToken: "", teamsWebhookUrl: "", teamsOutgoingSecret: "" });
       toast({ title: "Settings saved" });
@@ -341,6 +343,14 @@ export default function SettingsPage() {
           <Row label="Departments" hint="One per line. Shown as the Department drop-down on every intake form.">
             <Textarea rows={10} value={depts} onChange={(e) => setDepts(e.target.value)} className="font-mono text-sm" data-testid="input-departments" />
           </Row>
+          <Row label="Keep clients separate" hint="For one help desk that serves several companies. Each department above is a client with its own private request link, and no client sees another's name, notices or tickets.">
+            <Toggle checked={d.separateClients} onChange={(v) => up("separateClients", v)} label={d.separateClients ? "Each client uses its own link" : "Everyone picks a department from the list"} testid="switch-separate-clients" />
+          </Row>
+          {d.separateClients ? (
+            <Row label="Client links" hint="Send each client only its own link.">
+              {s?.separateClients ? <ClientLinks base={base} /> : <p className="text-sm text-muted-foreground">Save changes to get the links.</p>}
+            </Row>
+          ) : null}
         </TabsContent>
 
         <TabsContent value="sla" className="max-w-4xl">

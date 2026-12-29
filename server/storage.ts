@@ -329,6 +329,7 @@ function defaultSettings(): AppSettings {
     requireSignIn: envBool("REQUIRE_SIGNIN", false),
     signInDomains: "",
     signInHelp: "",
+    separateClients: false,
     helpUrl: process.env.HELP_URL ?? "https://github.com/mattallen1988-oss/ctrl-alt-help-desk/wiki",
     snipeitUrl: process.env.SNIPEIT_URL || "",
     snipeitToken: process.env.SNIPEIT_API_TOKEN || "",

@@ -16,12 +16,13 @@ import { StatusPill, fmtDate } from "@/components/common";
 import { CheckCircle2, HardDrive, LifeBuoy, Paperclip, Siren, ThumbsDown, ThumbsUp, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SignIn } from "@/pages/my";
+import { clientKey, clientParam, rememberClient } from "@/lib/client-link";
 import {Contacts,Suggestions,blankContact} from "@/components/workspace-tools";
 import { WorkflowPersonFields, blankPerson, personPayload, type PersonDraft, type WorkflowKind } from "@/components/workflows";
 import { TemplateFields, type PortalTemplate } from "@/components/template-fields";
 import { CatalogList } from "@/components/catalog-list";
 
-type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean; requireSignIn?: boolean; helpUrl?: string };
+type PublicConfig = { appName: string; portalEnabled: boolean; snipeit: boolean;entra:boolean; requireSignIn?: boolean; separateClients?: boolean; helpUrl?: string };
 
 export function PublicFrame({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   const { data: cfg } = useQuery<PublicConfig>({ queryKey: ["/api/public/config"] });
@@ -146,7 +147,13 @@ export function PortalPage() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const tpl = typeof picked === "number" ? templates?.find((t) => t.id === picked) : undefined;
   const [files, setFiles] = useState<File[]>([]);
-  const session = useQuery<{ email: string | null; name?: string; phone?: string; department?: string; workShift?: string }>({ queryKey: ["/api/my/session"] });
+  const session = useQuery<{ email: string | null; name?: string; phone?: string; department?: string; workShift?: string; clientKey?: string | null }>({ queryKey: ["/api/my/session"] });
+  // With separate clients, the private link says who the request is for
+  const route = useParams<{ client?: string }>();
+  const link = route.client || clientKey() || session.data?.clientKey || "";
+  const client = useQuery<{ name: string }>({ queryKey: [`/api/public/client/${encodeURIComponent(link)}`], enabled: !!cfg?.separateClients && !!link, retry: false });
+  useEffect(() => { if (client.data) rememberClient(link); }, [client.data, link]);
+  const forClient = cfg?.separateClients ? client.data?.name : undefined;
   useEffect(() => {
     const m = session.data;
     if (m?.email) {
@@ -163,8 +170,8 @@ export function PortalPage() {
   const [assetId, setAssetId] = useState<number | null>(null);
   const [done, setDone] = useState<{ id: number; accessKey: string } | null>(null);
   const [majorId, setMajorId] = useState<number | null>(null);
-  const notices = useQuery<{ open: { id: number; title: string; updates: { body: string }[] }[] }>({ queryKey: ["/api/public/status"], refetchInterval: 60000 });
-  const known = useQuery<{ id: number; message: string; since: string }[]>({ queryKey: ["/api/public/known-issues"], refetchInterval: 60000 });
+  const notices = useQuery<{ open: { id: number; title: string; updates: { body: string }[] }[] }>({ queryKey: ["/api/public/status", clientParam(link)], refetchInterval: 60000 });
+  const known = useQuery<{ id: number; message: string; since: string }[]>({ queryKey: ["/api/public/known-issues", clientParam(link)], refetchInterval: 60000 });
 
   const [lookupEmail, setLookupEmail] = useState("");
   useEffect(() => {
@@ -181,6 +188,7 @@ export function PortalPage() {
       const a = myAssets?.find((x) => x.id === assetId);
       const made = await api<{ id: number; accessKey: string }>("POST", "/api/portal/tickets", {
         ...contact,
+        ...(forClient ? { client: link } : {}),
         name,
         email,
         type: tpl ? tpl.type : type,
@@ -217,6 +225,19 @@ export function PortalPage() {
       </PublicFrame>
     );
 
+  if (cfg?.separateClients && !forClient) {
+    if (session.isLoading || (link && client.isLoading)) return <PublicFrame><div className="text-sm text-muted-foreground">Loading...</div></PublicFrame>;
+    return (
+      <PublicFrame>
+        <div className="space-y-2 rounded-lg border bg-background p-6 text-sm" data-testid="need-client-link">
+          <h1 className="text-lg font-semibold">Open your request link</h1>
+          <p>To send a request, use the link you were given. If you cannot find it, ask the person who supports you to send it again.</p>
+          <p>Already sent a request? <Link href="/my" className="text-primary">See my tickets</Link></p>
+        </div>
+      </PublicFrame>
+    );
+  }
+
   if (cfg?.requireSignIn && session.isLoading)
     return <PublicFrame><div className="text-sm text-muted-foreground">Loading...</div></PublicFrame>;
   if (cfg?.requireSignIn && !session.data?.email)
@@ -227,7 +248,7 @@ export function PortalPage() {
     );
 
   if (done) {
-    const link = `#/status/${done.id}/${done.accessKey}`;
+    const status = `#/status/${done.id}/${done.accessKey}`;
     return (
       <PublicFrame>
         <div className="space-y-4 rounded-lg border bg-background p-6 text-center" data-testid="panel-submitted">
@@ -236,7 +257,7 @@ export function PortalPage() {
           <p className="text-sm text-muted-foreground">IT has your request. Bookmark the status page to follow progress and reply.</p>
           <PortalUpload path={`/api/portal/tickets/${done.id}/${done.accessKey}`} label="Add a screenshot or file (optional)" />
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-            <a href={link}>
+            <a href={status}>
               <Button className="w-full" data-testid="button-view-status">
                 View status
               </Button>
@@ -312,6 +333,7 @@ export function PortalPage() {
         {banners}
         <div className="space-y-4" data-testid="template-picker">
           <div>
+            {forClient ? <p className="text-sm font-medium" data-testid="text-client">{forClient}</p> : null}
             <h1 className="text-lg font-semibold">How can IT help?</h1>
             <p className="text-sm text-muted-foreground">Pick the closest match. We will ask only what we need.</p>
           </div>
@@ -334,6 +356,7 @@ export function PortalPage() {
         }}
       >
         <div>
+          {forClient ? <p className="text-sm font-medium" data-testid="text-client">{forClient}</p> : null}
           <h1 className="text-lg font-semibold">{tpl ? tpl.name : "How can IT help?"}</h1>
           <p className="text-sm text-muted-foreground">A few quick fields. We will reply by email and on your status page.</p>
           {templates?.length ? (
@@ -398,7 +421,7 @@ export function PortalPage() {
         ) : null}
         <div className="space-y-1.5">
           {cfg?.entra&&(profile.data?<Button type="button" variant="ghost" size="sm" onClick={async()=>{await api("POST","/api/auth/entra/forget");await profile.refetch();setEmail("");setName("");setContact({...blankContact});}}>Clear Microsoft profile</Button>:<a className="block text-sm text-primary underline" href="/api/auth/entra/start?mode=portal">Fill my details with Microsoft</a>)}
-          <Contacts value={contact} change={setContact}/>
+          <Contacts value={contact} change={setContact} hideDepartment={!!forClient}/>
           {!tpl && type === "request" && portalFlows?.length ? (
             <div className="space-y-1.5 pb-2">
               <Label htmlFor="p-flow">Request type</Label>
@@ -418,7 +441,7 @@ export function PortalPage() {
             placeholder={type === "incident" ? "MDT in Engine 51 will not log in" : flow ? `${flow.name}: employee name and date` : "Access to the shared Fire drive"}
             data-testid="input-portal-subject"
           />}
-          {tpl || kindFlow ? null : <Suggestions portal subject={subject} detail={description}/>}
+          {tpl || kindFlow ? null : <Suggestions portal client={link} subject={subject} detail={description}/>}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="p-desc">{tpl ? "Anything else we should know? (optional)" : "Details (optional)"}</Label>
@@ -467,6 +490,7 @@ export function PortalPage() {
 
 type StatusData = {
   appName: string;
+  clientKey?: string | null;
   ticket: {
     id: number;
     subject: string;
@@ -550,6 +574,7 @@ function ProjectProgress({ path }: { path: string }) {
 export function StatusView({ path, back, act }: { path: string; back?: { href: string; label: string }; act?: string }) {
   const { toast } = useToast();
   const { data, isLoading, error } = useQuery<StatusData>({ queryKey: [path], refetchInterval: 30000 });
+  useEffect(() => rememberClient(data?.clientKey), [data?.clientKey]);
   const [reply, setReply] = useState("");
   const [rating, setRating] = useState<1 | -1 | null>(act === "good" ? 1 : null);
   const [csatComment, setCsatComment] = useState("");
@@ -875,7 +900,7 @@ const stamp = (s: string) => new Date(s).toLocaleString([], { month: "short", da
 
 /** Service status for requesters: current notices, known issues, planned maintenance. */
 export function ServiceStatusPage() {
-  const q = useQuery<PublicStatus>({ queryKey: ["/api/public/status"], refetchInterval: 60000 });
+  const q = useQuery<PublicStatus>({ queryKey: ["/api/public/status", clientParam()], refetchInterval: 60000 });
   const s = q.data;
   const banner = !s ? "" : !s.enabled ? "The status page is not available." : s.level === "ok" ? "No known problems. Everything is working." : s.level === "outage" ? "There is an outage." : "Some services have problems.";
   return (

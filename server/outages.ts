@@ -4,6 +4,7 @@ import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import { sqlite, getSettings, now } from "./storage";
 import { audit } from "./audit";
+import { noticeClient, noticeFilter, knownIssueFilter } from "./clients";
 
 sqlite.exec(`
 CREATE TABLE IF NOT EXISTS outage_posts (
@@ -20,9 +21,9 @@ try { sqlite.exec("ALTER TABLE outage_posts ADD COLUMN portal INTEGER NOT NULL D
 try { sqlite.exec("ALTER TABLE outage_posts ADD COLUMN service_id INTEGER"); } catch { /* already there */ }
 
 const STATES = ["investigating", "identified", "monitoring", "resolved"] as const;
-const create = z.object({ title: z.string().trim().min(3).max(120), impact: z.enum(["degraded", "outage"]), body: z.string().trim().min(3).max(1000), portal: z.boolean().default(true), serviceId: z.number().int().positive().nullable().optional() });
+const create = z.object({ title: z.string().trim().min(3).max(120), impact: z.enum(["degraded", "outage"]), body: z.string().trim().min(3).max(1000), portal: z.boolean().default(true), serviceId: z.number().int().positive().nullable().optional(), client: z.string().max(120).optional() });
 const update = z.object({ state: z.enum(STATES), body: z.string().trim().min(3).max(1000) });
-type Post = { id: number; title: string; impact: string; state: string; started_at: string; resolved_at: string | null; created_by: string; portal: number; service_id?: number | null };
+type Post = { id: number; title: string; impact: string; state: string; started_at: string; resolved_at: string | null; created_by: string; portal: number; service_id?: number | null; client: string };
 type Upd = { id: number; post_id: number; state: string; body: string; author: string; created_at: string };
 
 function withUpdates(posts: Post[], withAuthor: boolean) {
@@ -30,7 +31,7 @@ function withUpdates(posts: Post[], withAuthor: boolean) {
   const marks = posts.map(() => "?").join(",");
   const ups = sqlite.prepare(`SELECT * FROM outage_updates WHERE post_id IN (${marks}) ORDER BY id DESC`).all(...posts.map((p) => p.id)) as Upd[];
   return posts.map((p) => ({
-    id: p.id, title: p.title, impact: p.impact, state: p.state, startedAt: p.started_at, resolvedAt: p.resolved_at, ...(withAuthor ? { createdBy: p.created_by, portal: !!p.portal, serviceId: p.service_id ?? null, serviceName: p.service_id ? (sqlite.prepare("SELECT name FROM tech_services WHERE id=?").get(p.service_id) as { name: string } | undefined)?.name ?? null : null } : {}),
+    id: p.id, title: p.title, impact: p.impact, state: p.state, startedAt: p.started_at, resolvedAt: p.resolved_at, ...(withAuthor ? { createdBy: p.created_by, client: p.client, portal: !!p.portal, serviceId: p.service_id ?? null, serviceName: p.service_id ? (sqlite.prepare("SELECT name FROM tech_services WHERE id=?").get(p.service_id) as { name: string } | undefined)?.name ?? null : null } : {}),
     updates: ups.filter((u) => u.post_id === p.id).map((u) => ({ id: u.id, state: u.state, body: u.body, createdAt: u.created_at, ...(withAuthor ? { author: u.author } : {}) })),
   }));
 }
@@ -57,8 +58,10 @@ export function registerOutages(app: Express, agent: RequestHandler, admin: Requ
     const p = create.safeParse(req.body);
     if (!p.success) return bad(res, p.error);
     const who = req.user!.name, t = now();
+    let client: string;
+    try { client = noticeClient(p.data.client); } catch (e) { return res.status(400).json({ message: (e as Error).message }); }
     if (p.data.serviceId && !sqlite.prepare("SELECT 1 FROM tech_services WHERE id=?").get(p.data.serviceId)) return res.status(400).json({ message: "serviceId: That service no longer exists" });
-    const id = Number(sqlite.prepare("INSERT INTO outage_posts(title,impact,state,started_at,created_by,portal,service_id) VALUES(?,?,?,?,?,?,?)").run(p.data.title, p.data.impact, "investigating", t, who, p.data.portal ? 1 : 0, p.data.serviceId ?? null).lastInsertRowid);
+    const id = Number(sqlite.prepare("INSERT INTO outage_posts(title,impact,state,started_at,created_by,portal,service_id,client) VALUES(?,?,?,?,?,?,?,?)").run(p.data.title, p.data.impact, "investigating", t, who, p.data.portal ? 1 : 0, p.data.serviceId ?? null, client).lastInsertRowid);
     sqlite.prepare("INSERT INTO outage_updates(post_id,state,body,author,created_at) VALUES(?,?,?,?,?)").run(id, "investigating", p.data.body, who, t);
     audit(req.user ?? null, "outage.create", `${p.data.title}${p.data.portal ? "" : " (internal only)"}`, req.ip);
     res.status(201).json(withUpdates([sqlite.prepare("SELECT * FROM outage_posts WHERE id=?").get(id) as Post], true)[0]);
@@ -98,15 +101,17 @@ export function registerOutages(app: Express, agent: RequestHandler, admin: Requ
   });
 
   // Public: no sign-in, nothing but the text staff chose to publish.
-  app.get("/api/public/status", (_req, res) => {
+  app.get("/api/public/status", (req, res) => {
     res.set("Cache-Control", "no-store");
     if (!getSettings().portalEnabled) return res.json({ enabled: false, level: "ok", open: [], resolved: [], known: [], maintenance: [] });
-    const open = withUpdates(openPosts(true), false);
+    const sees = noticeFilter(req), seesKnown = knownIssueFilter(req);
+    const open = withUpdates(openPosts(true).filter((p) => sees(p.client)), false);
     const since = new Date(Date.now() - 7 * 864e5).toISOString();
-    const resolved = withUpdates(sqlite.prepare("SELECT * FROM outage_posts WHERE resolved_at IS NOT NULL AND resolved_at>=? ORDER BY resolved_at DESC LIMIT 10").all(since) as Post[], false);
-    const known = (sqlite.prepare("SELECT t.id, t.major_note AS message, t.created_at AS since FROM tickets t WHERE t.major=1 AND t.major_public=1 AND t.merged_into IS NULL AND t.status NOT IN ('resolved','closed') ORDER BY t.id DESC LIMIT 10").all() as { id: number; message: string; since: string }[]).map((k) => ({ message: k.message, since: k.since }));
+    const resolved = withUpdates((sqlite.prepare("SELECT * FROM outage_posts WHERE resolved_at IS NOT NULL AND resolved_at>=? AND portal=1 ORDER BY resolved_at DESC").all(since) as Post[]).filter((p) => sees(p.client)).slice(0, 10), false);
+    const known = (sqlite.prepare("SELECT t.id, t.department, t.major_note AS message, t.created_at AS since FROM tickets t WHERE t.major=1 AND t.major_public=1 AND t.merged_into IS NULL AND t.status NOT IN ('resolved','closed') ORDER BY t.id DESC").all() as { id: number; department: string; message: string; since: string }[]).filter((k) => seesKnown(k.department)).slice(0, 10).map((k) => ({ message: k.message, since: k.since }));
     const t = now(), horizon = new Date(Date.now() + 14 * 864e5).toISOString();
-    const maintenance = (sqlite.prepare("SELECT title,message,starts_at,ends_at FROM maintenance_windows WHERE cancelled=0 AND show_banner=1 AND ends_at>? AND starts_at<=? ORDER BY starts_at LIMIT 5").all(t, horizon) as { title: string; message: string; starts_at: string; ends_at: string }[])
+    const maintenance = (sqlite.prepare("SELECT title,message,starts_at,ends_at,client FROM maintenance_windows WHERE cancelled=0 AND show_banner=1 AND ends_at>? AND starts_at<=? ORDER BY starts_at").all(t, horizon) as { title: string; message: string; starts_at: string; ends_at: string; client: string }[])
+      .filter((m) => sees(m.client)).slice(0, 5)
       .map((m) => ({ title: m.title, message: m.message, startsAt: m.starts_at, endsAt: m.ends_at, active: m.starts_at <= t }));
     const level = open.some((p) => p.impact === "outage") ? "outage" : open.length || known.length ? "degraded" : "ok";
     res.json({ enabled: true, level, open, resolved, known, maintenance });

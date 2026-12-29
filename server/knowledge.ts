@@ -5,6 +5,7 @@ import { z } from "zod";
 import { sqlite, ticketStore, getSettings, now } from "./storage";
 import { terms } from "./workspace-features";
 import { audit } from "./audit";
+import { separateClients } from "./clients";
 import { ticketUrl } from "./teams";
 import { saveVersion, kbSnapshot, listVersions, readVersion } from "./versions";
 
@@ -130,7 +131,7 @@ export function registerKnowledge(app: Express, agent: RequestHandler, admin: Re
     let text = `Problem\n${t.description.slice(0, 1500)}\n\nFix\n${fix?.body.slice(0, 3000) ?? "Describe the steps that fixed it."}`;
     if (notes.length) text += `\n\nInternal notes from the ticket (remove names, addresses and anything private before publishing)\n${notes.map((n) => `- ${n.body.slice(0, 600)}`).join("\n")}`;
     text += `\n\nDrafted from ticket #${t.id}`;
-    const id = Number(sqlite.prepare("INSERT INTO kb_articles(title,keywords,body,audience) VALUES(?,?,?,'draft')").run(title, keywords, text).lastInsertRowid);
+    const id = Number(sqlite.prepare("INSERT INTO kb_articles(title,keywords,body,audience,client) VALUES(?,?,?,'draft',?)").run(title, keywords, text, separateClients() ? t.department : "").lastInsertRowid);
     ensure(id);
     sqlite.prepare("INSERT INTO kb_sources(article_id,ticket_id) VALUES(?,?)").run(id, t.id);
     audit(req.user, "kb.from_ticket", `ticket #${t.id} to article ${id}`, req.ip);
@@ -154,6 +155,7 @@ void ticketUrl;
 
 const WIDGET = `(function(){
   var s=document.currentScript,o=s&&s.src?new URL(s.src).origin:location.origin;
+  var c=s&&s.getAttribute("data-client")||"";
   if(document.getElementById("hd-widget"))return;
   var css=document.createElement("style");
   css.textContent="#hd-widget{position:fixed;right:16px;bottom:16px;z-index:2147483000;font:14px/1.4 system-ui,sans-serif}#hd-widget button.hd-b{background:#0f6b62;color:#fff;border:0;border-radius:24px;padding:10px 16px;cursor:pointer;font-size:14px}#hd-p{display:none;width:min(340px,calc(100vw - 32px));max-height:70vh;overflow:auto;background:#fff;color:#111;border:1px solid #ccd;border-radius:12px;padding:12px;margin-bottom:8px;box-shadow:0 6px 24px rgba(0,0,0,.18)}#hd-p input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #bbb;border-radius:6px}#hd-p h4{margin:10px 0 2px;font-size:14px}#hd-p p{margin:0 0 6px;white-space:pre-wrap}#hd-p a{color:#0f6b62}#hd-p small button{background:none;border:0;color:#0f6b62;cursor:pointer;padding:0 6px 0 0}";
@@ -162,13 +164,13 @@ const WIDGET = `(function(){
   w.innerHTML='<div id="hd-p" role="dialog" aria-label="Help"><strong>How can we help?</strong><input id="hd-q" placeholder="Describe the problem" aria-label="Describe the problem"><div id="hd-r"></div><p style="margin-top:8px"><a id="hd-t">Open a ticket</a></p></div><button class="hd-b" type="button" aria-expanded="false">Help</button>';
   document.body.appendChild(w);
   var p=w.querySelector("#hd-p"),b=w.querySelector(".hd-b"),q=w.querySelector("#hd-q"),r=w.querySelector("#hd-r"),tm;
-  w.querySelector("#hd-t").href=o+"/#/submit";w.querySelector("#hd-t").target="_blank";
+  w.querySelector("#hd-t").href=o+(c?"/#/for/"+encodeURIComponent(c):"/#/submit");w.querySelector("#hd-t").target="_blank";
   b.onclick=function(){var open=p.style.display==="block";p.style.display=open?"none":"block";b.setAttribute("aria-expanded",String(!open));if(!open)q.focus()};
   function esc(t){var d=document.createElement("div");d.textContent=t;return d.innerHTML}
   function vote(id,h,el){fetch(o+"/api/portal/kb/"+id+"/vote",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({helpful:h})}).then(function(){el.textContent="Thanks for the feedback."})}
   q.oninput=function(){clearTimeout(tm);tm=setTimeout(function(){
     if(q.value.trim().length<3){r.innerHTML="";return}
-    fetch(o+"/api/portal/kb/suggest?q="+encodeURIComponent(q.value)).then(function(x){return x.json()}).then(function(a){
+    fetch(o+"/api/portal/kb/suggest?q="+encodeURIComponent(q.value)+(c?"&client="+encodeURIComponent(c):"")).then(function(x){return x.json()}).then(function(a){
       r.innerHTML=a.length?"":"<p>No matching articles. Open a ticket below.</p>";
       a.forEach(function(x){var d=document.createElement("div");d.innerHTML="<h4>"+esc(x.title)+"</h4><p>"+esc(x.body)+"</p><small>Did this help? <button data-h=1>Yes</button><button data-h=0>No</button></small>";
         d.querySelectorAll("button").forEach(function(bt){bt.onclick=function(){vote(x.id,bt.dataset.h==="1",bt.parentNode)}});r.appendChild(d)})

@@ -7,9 +7,11 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import { api, queryClient } from "@/lib/queryClient";
 import { PageHeader } from "@/components/common";
+import { ClientPicker } from "@/components/client-links";
+import { useClients } from "@/lib/client-link";
 
 export type OutageUpdate = { id: number; state: string; body: string; createdAt: string; author?: string };
-export type OutagePost = { id: number; title: string; impact: "degraded" | "outage"; portal?: boolean; state: string; startedAt: string; resolvedAt: string | null; createdBy?: string; serviceId?: number | null; serviceName?: string | null; updates: OutageUpdate[] };
+export type OutagePost = { id: number; title: string; impact: "degraded" | "outage"; portal?: boolean; state: string; startedAt: string; resolvedAt: string | null; createdBy?: string; serviceId?: number | null; serviceName?: string | null; client?: string; updates: OutageUpdate[] };
 export const STATE_LABEL: Record<string, string> = { investigating: "Investigating", identified: "Cause found", monitoring: "Monitoring", resolved: "Resolved" };
 export const when = (s: string) => new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const select = "flex h-9 rounded-md border border-input bg-background px-3 text-sm";
@@ -29,6 +31,7 @@ function Post({ p, canDelete }: { p: OutagePost; canDelete: boolean }) {
         <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{p.impact === "outage" ? "Outage" : "Degraded"}</span>
         <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{STATE_LABEL[p.state]}</span>
         {!p.resolvedAt ? <span className={`rounded px-1.5 py-0.5 text-xs ${p.portal === false ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900"}`} data-testid={`badge-outage-portal-${p.id}`}>{p.portal === false ? "Staff only" : "On the portal"}</span> : null}
+        {p.client ? <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{p.client} only</span> : null}
         {p.serviceName ? <span className="rounded bg-muted px-1.5 py-0.5 text-xs" data-testid={`badge-outage-service-${p.id}`}>{p.serviceName}</span> : null}
         <span className="text-xs text-muted-foreground">Started {when(p.startedAt)}{p.createdBy ? ` by ${p.createdBy}` : ""}</span>
         {!p.resolvedAt ? <Button size="sm" variant="outline" className="ml-auto" disabled={vis.isPending} onClick={() => vis.mutate()} data-testid={`button-outage-portal-${p.id}`}>{p.portal === false ? "Show on portal" : "Hide from portal"}</Button> : null}
@@ -55,10 +58,11 @@ export default function OutagesPage() {
   const { toast } = useToast();
   const q = useQuery<{ open: OutagePost[]; resolved: OutagePost[] }>({ queryKey: ["/api/outages"], refetchInterval: 60000 });
   const [title, setTitle] = useState(""), [impact, setImpact] = useState("degraded"), [body, setBody] = useState(""), [portal, setPortal] = useState(true), [serviceId, setServiceId] = useState("");
+  const clients = useClients(), [client, setClient] = useState<string | null>(null);
   const { data: services } = useQuery<{ id: number; name: string; retired: boolean }[]>({ queryKey: ["/api/tech-services"], retry: false });
   const create = useMutation({
-    mutationFn: () => api("POST", "/api/outages", { title, impact, body, portal, serviceId: serviceId ? Number(serviceId) : null }),
-    onSuccess: () => { setTitle(""); setBody(""); setServiceId(""); queryClient.invalidateQueries({ queryKey: ["/api/tech-services"] }); queryClient.invalidateQueries({ queryKey: ["/api/outages"] }); toast({ title: "Posted", description: portal ? "It is now on the request portal main page and the public service status page." : "It is saved for staff only. Nothing is shown on the request portal." }); },
+    mutationFn: () => api("POST", "/api/outages", { title, impact, body, portal, serviceId: serviceId ? Number(serviceId) : null, ...(clients.length ? { client: client ?? undefined } : {}) }),
+    onSuccess: () => { setTitle(""); setBody(""); setServiceId(""); setClient(null); queryClient.invalidateQueries({ queryKey: ["/api/tech-services"] }); queryClient.invalidateQueries({ queryKey: ["/api/outages"] }); toast({ title: "Posted", description: portal ? "It is now on the request portal main page and the public service status page." : "It is saved for staff only. Nothing is shown on the request portal." }); },
     onError: (e: Error) => toast({ title: "Could not post", description: e.message.replace(/^\d+:\s*/, ""), variant: "destructive" }),
   });
   const admin = user?.role === "admin";
@@ -77,10 +81,11 @@ export default function OutagesPage() {
               {services.filter((x) => !x.retired).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           ) : null}
+          <ClientPicker clients={clients} value={client} onChange={setClient} testid="select-outage-client" />
           <Textarea rows={2} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What people will notice and what you are doing. Plain words, nothing sensitive." aria-label="Message" data-testid="input-outage-body" />
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={portal} onChange={(e) => setPortal(e.target.checked)} data-testid="check-outage-portal" /> Show on the request portal main page and the public status page</label>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" disabled={create.isPending || title.trim().length < 3 || body.trim().length < 3} data-testid="button-post-outage">Post notice</Button>
+            <Button size="sm" disabled={create.isPending || (clients.length > 0 && client === null) || title.trim().length < 3 || body.trim().length < 3} data-testid="button-post-outage">Post notice</Button>
             <span className="text-xs text-muted-foreground">When shown, anyone with the address can read it, with no sign-in. Do not include names, ticket details or security information.</span>
           </div>
         </form>

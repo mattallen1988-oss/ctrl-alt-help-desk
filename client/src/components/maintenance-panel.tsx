@@ -6,8 +6,10 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { api, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
+import { ClientPicker } from "@/components/client-links";
+import { useClients } from "@/lib/client-link";
 
-type W = { id: number; title: string; message: string; startsAt: string; endsAt: string; pauseSla: boolean; showBanner: boolean; cancelled: boolean; createdBy: string; state: "active" | "upcoming" | "past" | "cancelled" };
+type W = { id: number; title: string; message: string; startsAt: string; endsAt: string; pauseSla: boolean; showBanner: boolean; cancelled: boolean; createdBy: string; client?: string; state: "active" | "upcoming" | "past" | "cancelled" };
 const fmt = (s: string) => new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 // datetime-local works in the browser's own time zone
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -18,11 +20,12 @@ export function MaintenancePanel() {
   const { toast } = useToast();
   const isAdmin = useAuth().user?.role === "admin";
   const q = useQuery<W[]>({ queryKey: ["/api/maintenance"] });
+  const clients = useClients(), [client, setClient] = useState<string | null>(null);
   const [f, setF] = useState(blank());
   const [err, setErr] = useState("");
   const add = useMutation({
-    mutationFn: () => api("POST", "/api/maintenance", { ...f, startsAt: new Date(f.startsAt).toISOString(), endsAt: new Date(f.endsAt).toISOString() }),
-    onSuccess: () => { refresh(); setF(blank()); setErr(""); toast({ title: "Maintenance window saved" }); },
+    mutationFn: () => api("POST", "/api/maintenance", { ...f, ...(clients.length ? { client: client ?? undefined } : {}), startsAt: new Date(f.startsAt).toISOString(), endsAt: new Date(f.endsAt).toISOString() }),
+    onSuccess: () => { refresh(); setF(blank()); setClient(null); setErr(""); toast({ title: "Maintenance window saved" }); },
     onError: (e: Error) => setErr(e.message.replace(/^\d+:\s*/, "").replace(/^[a-zA-Z.]+:\s*/, "")),
   });
   const cancel = useMutation({
@@ -46,12 +49,13 @@ export function MaintenancePanel() {
           <label className="block space-y-1 text-sm"><span className="font-medium">Ends</span><Input type="datetime-local" value={f.endsAt} onChange={(e) => up({ endsAt: e.target.value })} data-testid="input-maint-end" /></label>
           <label className="block space-y-1 text-sm md:col-span-2"><span className="font-medium">Message for staff (optional)</span><Input value={f.message} onChange={(e) => up({ message: e.target.value })} placeholder="Network access may drop for a few minutes." maxLength={500} /></label>
         </div>
+        <ClientPicker clients={clients} value={client} onChange={setClient} testid="select-maint-client" />
         <div className="flex flex-wrap gap-6">
           <label className="flex items-center gap-2 text-sm"><Switch checked={f.showBanner} onCheckedChange={(x) => up({ showBanner: x })} />Show a notice to staff</label>
           <label className="flex items-center gap-2 text-sm"><Switch checked={f.pauseSla} onCheckedChange={(x) => up({ pauseSla: x })} data-testid="switch-maint-sla" />Pause SLA alerts and extend targets</label>
         </div>
         {err && <p className="text-sm text-destructive" role="alert">{err}</p>}
-        <Button size="sm" onClick={() => add.mutate()} disabled={add.isPending} data-testid="button-maint-add">{add.isPending ? "Saving…" : "Add window"}</Button>
+        <Button size="sm" onClick={() => add.mutate()} disabled={add.isPending || (clients.length > 0 && client === null)} data-testid="button-maint-add">{add.isPending ? "Saving…" : "Add window"}</Button>
       </div> : <p className="text-sm text-muted-foreground">Only an admin can add or cancel windows.</p>}
       <div className="space-y-2">
         {q.isLoading && <p className="text-sm">Loading…</p>}
@@ -60,7 +64,7 @@ export function MaintenancePanel() {
           <div key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm" data-testid={`maint-${w.id}`}>
             <div>
               <p><strong>{w.title}</strong> <span className="rounded bg-muted px-1.5 py-0.5 text-xs capitalize">{w.state}</span></p>
-              <p className="text-muted-foreground">{fmt(w.startsAt)} to {fmt(w.endsAt)}{w.pauseSla ? " · SLA paused" : ""}{w.showBanner ? "" : " · no notice"} · by {w.createdBy}</p>
+              <p className="text-muted-foreground">{fmt(w.startsAt)} to {fmt(w.endsAt)}{w.pauseSla ? " · SLA paused" : ""}{w.showBanner ? "" : " · no notice"}{w.client ? ` · ${w.client} only` : ""} · by {w.createdBy}</p>
             </div>
             {isAdmin && (w.state === "upcoming" || w.state === "active") && <Button size="sm" variant="outline" onClick={() => window.confirm(`Cancel "${w.title}"?`) && cancel.mutate(w.id)}>Cancel</Button>}
           </div>

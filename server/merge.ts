@@ -7,6 +7,7 @@ import type { Comment, Ticket } from "@shared/schema";
 import { sqlite, ticketStore, commentStore, now } from "./storage";
 import { snipeit } from "./snipeit";
 import { audit } from "./audit";
+import { differentClients } from "./clients";
 
 type Actor = { id: number | null; name: string };
 const fail = (status: number, message: string) => Object.assign(new Error(message), { status });
@@ -80,6 +81,10 @@ export function mergeTickets(targetId: number, sourceIds: number[], note: string
     const s = ticketStore.raw(sid);
     if (!s) throw fail(404, `Ticket #${sid} not found`);
     if (s.mergedInto) throw fail(409, `Ticket #${sid} was already merged into #${s.mergedInto}`);
+    // After a merge both requesters get the same replies
+    if (differentClients(s, target) && lower(s.requesterEmail) !== lower(target.requesterEmail)) {
+      throw fail(409, `Ticket #${sid} and #${target.id} belong to different clients, so they can't be merged. Their requesters would see the same replies.`);
+    }
     if (sqlite.prepare("SELECT 1 FROM workflow_runs WHERE ticket=? AND status='Running'").get(sid)) {
       throw fail(409, `Ticket #${sid} has a running workflow. Finish or cancel it before merging.`);
     }
